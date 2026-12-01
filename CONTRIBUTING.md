@@ -38,6 +38,17 @@ The default install location is `~/.local/bin` on macOS and Linux and `%LOCALAPP
 
 The shared implementation is in `scripts/`; the folders `crates/*/bin/` hold thin wrappers per crate. Keep each `.sh` and its `.bat` twin behaving the same. `.bat` files must keep CRLF line endings (`.gitattributes` takes care of this).
 
+## Fake devices for testing
+
+`fake-upnp` simulates UPnP/DLNA devices on your network, so you can test without the hardware. Every identity is synthetic.
+
+```sh
+mise run fake-upnp -- --list                                   # preset names
+mise run fake-upnp -- --preset box-with-embedded --announce-interval 5
+```
+
+Then run `streamer discover --watch` in another terminal. A simulator on the **same machine** is found through its announcements only, because `streamer` does not receive its own searches; run the simulator on another machine for a full search test. Ctrl-C stops it and sends a goodbye. Options: `--name`, `--count`, `--bind`, `--port`, `--max-age`, `--no-multicast` (see `--help`). The same crate (`crates/testkit`) provides `FakeDevice` for tests.
+
 ## Commits and pull requests
 
 - One line per commit in the form `type(scope): message`, for example `fix(core): handle devices that answer discovery twice`.

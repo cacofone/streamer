@@ -85,6 +85,10 @@ Naming interfaces with `--interface` overrides all of these exclusions. This is 
 
 **A device does not disappear when switched off.** Many devices do not send a goodbye. They are removed when their announcement expires, which can take up to the `max-age` they announced (often 30 minutes).
 
+## Testing without hardware
+
+`mise run fake-upnp -- --preset box-with-embedded --announce-interval 5` starts a simulated device (see [CONTRIBUTING.md](../CONTRIBUTING.md#fake-devices-for-testing)). On the same machine, `streamer discover --watch` finds it by its announcements. A one-shot `streamer discover` finds it only if it runs during an announcement, because `streamer` turns off multicast loopback on its search sockets. For a real search test run the simulator on a second machine, a virtual machine or a container with host networking.
+
 ## Manual test checklist
 
 Run these on a real network with at least one renderer and one media server. Tick them off when you change discovery code or before a release. Automated tests cover the logic on loopback, but not real multicast or network changes.
@@ -101,6 +105,7 @@ Run these on a real network with at least one renderer and one media server. Tic
 - [ ] Windows, with the firewall on: the first run prompts for access, and devices are found after allowing it.
 - [ ] macOS: devices are found from a terminal that has the Local Network permission.
 - [ ] Compare the result with an independent tool (Wireshark, `gssdp-device-sniffer`) and check that no device is missing.
+- [ ] `fake-upnp --preset box-with-embedded` on another machine: `streamer discover` finds its server and renderer (two entries, one address). Ctrl-C on the simulator makes `--watch` print `lost` for both.
 - [ ] `streamer discover --interface <name>` with a wrong name fails with exit code 1 and a clear message.
 
 `mise run test-cli -- --live` (or `crates/cli/bin/test.sh --live`) runs the first item for you and asks you to confirm the result.

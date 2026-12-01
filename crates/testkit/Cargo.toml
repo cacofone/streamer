@@ -1,0 +1,32 @@
+[package]
+name = "cacofone-streamer-testkit"
+description = "Fake UPnP devices for testing Cacofone Streamer (not published)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lib]
+name = "streamer_testkit"
+
+[[bin]]
+name = "fake-upnp"
+path = "src/bin/fake-upnp.rs"
+required-features = ["simulator"]
+
+[features]
+# The `fake-upnp` binary uses the interface rules and multicast sockets of streamer-core.
+# The library itself never depends on it.
+default = ["simulator"]
+simulator = ["dep:cacofone-streamer-core", "dep:clap"]
+
+[dependencies]
+cacofone-streamer-core = { workspace = true, optional = true }
+clap = { version = "4.6.9", features = ["derive"], optional = true }
+tokio = { version = "1", features = ["net", "rt", "sync", "time", "macros", "io-util", "signal"] }
+
+[dev-dependencies]
+quick-xml = "0.42"

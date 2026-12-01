@@ -70,3 +70,7 @@ run_windows = "crates\\tui\\bin\\test.bat"
 description = "Test the core library"
 run = "bash crates/core/bin/test.sh"
 run_windows = "crates\\core\\bin\\test.bat"
+
+[tasks.fake-upnp]
+description = "Run the fake UPnP device simulator (pass options after --, for example --preset box-with-embedded)"
+run = "cargo run -p cacofone-streamer-testkit --bin fake-upnp --"

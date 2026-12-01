@@ -6,6 +6,7 @@
 #![warn(missing_docs)]
 
 pub mod ssdp;
+pub mod upnp;
 
 /// Version of the core, as set in the workspace manifest.
 pub fn version() -> &'static str {
