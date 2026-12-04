@@ -111,6 +111,12 @@ pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError
         None => None,
     };
     let transport = find_renderer(&args.device, out).await?.transport;
+    // Without a station, resume what is loaded. A live stream cannot be resumed after a pause:
+    // the connection has gone stale, and playing on stutters and stops. It is loaded again.
+    let station = match station {
+        Some(station) => Some(station),
+        None => reload_target(&transport, &args.playlist).await,
+    };
     if let Some(station) = &station {
         transport
             .set_stream(&station.url, &station.name, station.logo.as_deref())
@@ -126,6 +132,25 @@ pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError
         None => writeln!(out, "Playing")?,
     }
     Ok(())
+}
+
+/// The live stream that is loaded on the renderer, if there is one, so that it can be loaded
+/// again. A track with a length is not live and is left alone, so that it resumes in place.
+async fn reload_target(transport: &AvTransport, playlist: &PlaylistArgs) -> Option<Station> {
+    let status = transport.status().await.ok()?;
+    if status.duration.is_some() {
+        return None;
+    }
+    let uri = status.uri?;
+    let known = load(playlist)
+        .ok()
+        .and_then(|stations| stations.into_iter().find(|s| s.url == uri));
+    Some(known.unwrap_or_else(|| Station {
+        name: status.title.unwrap_or_else(|| uri.clone()),
+        url: uri,
+        logo: None,
+        description: None,
+    }))
 }
 
 /// Stops playback on a renderer.
