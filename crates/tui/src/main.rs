@@ -571,7 +571,8 @@ mod tests {
             }
         }
         assert!(colours.contains(&("Rock FM", Color::Green)), "{colours:?}");
-        assert!(colours.contains(&("Jazz FM", Color::Reset)), "{colours:?}");
+        // the selected row (Jazz FM) is the white bar with black text
+        assert!(colours.contains(&("Jazz FM", Color::Black)), "{colours:?}");
     }
 
     fn temporary_playlist(text: &str) -> std::path::PathBuf {

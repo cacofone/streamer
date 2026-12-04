@@ -109,18 +109,37 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
         .as_ref()
         .filter(|p| p.state == "PLAYING")
         .and_then(|p| p.station_url.as_deref());
+    let selected = (!visible.is_empty()).then(|| app.selected.min(visible.len() - 1));
     let items: Vec<ListItem> = rows
         .iter()
-        .map(|(i, name, format, rate, container)| {
+        .enumerate()
+        .map(|(row, (i, name, format, rate, container))| {
             let (i, name, format, rate) = (*i, *name, *format, *rate);
             let station = &app.stations[i];
             let playing = current == Some(station.url.as_str());
-            let dim = Style::new().fg(Color::DarkGray);
-            // the station that is playing is told apart by its name in green, without a symbol
-            let name_style = if playing {
-                Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)
+            let highlighted = selected == Some(row);
+
+            // The highlighted row is a white bar with black text. Only the title of the station
+            // that plays is another colour on it: green. The rows that are not highlighted have
+            // white titles, and green for the one that plays, on the usual background.
+            let (name_style, column_style, row_style) = if highlighted {
+                let title = if playing {
+                    Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::new()
+                };
+                (
+                    title,
+                    Style::new(),
+                    Style::new().fg(Color::Black).bg(Color::White),
+                )
             } else {
-                Style::new()
+                let title = if playing {
+                    Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::new().fg(Color::White)
+                };
+                (title, Style::new().fg(Color::DarkGray), Style::new())
             };
             let line = Line::from(vec![
                 Span::raw(format!("{:>number_width$}  ", i + 1)),
@@ -128,21 +147,20 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
                     format!("{:<name_width$}", truncate(name, name_width)),
                     name_style,
                 ),
-                Span::styled(format!("  {container:<container_width$}"), dim),
-                Span::styled(format!("  {format:<format_width$}"), dim),
-                Span::styled(format!("  {rate:>rate_width$}"), dim),
+                Span::styled(format!("  {container:<container_width$}"), column_style),
+                Span::styled(format!("  {format:<format_width$}"), column_style),
+                Span::styled(format!("  {rate:>rate_width$}"), column_style),
             ]);
-            ListItem::new(line)
+            ListItem::new(line).style(row_style)
         })
         .collect();
-    // two rows of context stay visible above and below the selection while scrolling
+    // two rows of context stay visible above and below the selection while scrolling; the look
+    // of the highlighted row is set on the row itself, so no highlight style is used
     let list = List::new(items)
         .block(Block::bordered().title(title))
-        .highlight_style(Style::new().add_modifier(Modifier::REVERSED))
         .highlight_symbol(format!("{} ", glyphs.cursor))
         .scroll_padding(2);
     // the state is kept in the app: the list scrolls only when the selection reaches the edge
-    let selected = (!visible.is_empty()).then(|| app.selected.min(visible.len() - 1));
     app.list.select(selected);
     frame.render_stateful_widget(list, area, &mut app.list);
 }
@@ -432,6 +450,107 @@ mod tests {
         None
     }
 
+    /// The colours and modifiers of the first cell of `text` on screen, from `from_line` on.
+    fn style_of(
+        cells: &ratatui::buffer::Buffer,
+        text: &str,
+        from_line: u16,
+    ) -> Option<(Color, Color, ratatui::style::Modifier)> {
+        for y in from_line..cells.area.height {
+            let line: String = (0..cells.area.width)
+                .map(|x| cells[(x, y)].symbol().to_string())
+                .collect();
+            if let Some(at) = line.find(text) {
+                let x = line[..at].chars().count() as u16;
+                let cell = &cells[(x, y)];
+                return Some((cell.fg, cell.bg, cell.modifier));
+            }
+        }
+        None
+    }
+
+    fn playing_jazz() -> Playing {
+        Playing {
+            state: "PLAYING".to_string(),
+            title: Some("Jazz FM".to_string()),
+            uri: Some("http://example.org/jazz".to_string()),
+            station_url: Some("http://example.org/jazz".to_string()),
+            ..Playing::default()
+        }
+    }
+
+    /// The look of the names "Jazz FM" and "Rock FM" for a playing state and a selected row:
+    /// (colour of the text, colour of the background) of each.
+    fn looks(state: &str, selected: usize) -> ((Color, Color), (Color, Color)) {
+        let mut app = app();
+        let mut playing = playing_jazz();
+        playing.state = state.to_string();
+        app.playing = Some(playing);
+        app.selected = selected;
+        let cells = render_cells(&mut app, 100, 14);
+        let look = |name: &str| {
+            let (fg, bg, _) = style_of(&cells, name, 6).unwrap();
+            (fg, bg)
+        };
+        (look("Jazz FM"), look("Rock FM"))
+    }
+
+    #[test]
+    fn a_highlighted_row_is_black_on_white() {
+        // Rock FM is the highlighted row and does not play
+        let (_, rock) = looks("PLAYING", 1);
+        assert_eq!(rock, (Color::Black, Color::White));
+        // a station that is loaded but not playing (paused) is a normal row too
+        let (jazz, _) = looks("PAUSED_PLAYBACK", 0);
+        assert_eq!(jazz, (Color::Black, Color::White));
+    }
+
+    #[test]
+    fn a_highlighted_row_that_plays_has_a_green_title_on_white() {
+        // Jazz FM plays and is highlighted
+        let (jazz, _) = looks("PLAYING", 0);
+        assert_eq!(jazz, (Color::Green, Color::White));
+    }
+
+    #[test]
+    fn a_row_that_is_not_highlighted_has_a_white_title() {
+        // Rock FM is not highlighted, and does not play
+        let (_, rock) = looks("PLAYING", 0);
+        assert_eq!(rock.0, Color::White);
+        assert_ne!(rock.1, Color::White, "not on the white bar");
+    }
+
+    #[test]
+    fn a_row_that_is_not_highlighted_and_plays_has_a_green_title() {
+        // Jazz FM plays, Rock FM is highlighted
+        let (jazz, _) = looks("PLAYING", 1);
+        assert_eq!(jazz.0, Color::Green);
+        assert_ne!(jazz.1, Color::White, "not on the white bar");
+        // paused: not green
+        let (jazz_paused, _) = looks("PAUSED_PLAYBACK", 1);
+        assert_eq!(jazz_paused.0, Color::White);
+    }
+
+    #[test]
+    fn the_white_bar_covers_the_whole_row_and_the_rest_is_black_text() {
+        let mut app = app();
+        app.playing = Some(playing_jazz());
+        app.selected = 0;
+        let cells = render_cells(&mut app, 100, 14);
+        // the quality columns of the highlighted row: black on white, not dimmed
+        let (fg, bg, _) = style_of(&cells, "24-bit/96 kHz", 6).unwrap();
+        assert_eq!((fg, bg), (Color::Black, Color::White));
+        // the mark in front of the row is on the bar too
+        let (fg, bg, _) = style_of(&cells, "›", 6).unwrap();
+        assert_eq!((fg, bg), (Color::Black, Color::White));
+        // and the bar reaches the right edge of the list (inside the border at column 98)
+        assert_eq!(cells[(98, 7)].bg, Color::White);
+        // a row that is not highlighted keeps its columns dim
+        let (fg, bg, _) = style_of(&cells, "Rock FM", 6).unwrap();
+        assert_eq!(fg, Color::White);
+        assert_ne!(bg, Color::White);
+    }
+
     #[test]
     fn the_playing_station_is_green_and_has_no_symbol() {
         let mut app = app();
@@ -453,8 +572,8 @@ mod tests {
         );
         assert_eq!(
             colour_of(&cells, "Rock FM", 6),
-            Some(Color::Reset),
-            "another station"
+            Some(Color::Black),
+            "the highlighted row: black on the white bar"
         );
         // the name in the header, and the word Playing, are green too
         assert_eq!(colour_of(&cells, "Jazz FM", 0), Some(Color::Green));
@@ -477,7 +596,8 @@ mod tests {
         app.selected = 1;
         let cells = render_cells(&mut app, 100, 14);
         assert_eq!(colour_of(&cells, "Jazz FM", 6), Some(Color::Green));
-        assert_eq!(colour_of(&cells, "Rock FM", 6), Some(Color::Reset));
+        // Rock FM is the highlighted row
+        assert_eq!(colour_of(&cells, "Rock FM", 6), Some(Color::Black));
     }
 
     #[test]
@@ -492,7 +612,8 @@ mod tests {
         });
         app.selected = 1;
         let cells = render_cells(&mut app, 100, 14);
-        assert_eq!(colour_of(&cells, "Jazz FM", 6), Some(Color::Reset));
+        // Jazz FM is not highlighted and not playing: a white title, not green
+        assert_eq!(colour_of(&cells, "Jazz FM", 6), Some(Color::White));
     }
 
     #[test]
