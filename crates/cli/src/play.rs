@@ -7,11 +7,7 @@ use std::time::Duration;
 
 use clap::Args;
 use streamer_core::playlist::{self, MAX_PLAYLIST_BYTES, Station};
-use streamer_core::ssdp::discovery::discover_once;
-use streamer_core::ssdp::{DeviceKind, DiscoveryConfig, SearchTarget};
-use streamer_core::upnp::{
-    AvTransport, DescriptionClient, FetchConfig, RenderingControl, ServiceKind,
-};
+use streamer_core::renderer::{Renderer, discover_renderers};
 
 use crate::discover::CliError;
 
@@ -111,46 +107,30 @@ pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError
         None => None,
     };
     let transport = find_renderer(&args.device, out).await?.transport;
-    // Without a station, resume what is loaded. A live stream cannot be resumed after a pause:
-    // the connection has gone stale, and playing on stutters and stops. It is loaded again.
-    let station = match station {
-        Some(station) => Some(station),
-        None => reload_target(&transport, &args.playlist).await,
-    };
-    if let Some(station) = &station {
-        transport
-            .set_stream(&station.url, &station.name, station.logo.as_deref())
-            .await
-            .map_err(|e| fail(format!("cannot set the stream: {e}")))?;
+    match &station {
+        Some(station) => {
+            transport
+                .set_stream(&station.url, &station.name, station.logo.as_deref())
+                .await
+                .map_err(|e| fail(format!("cannot set the stream: {e}")))?;
+            transport
+                .play()
+                .await
+                .map_err(|e| fail(format!("cannot start playback: {e}")))?;
+        }
+        None => {
+            // resume what is loaded; a live stream is loaded again (see `resume`)
+            let known = load(&args.playlist).unwrap_or_default();
+            streamer_core::renderer::resume(&transport, &known)
+                .await
+                .map_err(|e| fail(format!("cannot start playback: {e}")))?;
+        }
     }
-    transport
-        .play()
-        .await
-        .map_err(|e| fail(format!("cannot start playback: {e}")))?;
     match station {
         Some(station) => writeln!(out, "Playing {}", station.name)?,
         None => writeln!(out, "Playing")?,
     }
     Ok(())
-}
-
-/// The live stream that is loaded on the renderer, if there is one, so that it can be loaded
-/// again. A track with a length is not live and is left alone, so that it resumes in place.
-async fn reload_target(transport: &AvTransport, playlist: &PlaylistArgs) -> Option<Station> {
-    let status = transport.status().await.ok()?;
-    if status.duration.is_some() {
-        return None;
-    }
-    let uri = status.uri?;
-    let known = load(playlist)
-        .ok()
-        .and_then(|stations| stations.into_iter().find(|s| s.url == uri));
-    Some(known.unwrap_or_else(|| Station {
-        name: status.title.unwrap_or_else(|| uri.clone()),
-        url: uri,
-        logo: None,
-        description: None,
-    }))
 }
 
 /// Stops playback on a renderer.
@@ -225,52 +205,17 @@ pub async fn status<O: Write, E: Write>(
     Ok(())
 }
 
-/// A renderer found on the network.
-pub struct Renderer {
-    pub transport: AvTransport,
-    pub volume: Option<RenderingControl>,
-}
-
+/// Finds the renderer the user named: by uuid, or by part of its name.
 pub async fn find_renderer<O: Write>(args: &DeviceArgs, out: &mut O) -> Result<Renderer, CliError> {
-    let config = DiscoveryConfig {
-        targets: vec![SearchTarget::MediaRenderer],
-        mx_secs: u8::try_from(args.timeout.clamp(1, 3)).unwrap_or(3),
-        search_interval_secs: 0,
-        ..DiscoveryConfig::default()
-    };
-    let devices = discover_once(config, Duration::from_secs(args.timeout)).await?;
-    let client = DescriptionClient::new(FetchConfig::default())
-        .map_err(|e| fail(format!("cannot start: {e}")))?;
-    let wanted = args.device.trim().to_lowercase();
-    let mut names = Vec::new();
-    for device in devices
-        .iter()
-        .filter(|d| d.kind == DeviceKind::MediaRenderer)
-    {
-        let Ok(description) = client.fetch(&device.location, &device.address).await else {
-            continue;
-        };
-        for node in description.nodes() {
-            let Some(service) = node.service(ServiceKind::AVTransport) else {
-                continue;
-            };
-            names.push(node.friendly_name.clone());
-            if node.uuid.to_lowercase() == wanted
-                || node.friendly_name.to_lowercase().contains(&wanted)
-            {
-                writeln!(out, "Using {} ({})", node.friendly_name, device.address)?;
-                let transport = AvTransport::new(service, &device.address)
-                    .map_err(|e| fail(format!("cannot control {}: {e}", node.friendly_name)))?;
-                let volume = node
-                    .service(ServiceKind::RenderingControl)
-                    .and_then(|service| RenderingControl::new(service, &device.address).ok());
-                return Ok(Renderer { transport, volume });
-            }
-        }
+    let renderers = discover_renderers(Duration::from_secs(args.timeout), None).await?;
+    if let Some(found) = renderers.iter().find(|r| r.matches(&args.device)) {
+        writeln!(out, "Using {} ({})", found.name, found.address)?;
+        return Ok(found.clone());
     }
-    if names.is_empty() {
+    if renderers.is_empty() {
         Err(fail("no renderers found on the network"))
     } else {
+        let names: Vec<&str> = renderers.iter().map(|r| r.name.as_str()).collect();
         Err(fail(format!(
             "no renderer matches \"{}\"; found: {}",
             args.device,

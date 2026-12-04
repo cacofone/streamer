@@ -5,7 +5,9 @@ use std::io::Write;
 use clap::Args;
 
 use crate::discover::CliError;
-use crate::play::{DeviceArgs, Renderer, fail, find_renderer};
+use streamer_core::renderer::Renderer;
+
+use crate::play::{DeviceArgs, fail, find_renderer};
 
 #[derive(Debug, Clone, Args)]
 pub struct ControlArgs {

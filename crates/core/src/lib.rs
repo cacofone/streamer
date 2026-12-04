@@ -6,6 +6,7 @@
 #![warn(missing_docs)]
 
 pub mod playlist;
+pub mod renderer;
 pub mod ssdp;
 pub mod upnp;
 

@@ -49,6 +49,15 @@ streamer status --device wiim              # state, station and stream URL (--js
 
 More about how discovery works, troubleshooting and the manual test checklist: [docs/discovery.md](docs/discovery.md).
 
+## Terminal UI
+
+```sh
+streamer-tui                     # search for renderers, choose one, pick a station
+streamer-tui --device wiim       # use the renderer whose name contains "wiim" without asking
+```
+
+Keys: `enter` plays the selected station, `space` pauses or resumes, `s` stops, `+` and `-` change the volume, `m` mutes, `/` filters the stations, `d` chooses another renderer, `r` searches again, `q` quits. It reads the same playlist as the CLI (`--playlist <file>`).
+
 ## Install from source
 
 ```sh
