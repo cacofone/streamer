@@ -90,6 +90,12 @@ impl Playback {
         self.relay.is_some()
     }
 
+    /// The address this computer serves the stream at, when it is relayed: that is the address
+    /// the renderer reports as what it is playing.
+    pub fn relay_url(&self) -> Option<&str> {
+        self.relay.as_ref().map(Relay::url)
+    }
+
     /// A line that says how the stream is played when it is not simply sent to the renderer.
     pub fn note(&self) -> Option<&str> {
         self.note.as_deref()

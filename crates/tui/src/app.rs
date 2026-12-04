@@ -47,7 +47,12 @@ pub enum Msg {
     },
     /// A station started playing. The playback must be kept while it plays: it holds the relay
     /// when the stream goes through this program.
-    Playing { text: String, playback: Playback },
+    Playing {
+        text: String,
+        playback: Playback,
+        /// The address of the station, in the playlist.
+        station_url: String,
+    },
     /// Playback was stopped.
     Stopped,
     /// A check is under way: this many of the streams are done.
@@ -68,6 +73,36 @@ pub enum Msg {
     Failed(String),
 }
 
+/// Which station of the playlist a renderer is playing, given the address it reports.
+///
+/// Usually that is the station's own address. A stream that is relayed through this computer is
+/// reported under the relay's address, so `relay` (the relay's address and the address of the
+/// station behind it) is looked at too.
+pub fn resolve_station<'a>(
+    reported: &str,
+    relay: Option<&(String, String)>,
+    stations: &'a [Station],
+) -> Option<&'a Station> {
+    if let Some(station) = stations.iter().find(|s| same_address(&s.url, reported)) {
+        return Some(station);
+    }
+    let (relay_url, station_url) = relay?;
+    if same_address(relay_url, reported) {
+        return stations.iter().find(|s| &s.url == station_url);
+    }
+    None
+}
+
+/// Whether two addresses are the same, ignoring how they are written (a trailing slash on a
+/// bare host, the case of the host).
+fn same_address(a: &str, b: &str) -> bool {
+    a == b
+        || matches!(
+            (url::Url::parse(a), url::Url::parse(b)),
+            (Ok(a), Ok(b)) if a == b
+        )
+}
+
 /// What the active renderer is doing.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Playing {
@@ -75,8 +110,10 @@ pub struct Playing {
     pub state: String,
     /// The name of the station, or the title the renderer reports.
     pub title: Option<String>,
-    /// The stream URL.
+    /// The stream URL, as the renderer reports it.
     pub uri: Option<String>,
+    /// The address (in the playlist) of the station that is loaded, when it is one of them.
+    pub station_url: Option<String>,
     /// The audio quality from the playlist, such as `24-bit/192 kHz | ~5580 kbps`.
     pub quality: Option<String>,
     /// What the stream is, from the playlist: `Ogg FLAC`, `FLAC`, ...
@@ -125,6 +162,8 @@ pub struct App {
     pub should_quit: bool,
     /// The station that was started from here, kept for as long as it plays.
     pub playback: Option<Playback>,
+    /// When the station is relayed: the relay's address, and the station's.
+    pub relay: Option<(String, String)>,
     /// The symbols to draw.
     pub glyphs: Glyphs,
     /// A renderer the user asked for on the command line (name or uuid).
@@ -150,6 +189,7 @@ impl App {
             notice: None,
             should_quit: false,
             playback: None,
+            relay: None,
             glyphs: Glyphs::UNICODE,
             device_hint,
         }
@@ -346,6 +386,12 @@ impl App {
 
     fn on_filter_key(&mut self, key: KeyEvent) {
         match key.code {
+            // the list can be walked while typing: letters go to the filter, so only the
+            // arrow keys move
+            KeyCode::Up => self.move_selection(-1),
+            KeyCode::Down => self.move_selection(1),
+            KeyCode::PageUp => self.move_selection(-10),
+            KeyCode::PageDown => self.move_selection(10),
             KeyCode::Enter => self.filtering = false,
             KeyCode::Esc => {
                 self.filtering = false;
@@ -429,14 +475,22 @@ impl App {
                 self.checking = None;
                 self.error(format!("Cannot check: {error}"));
             }
-            Msg::Playing { text, playback } => {
+            Msg::Playing {
+                text,
+                playback,
+                station_url,
+            } => {
                 // the old playback, and its relay, end here
+                self.relay = playback
+                    .relay_url()
+                    .map(|relay| (relay.to_string(), station_url));
                 self.playback = Some(playback);
                 self.info(text);
                 return vec![Command::Refresh];
             }
             Msg::Stopped => {
                 self.playback = None;
+                self.relay = None;
                 self.info("Stopped");
                 return vec![Command::Refresh];
             }
@@ -601,6 +655,60 @@ mod tests {
     }
 
     #[test]
+    fn the_arrow_keys_move_through_the_list_while_searching() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('/')));
+        assert!(app.filtering);
+        app.on_key(key(KeyCode::Down));
+        assert_eq!(app.selected, 1);
+        assert!(app.filtering, "still searching");
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Down));
+        assert_eq!(app.selected, 2, "the end of the list holds");
+        app.on_key(key(KeyCode::Up));
+        assert_eq!(app.selected, 1);
+        app.on_key(key(KeyCode::PageUp));
+        assert_eq!(app.selected, 0, "the top of the list holds");
+        assert_eq!(app.filter, "", "moving does not type anything");
+    }
+
+    #[test]
+    fn the_arrow_keys_move_within_the_matches_of_the_search() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('/')));
+        for c in "jazz".chars() {
+            app.on_key(key(KeyCode::Char(c)));
+        }
+        // two matches: Jazz and Jazz Live
+        assert_eq!(app.selected_station().unwrap().name, "Jazz");
+        app.on_key(key(KeyCode::Down));
+        assert_eq!(app.selected_station().unwrap().name, "Jazz Live");
+        app.on_key(key(KeyCode::Down));
+        assert_eq!(
+            app.selected_station().unwrap().name,
+            "Jazz Live",
+            "no more matches"
+        );
+        // the selected match is what Enter keeps and then plays
+        app.on_key(key(KeyCode::Enter));
+        assert!(!app.filtering);
+        assert_eq!(app.selected_station().unwrap().name, "Jazz Live");
+        let commands = app.on_key(key(KeyCode::Enter));
+        assert_eq!(commands, [Command::Play(station("Jazz Live"))]);
+    }
+
+    #[test]
+    fn typing_again_starts_from_the_top_of_the_new_matches() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('/')));
+        app.on_key(key(KeyCode::Char('j')));
+        app.on_key(key(KeyCode::Down));
+        assert_eq!(app.selected, 1);
+        app.on_key(key(KeyCode::Char('a')));
+        assert_eq!(app.selected, 0);
+    }
+
+    #[test]
     fn typing_in_the_filter_does_not_trigger_commands() {
         let mut app = app_with_renderer();
         app.on_key(key(KeyCode::Char('/')));
@@ -755,6 +863,54 @@ mod tests {
         app.on_msg(Msg::CheckFailed("no TLS".to_string()));
         assert_eq!(app.checking, None);
         assert!(app.notice.as_ref().unwrap().error);
+    }
+
+    #[test]
+    fn a_station_is_found_by_the_address_the_renderer_reports() {
+        let stations = [station("Jazz"), station("Rock")];
+        // the renderer reports the station's own address
+        assert_eq!(
+            resolve_station("http://example.org/Rock", None, &stations)
+                .unwrap()
+                .name,
+            "Rock"
+        );
+        // nothing matches, and no relay is known
+        assert!(resolve_station("http://example.org/other", None, &stations).is_none());
+    }
+
+    #[test]
+    fn addresses_written_differently_are_the_same() {
+        let stations = [Station {
+            name: "Bare".to_string(),
+            url: "http://Example.ORG/".to_string(),
+            ..Station::default()
+        }];
+        // a bare host with and without the slash, and the host in another case
+        assert!(resolve_station("http://example.org", None, &stations).is_some());
+        assert!(resolve_station("http://EXAMPLE.org/", None, &stations).is_some());
+        // a different path is another stream
+        assert!(resolve_station("http://example.org/x", None, &stations).is_none());
+    }
+
+    #[test]
+    fn a_relayed_station_is_found_by_the_address_of_the_relay() {
+        let stations = [station("Jazz"), station("Rock")];
+        let relay = (
+            "http://192.168.0.121:44575/token.flac".to_string(),
+            station("Rock").url,
+        );
+        // the renderer reports the relay's address, which is not in the playlist
+        let found = resolve_station(
+            "http://192.168.0.121:44575/token.flac",
+            Some(&relay),
+            &stations,
+        );
+        assert_eq!(found.unwrap().name, "Rock");
+        // another relay's address is not this one
+        assert!(
+            resolve_station("http://192.168.0.121:1/other.flac", Some(&relay), &stations).is_none()
+        );
     }
 
     #[test]

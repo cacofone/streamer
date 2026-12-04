@@ -98,33 +98,41 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     let format_width = rows.iter().map(|r| r.2.chars().count()).max().unwrap_or(0);
     let rate_width = rows.iter().map(|r| r.3.chars().count()).max().unwrap_or(0);
     let number_width = app.stations.len().to_string().len();
-    // borders (2), highlight symbol (2), marker and spaces between columns
-    let fixed = 4 + 2 + number_width + 2 + 2 + container_width + 2 + format_width + 2 + rate_width;
+    // borders (2), highlight symbol (2), the number and the spaces between columns
+    let fixed = 4 + number_width + 2 + 2 + container_width + 2 + format_width + 2 + rate_width;
     let name_width = usize::from(area.width).saturating_sub(fixed).max(10);
 
     let glyphs = app.glyphs;
-    let current = app.playing.as_ref().and_then(|p| p.uri.as_deref());
+    // the station that is playing: the one loaded on the renderer, while it plays
+    let current = app
+        .playing
+        .as_ref()
+        .filter(|p| p.state == "PLAYING")
+        .and_then(|p| p.station_url.as_deref());
     let items: Vec<ListItem> = rows
         .iter()
         .map(|(i, name, format, rate, container)| {
             let (i, name, format, rate) = (*i, *name, *format, *rate);
             let station = &app.stations[i];
             let playing = current == Some(station.url.as_str());
-            let marker = if playing { glyphs.play } else { " " };
             let dim = Style::new().fg(Color::DarkGray);
+            // the station that is playing is told apart by its name in green, without a symbol
+            let name_style = if playing {
+                Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)
+            } else {
+                Style::new()
+            };
             let line = Line::from(vec![
-                Span::styled(marker, Style::new().fg(Color::Green)),
-                Span::raw(format!(" {:>number_width$}  ", i + 1)),
-                Span::raw(format!("{:<name_width$}", truncate(name, name_width))),
+                Span::raw(format!("{:>number_width$}  ", i + 1)),
+                Span::styled(
+                    format!("{:<name_width$}", truncate(name, name_width)),
+                    name_style,
+                ),
                 Span::styled(format!("  {container:<container_width$}"), dim),
                 Span::styled(format!("  {format:<format_width$}"), dim),
                 Span::styled(format!("  {rate:>rate_width$}"), dim),
             ]);
-            let mut item = ListItem::new(line);
-            if playing {
-                item = item.style(Style::new().add_modifier(Modifier::BOLD));
-            }
-            item
+            ListItem::new(line)
         })
         .collect();
     // two rows of context stay visible above and below the selection while scrolling
@@ -172,8 +180,8 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     let mut lines = Vec::new();
     match &app.playing {
         Some(p) => {
-            let (symbol, word) = app.glyphs.state(&p.state);
-            let state = word.unwrap_or(p.state.as_str());
+            // the state is a coloured word, with no symbol
+            let state = state_word(&p.state).unwrap_or(p.state.as_str());
             let color = match p.state.as_str() {
                 "PLAYING" => Color::Green,
                 "PAUSED_PLAYBACK" | "TRANSITIONING" => Color::Yellow,
@@ -181,15 +189,16 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
                 "NO_MEDIA_PRESENT" => Color::DarkGray,
                 _ => Color::Reset,
             };
-            let mut first = vec![Span::styled(
-                format!("{symbol} {state}"),
-                Style::new().fg(color),
-            )];
+            let playing = p.state == "PLAYING";
+            let mut first = vec![Span::styled(state.to_string(), Style::new().fg(color))];
             if let Some(title) = &p.title {
-                first.push(Span::styled(
-                    format!("  {title}"),
-                    Style::new().add_modifier(Modifier::BOLD),
-                ));
+                // the name of the stream that is playing is green too
+                let title_style = if playing {
+                    Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::new().add_modifier(Modifier::BOLD)
+                };
+                first.push(Span::styled(format!("  {title}"), title_style));
             }
             if let Some(position) = &p.position {
                 let time = match &p.duration {
@@ -216,6 +225,18 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     }
     // the stream URL wraps when it is longer than the screen is wide
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
+/// The word for a transport state of a renderer, or `None` for one that is not known.
+fn state_word(state: &str) -> Option<&'static str> {
+    match state {
+        "PLAYING" => Some("Playing"),
+        "PAUSED_PLAYBACK" | "PAUSED_RECORDING" => Some("Paused"),
+        "STOPPED" => Some("Stopped"),
+        "TRANSITIONING" => Some("Loading"),
+        "NO_MEDIA_PRESENT" => Some("Nothing loaded"),
+        _ => None,
+    }
 }
 
 /// `Volume ████████░░ 80`, ten cells wide.
@@ -261,7 +282,7 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     let text = if app.picking {
         "up/down choose   enter select   esc close"
     } else if app.filtering {
-        "type to filter   enter keep   esc clear"
+        "type to filter   up/down move   enter keep   esc clear"
     } else {
         "enter play  space pause  s stop  +/- volume  m mute  / filter  c check  C check all  d device  r rescan  q quit"
     };
@@ -377,12 +398,116 @@ mod tests {
         assert!(screen.contains("Playing"));
         assert!(screen.contains("0:05:58"));
         assert!(screen.contains("Volume ████░░░░░░ 35"));
-        assert!(screen.contains("► Playing  Jazz FM"));
+        assert!(screen.contains("Playing  Jazz FM"));
         assert!(screen.contains("Quality"));
         assert!(
-            screen.contains("► 1  Jazz FM"),
-            "the playing station is marked"
+            !screen.contains('►'),
+            "no play symbol: the name is what is highlighted"
         );
+    }
+
+    /// The screen as cells, to look at colours.
+    fn render_cells(app: &mut App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| draw(frame, app)).unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    /// The colour of the text at the first place where `text` is found on screen, searching the
+    /// lines from `from_line` on.
+    fn colour_of(
+        cells: &ratatui::buffer::Buffer,
+        text: &str,
+        from_line: u16,
+    ) -> Option<ratatui::style::Color> {
+        for y in from_line..cells.area.height {
+            let line: String = (0..cells.area.width)
+                .map(|x| cells[(x, y)].symbol().to_string())
+                .collect();
+            if let Some(at) = line.find(text) {
+                let x = line[..at].chars().count() as u16;
+                return Some(cells[(x, y)].fg);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn the_playing_station_is_green_and_has_no_symbol() {
+        let mut app = app();
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            title: Some("Jazz FM".to_string()),
+            uri: Some("http://example.org/jazz".to_string()),
+            station_url: Some("http://example.org/jazz".to_string()),
+            ..Playing::default()
+        });
+        // move the selection off the playing row, so the highlight does not mix with the colour
+        app.selected = 1;
+        let cells = render_cells(&mut app, 100, 14);
+        // the list starts below the header (6 lines)
+        assert_eq!(
+            colour_of(&cells, "Jazz FM", 6),
+            Some(Color::Green),
+            "the playing station"
+        );
+        assert_eq!(
+            colour_of(&cells, "Rock FM", 6),
+            Some(Color::Reset),
+            "another station"
+        );
+        // the name in the header, and the word Playing, are green too
+        assert_eq!(colour_of(&cells, "Jazz FM", 0), Some(Color::Green));
+        assert_eq!(colour_of(&cells, "Playing", 0), Some(Color::Green));
+        let screen = render(&mut app, 100, 14);
+        assert!(!screen.contains('►'));
+    }
+
+    #[test]
+    fn a_relayed_station_is_green_too() {
+        // the renderer reports the relay's address; the app knows which station is behind it
+        let mut app = app();
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            title: Some("Jazz FM".to_string()),
+            uri: Some("http://192.168.0.121:44575/token.flac".to_string()),
+            station_url: Some("http://example.org/jazz".to_string()),
+            ..Playing::default()
+        });
+        app.selected = 1;
+        let cells = render_cells(&mut app, 100, 14);
+        assert_eq!(colour_of(&cells, "Jazz FM", 6), Some(Color::Green));
+        assert_eq!(colour_of(&cells, "Rock FM", 6), Some(Color::Reset));
+    }
+
+    #[test]
+    fn a_station_that_is_not_in_the_playlist_makes_no_row_green() {
+        let mut app = app();
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            title: Some("Something else".to_string()),
+            uri: Some("http://elsewhere.example/x".to_string()),
+            station_url: None,
+            ..Playing::default()
+        });
+        app.selected = 1;
+        let cells = render_cells(&mut app, 100, 14);
+        assert_eq!(colour_of(&cells, "Jazz FM", 6), Some(Color::Reset));
+    }
+
+    #[test]
+    fn a_paused_station_is_not_green() {
+        let mut app = app();
+        app.playing = Some(Playing {
+            state: "PAUSED_PLAYBACK".to_string(),
+            title: Some("Jazz FM".to_string()),
+            uri: Some("http://example.org/jazz".to_string()),
+            station_url: Some("http://example.org/jazz".to_string()),
+            ..Playing::default()
+        });
+        app.selected = 1;
+        let cells = render_cells(&mut app, 100, 14);
+        assert_ne!(colour_of(&cells, "Jazz FM", 0), Some(Color::Green));
     }
 
     #[test]
@@ -414,21 +539,27 @@ mod tests {
     }
 
     #[test]
-    fn every_state_has_its_own_symbol_on_screen() {
-        for (state, glyph) in [
-            ("PLAYING", "►"),
-            ("PAUSED_PLAYBACK", "‖"),
-            ("STOPPED", "■"),
-            ("TRANSITIONING", "…"),
-            ("NO_MEDIA_PRESENT", "○"),
+    fn every_state_is_a_coloured_word_without_a_symbol() {
+        for (state, word, colour) in [
+            ("PLAYING", "Playing", Color::Green),
+            ("PAUSED_PLAYBACK", "Paused", Color::Yellow),
+            ("STOPPED", "Stopped", Color::Red),
+            ("TRANSITIONING", "Loading", Color::Yellow),
+            ("NO_MEDIA_PRESENT", "Nothing loaded", Color::DarkGray),
         ] {
             let mut app = app();
             app.playing = Some(Playing {
                 state: state.to_string(),
                 ..Playing::default()
             });
+            let cells = render_cells(&mut app, 90, 14);
+            assert_eq!(colour_of(&cells, word, 0), Some(colour), "{state}");
+            // the word starts the line, with nothing in front of it
             let screen = render(&mut app, 90, 14);
-            assert!(screen.contains(&format!("│{glyph} ")), "{state}: {screen}");
+            assert!(screen.contains(&format!("│{word}")), "{state}: {screen}");
+            for symbol in ['►', '▸', '‖', '⏸', '■', '⏹', '…', '⠶', '○'] {
+                assert!(!screen.contains(symbol), "{state}: found {symbol}");
+            }
         }
     }
 
@@ -442,9 +573,9 @@ mod tests {
             ..Playing::default()
         });
         let screen = render(&mut app, 90, 14);
-        assert!(screen.contains("| Paused"));
+        assert!(screen.contains("│Paused"));
         assert!(screen.contains("Volume #####-----"));
-        assert!(screen.contains(">   1  Jazz FM"));
+        assert!(screen.contains("> 1  Jazz FM"));
     }
 
     #[test]

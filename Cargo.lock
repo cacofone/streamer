@@ -267,6 +267,7 @@ dependencies = [
  "clap",
  "ratatui",
  "tokio",
+ "url",
 ]
 
 [[package]]

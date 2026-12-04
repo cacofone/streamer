@@ -195,8 +195,9 @@ fn spawn(
         return;
     };
     let stations = Arc::clone(stations);
+    let relay = app.relay.clone();
     tokio::spawn(async move {
-        let msg = execute(command, renderer, &stations, options).await;
+        let msg = execute(command, renderer, &stations, relay.as_ref(), options).await;
         let _ = tx.send(msg);
     });
 }
@@ -254,6 +255,7 @@ async fn execute(
     command: Command,
     renderer: Renderer,
     stations: &[Station],
+    relay: Option<&(String, String)>,
     options: PlayOptions,
 ) -> Msg {
     let failed = |what: &str, e: &dyn std::fmt::Display| Msg::Failed(format!("{what}: {e}"));
@@ -265,7 +267,11 @@ async fn execute(
                 if let Some(note) = playback.note() {
                     text.push_str(&format!(" ({note})"));
                 }
-                Msg::Playing { text, playback }
+                Msg::Playing {
+                    text,
+                    playback,
+                    station_url: station.url.clone(),
+                }
             }
             Err(e) => failed("Cannot start playback", &e),
         },
@@ -305,7 +311,7 @@ async fn execute(
             }
         }
         Command::Refresh => {
-            let result = read_state(&renderer, stations).await;
+            let result = read_state(&renderer, stations, relay).await;
             Msg::Status {
                 uuid: renderer.uuid.clone(),
                 result,
@@ -316,7 +322,11 @@ async fn execute(
     }
 }
 
-async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing, String> {
+async fn read_state(
+    renderer: &Renderer,
+    stations: &[Station],
+    relay: Option<&(String, String)>,
+) -> Result<Playing, String> {
     let status = renderer
         .transport
         .status()
@@ -330,12 +340,13 @@ async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing
     let known = status
         .uri
         .as_deref()
-        .and_then(|uri| stations.iter().find(|s| s.url == uri));
+        .and_then(|uri| app::resolve_station(uri, relay, stations));
     Ok(Playing {
         state: status.state,
         title: known.map(|s| s.name.clone()).or(status.title),
         quality: known.and_then(|s| s.description.clone()),
         container: known.and_then(|s| s.container.clone()),
+        station_url: known.map(|s| s.url.clone()),
         uri: status.uri,
         position: status.position,
         duration: status.duration,
@@ -369,6 +380,198 @@ mod tests {
             }
         });
         format!("http://127.0.0.1:{port}/live")
+    }
+
+    /// A renderer whose transport answers like a Marantz that plays a relayed stream: the address
+    /// it reports as playing is the relay's, not the station's.
+    async fn renderer_playing(reported: &'static str) -> Renderer {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let mut data = Vec::new();
+                    let mut buffer = [0u8; 4096];
+                    // read the request: headers, then the body they announce
+                    loop {
+                        let n = socket.read(&mut buffer).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        data.extend_from_slice(&buffer[..n]);
+                        let text = String::from_utf8_lossy(&data).to_string();
+                        if let Some(end) = text.find("\r\n\r\n") {
+                            let length = text[..end]
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                                })
+                                .unwrap_or(0);
+                            if data.len() >= end + 4 + length {
+                                break;
+                            }
+                        }
+                    }
+                    let request = String::from_utf8_lossy(&data).to_string();
+                    let inner = if request.contains("GetTransportInfo") {
+                        "<CurrentTransportState>PLAYING</CurrentTransportState>".to_string()
+                    } else {
+                        format!(
+                            "<TrackURI>{reported}</TrackURI><TrackMetaData></TrackMetaData><RelTime>0:00:10</RelTime><TrackDuration>NOT_IMPLEMENTED</TrackDuration>"
+                        )
+                    };
+                    let body = format!(
+                        "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:R xmlns:u=\"x\">{inner}</u:R></s:Body></s:Envelope>"
+                    );
+                    let reply = format!(
+                        "HTTP/1.0 200 OK\r\ncontent-type: text/xml\r\ncontent-length: {}\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = socket.write_all(reply.as_bytes()).await;
+                });
+            }
+        });
+        let service = streamer_core::upnp::Service {
+            service_type: "urn:schemas-upnp-org:service:AVTransport:1".to_string(),
+            kind: streamer_core::upnp::ServiceKind::AVTransport,
+            version: 1,
+            service_id: String::new(),
+            scpd_url: format!("http://127.0.0.1:{port}/scpd"),
+            control_url: format!("http://127.0.0.1:{port}/ctl"),
+            event_sub_url: None,
+        };
+        Renderer {
+            name: "Fake".to_string(),
+            model: None,
+            uuid: "fake".to_string(),
+            address: "127.0.0.1".to_string(),
+            transport: streamer_core::upnp::AvTransport::new(&service, "127.0.0.1").unwrap(),
+            volume: None,
+            connection: None,
+        }
+    }
+
+    fn playlist_stations() -> Vec<Station> {
+        vec![
+            Station {
+                name: "Jazz FM".into(),
+                url: "http://example.org/jazz".into(),
+                description: Some("16-bit/44.1 kHz | ~900 kbps".into()),
+                container: Some("Ogg FLAC".into()),
+                ..Station::default()
+            },
+            Station {
+                name: "Rock FM".into(),
+                url: "http://example.org/rock".into(),
+                ..Station::default()
+            },
+        ]
+    }
+
+    #[tokio::test]
+    async fn the_state_of_a_relayed_station_says_which_station_it_is() {
+        let relay_url = "http://192.168.0.121:44575/token.flac";
+        let renderer = renderer_playing(relay_url).await;
+        let stations = playlist_stations();
+        let relay = (relay_url.to_string(), "http://example.org/rock".to_string());
+
+        let playing = read_state(&renderer, &stations, Some(&relay))
+            .await
+            .unwrap();
+        assert_eq!(playing.state, "PLAYING");
+        assert_eq!(
+            playing.uri.as_deref(),
+            Some(relay_url),
+            "what the renderer says"
+        );
+        assert_eq!(
+            playing.station_url.as_deref(),
+            Some("http://example.org/rock")
+        );
+        assert_eq!(playing.title.as_deref(), Some("Rock FM"));
+    }
+
+    #[tokio::test]
+    async fn without_the_relay_the_station_behind_it_cannot_be_known() {
+        // for instance a stream that another program started
+        let renderer = renderer_playing("http://192.168.0.121:44575/token.flac").await;
+        let playing = read_state(&renderer, &playlist_stations(), None)
+            .await
+            .unwrap();
+        assert_eq!(playing.station_url, None);
+    }
+
+    #[tokio::test]
+    async fn a_station_sent_directly_is_known_by_its_own_address() {
+        let renderer = renderer_playing("http://example.org/jazz").await;
+        let playing = read_state(&renderer, &playlist_stations(), None)
+            .await
+            .unwrap();
+        assert_eq!(
+            playing.station_url.as_deref(),
+            Some("http://example.org/jazz")
+        );
+        assert_eq!(
+            playing.quality.as_deref(),
+            Some("16-bit/44.1 kHz | ~900 kbps")
+        );
+        assert_eq!(playing.container.as_deref(), Some("Ogg FLAC"));
+    }
+
+    /// The whole way: the renderer reports the relay's address, the message that started the
+    /// playback gives the app the relay's address, and the list row ends up green.
+    #[tokio::test]
+    async fn a_relayed_station_ends_up_green_in_the_list() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+        use ratatui::style::Color;
+
+        let relay_url = "http://192.168.0.121:44575/token.flac";
+        let renderer = renderer_playing(relay_url).await;
+        let stations = playlist_stations();
+        let mut app = App::new(stations.clone(), None);
+        // what `Msg::Playing` does to the app, without a real relay
+        app.relay = Some((relay_url.to_string(), "http://example.org/rock".to_string()));
+        let playing = read_state(&renderer, &stations, app.relay.as_ref())
+            .await
+            .unwrap();
+        app.on_msg(Msg::Status {
+            uuid: "fake".into(),
+            result: Ok(playing),
+        });
+        // the fake renderer must be the active one for its answer to count
+        app.renderers = vec![renderer];
+        app.active = Some(0);
+        let playing = read_state(&app.renderers[0], &stations, app.relay.as_ref())
+            .await
+            .unwrap();
+        app.on_msg(Msg::Status {
+            uuid: "fake".into(),
+            result: Ok(playing),
+        });
+        assert_eq!(
+            app.playing.as_ref().and_then(|p| p.station_url.as_deref()),
+            Some("http://example.org/rock")
+        );
+
+        let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
+        terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
+        let cells = terminal.backend().buffer().clone();
+        let mut colours = Vec::new();
+        for y in 6..16 {
+            let line: String = (0..100)
+                .map(|x| cells[(x, y)].symbol().to_string())
+                .collect();
+            for name in ["Jazz FM", "Rock FM"] {
+                if let Some(at) = line.find(name) {
+                    colours.push((name, cells[(at as u16, y)].fg));
+                }
+            }
+        }
+        assert!(colours.contains(&("Rock FM", Color::Green)), "{colours:?}");
+        assert!(colours.contains(&("Jazz FM", Color::Reset)), "{colours:?}");
     }
 
     fn temporary_playlist(text: &str) -> std::path::PathBuf {
