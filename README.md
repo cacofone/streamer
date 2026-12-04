@@ -47,6 +47,18 @@ streamer status --device wiim              # state, station and stream URL (--js
 
 `--playlist <file>` uses another M3U playlist. The renderer fetches the stream itself, so it needs internet access.
 
+```sh
+streamer check                  # look at the real stream of every station: container, quality, bitrate
+streamer check 7                # one station
+streamer check --update         # also write what was found into the playlist
+```
+
+`check` reads the start of each stream, so the container (Ogg FLAC, plain FLAC, MP3, ...) and the format (bit depth, sample rate) come from the stream itself, not from its label. With `--update` the playlist gets the exact format in `tvg-desc` (the bitrate that was there stays, because a few seconds of listening do not measure a lossless stream well) and three attributes per station: `x-container`, `x-status` (`ok`, or why the stream could not be checked) and `x-checked` (the date).
+
+### Renderers that cannot play a stream
+
+`play` asks the renderer what it can play. If it supports the stream, it gets the station's own address. If it does not, the stream is served from this computer, converted: an Ogg FLAC stream is turned into plain FLAC, without changing the audio (some renderers, such as Marantz and Denon HEOS, only play plain FLAC). While this goes on, `streamer play` keeps running; press Ctrl-C to stop. The TUI does the same in the background. The converted stream is only served to the renderer, on a random address, and only this one station.
+
 More about how discovery works, troubleshooting and the manual test checklist: [docs/discovery.md](docs/discovery.md).
 
 ## Terminal UI
@@ -54,6 +66,7 @@ More about how discovery works, troubleshooting and the manual test checklist: [
 ```sh
 streamer-tui                     # search for renderers, choose one, pick a station
 streamer-tui --device wiim       # use the renderer whose name contains "wiim" without asking
+streamer-tui --ascii             # plain ASCII symbols, for fonts or terminals that lack the Unicode ones
 ```
 
 Keys: `enter` plays the selected station, `space` pauses or resumes, `s` stops, `+` and `-` change the volume, `m` mutes, `/` filters the stations, `d` chooses another renderer, `r` searches again, `q` quits. It reads the same playlist as the CLI (`--playlist <file>`).

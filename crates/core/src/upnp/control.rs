@@ -6,6 +6,8 @@
 
 use std::time::Duration;
 
+use tokio::time::{Instant, sleep};
+
 use roxmltree::Document;
 use serde::Serialize;
 use url::Url;
@@ -24,6 +26,9 @@ pub enum ControlError {
     /// The service is not an `AVTransport` service.
     #[error("the service is not an AVTransport service")]
     NotAvTransport,
+    /// The service is not a `ConnectionManager` service.
+    #[error("the service is not a ConnectionManager service")]
+    NotConnectionManager,
     /// The service is not a `RenderingControl` service.
     #[error("the service is not a RenderingControl service")]
     NotRenderingControl,
@@ -41,6 +46,9 @@ pub enum ControlError {
         /// The description sent by the device, cleaned and shortened.
         description: String,
     },
+    /// The renderer did not start playing, even after asking again.
+    #[error("the renderer did not start playing")]
+    DidNotStart,
     /// The device answered with an unexpected HTTP status.
     #[error("HTTP status {0}")]
     Status(u16),
@@ -114,6 +122,36 @@ impl Soap {
     }
 }
 
+/// How long [`AvTransport::play_stream_with`] waits at each step.
+#[derive(Debug, Clone, Copy)]
+pub struct PlayTiming {
+    /// How often the state of the renderer is read. Default 300 ms.
+    pub poll: Duration,
+    /// How long the renderer may take to load a new stream before `Play` is sent anyway.
+    /// Default 3 s.
+    pub load_timeout: Duration,
+    /// How long, after each `Play`, the renderer may take to start playing (a lossless stream
+    /// can take seconds to buffer). Default 8 s.
+    pub start_timeout: Duration,
+    /// How long the renderer may stay stopped after `Play` before `Play` is sent again.
+    /// Default 1.5 s.
+    pub stalled_after: Duration,
+    /// How many times `Play` is sent. Default 3.
+    pub attempts: u32,
+}
+
+impl Default for PlayTiming {
+    fn default() -> PlayTiming {
+        PlayTiming {
+            poll: Duration::from_millis(300),
+            load_timeout: Duration::from_secs(3),
+            start_timeout: Duration::from_secs(8),
+            stalled_after: Duration::from_millis(1500),
+            attempts: 3,
+        }
+    }
+}
+
 /// A renderer's `AVTransport` service.
 #[derive(Debug, Clone)]
 pub struct AvTransport {
@@ -139,13 +177,122 @@ impl AvTransport {
         title: &str,
         logo: Option<&str>,
     ) -> Result<(), ControlError> {
-        let metadata = didl_for_radio(stream_url, title, logo);
+        self.set_stream_typed(stream_url, title, logo, None).await
+    }
+
+    /// Like [`set_stream`](Self::set_stream), telling the renderer the MIME type of the stream.
+    pub async fn set_stream_typed(
+        &self,
+        stream_url: &str,
+        title: &str,
+        logo: Option<&str>,
+        mime: Option<&str>,
+    ) -> Result<(), ControlError> {
+        let metadata = didl_for_radio_typed(stream_url, title, logo, mime);
         let arguments = format!(
             "<InstanceID>0</InstanceID><CurrentURI>{}</CurrentURI><CurrentURIMetaData>{}</CurrentURIMetaData>",
             escape(stream_url),
             escape(&metadata)
         );
         self.instance_action("SetAVTransportURI", &arguments).await
+    }
+
+    /// Loads a stream and plays it, and makes sure that it really plays.
+    ///
+    /// Sending `Play` right after `SetAVTransportURI` is a race: while the renderer is still
+    /// loading (`TRANSITIONING`) it may refuse `Play` or ignore it and stay stopped. So this
+    /// waits for the load to finish, sends `Play`, watches the state, and sends `Play` again if
+    /// the renderer stays stopped. It fails with [`ControlError::DidNotStart`] if it never
+    /// plays.
+    pub async fn play_stream(
+        &self,
+        stream_url: &str,
+        title: &str,
+        logo: Option<&str>,
+    ) -> Result<(), ControlError> {
+        self.play_stream_with(stream_url, title, logo, PlayTiming::default())
+            .await
+    }
+
+    /// Like [`play_stream`](Self::play_stream), with other waiting times.
+    pub async fn play_stream_with(
+        &self,
+        stream_url: &str,
+        title: &str,
+        logo: Option<&str>,
+        timing: PlayTiming,
+    ) -> Result<(), ControlError> {
+        self.play_stream_typed(stream_url, title, logo, None, timing)
+            .await
+    }
+
+    /// Like [`play_stream_with`](Self::play_stream_with), telling the renderer the MIME type of
+    /// the stream.
+    pub async fn play_stream_typed(
+        &self,
+        stream_url: &str,
+        title: &str,
+        logo: Option<&str>,
+        mime: Option<&str>,
+        timing: PlayTiming,
+    ) -> Result<(), ControlError> {
+        self.set_stream_typed(stream_url, title, logo, mime).await?;
+        // wait until the renderer has taken the new address
+        let deadline = Instant::now() + timing.load_timeout;
+        while Instant::now() < deadline {
+            match self.state().await {
+                Ok(state) if state == "TRANSITIONING" => sleep(timing.poll).await,
+                _ => break,
+            }
+        }
+        self.play_until_playing(timing).await
+    }
+
+    /// Sends `Play` and watches the state until the renderer plays; asks again when it stays
+    /// stopped.
+    pub async fn play_until_playing(&self, timing: PlayTiming) -> Result<(), ControlError> {
+        for attempt in 1..=timing.attempts.max(1) {
+            match self.play().await {
+                Ok(()) => {}
+                // 701 (transition not available): the renderer is busy, so try again
+                Err(ControlError::Fault { code: 701, .. }) if attempt < timing.attempts => {
+                    tracing::debug!(attempt, "Play refused: the renderer is busy");
+                    sleep(timing.poll).await;
+                    continue;
+                }
+                Err(error) => return Err(error),
+            }
+            let started = Instant::now();
+            let mut stopped_since: Option<Instant> = None;
+            while started.elapsed() < timing.start_timeout {
+                sleep(timing.poll).await;
+                let state = self.state().await.unwrap_or_default();
+                tracing::debug!(attempt, %state, "waiting for playback");
+                match state.as_str() {
+                    "PLAYING" => return Ok(()),
+                    "STOPPED" | "NO_MEDIA_PRESENT" | "PAUSED_PLAYBACK" => {
+                        let since = *stopped_since.get_or_insert_with(Instant::now);
+                        if since.elapsed() >= timing.stalled_after {
+                            tracing::debug!(attempt, "still stopped: sending Play again");
+                            break;
+                        }
+                    }
+                    // loading or buffering: give it time
+                    _ => stopped_since = None,
+                }
+            }
+        }
+        Err(ControlError::DidNotStart)
+    }
+
+    /// The transport state: `PLAYING`, `STOPPED`, `TRANSITIONING`, ...; empty when the answer
+    /// has none.
+    pub async fn state(&self) -> Result<String, ControlError> {
+        let info = self
+            .soap
+            .action("GetTransportInfo", "<InstanceID>0</InstanceID>")
+            .await?;
+        Ok(field(&info, "CurrentTransportState").unwrap_or_default())
     }
 
     /// Starts playing, or resumes after a pause.
@@ -273,6 +420,53 @@ impl RenderingControl {
     }
 }
 
+/// A renderer's `ConnectionManager` service: what it can play.
+#[derive(Debug, Clone)]
+pub struct ConnectionManager {
+    soap: Soap,
+}
+
+impl ConnectionManager {
+    /// Prepares control of `service`, which belongs to the device at `device_address`.
+    pub fn new(service: &Service, device_address: &str) -> Result<ConnectionManager, ControlError> {
+        let soap = Soap::new(
+            service,
+            ServiceKind::ConnectionManager,
+            ControlError::NotConnectionManager,
+            device_address,
+        )?;
+        Ok(ConnectionManager { soap })
+    }
+
+    /// The MIME types the renderer says it can play, in lowercase and without parameters
+    /// (`audio/flac`), each once.
+    pub async fn supported_types(&self) -> Result<Vec<String>, ControlError> {
+        let body = self.soap.action("GetProtocolInfo", "").await?;
+        let sink = field_unlimited(&body, "Sink").ok_or(ControlError::BadAnswer)?;
+        Ok(parse_sink(&sink))
+    }
+}
+
+/// The MIME types in a `Sink` value: `http-get:*:audio/flac:*,http-get:*:audio/mpeg:*`.
+pub fn parse_sink(sink: &str) -> Vec<String> {
+    let mut types: Vec<String> = Vec::new();
+    for entry in sink.split(',').take(500) {
+        let mut parts = entry.trim().split(':');
+        let (_protocol, _network, mime) = (parts.next(), parts.next(), parts.next());
+        let Some(mime) = mime else { continue };
+        let mime = mime
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        if !mime.is_empty() && !types.contains(&mime) {
+            types.push(mime);
+        }
+    }
+    types
+}
+
 /// `H:MM:SS`, the time format of `Seek`.
 pub fn format_time(seconds: u32) -> String {
     format!(
@@ -341,6 +535,22 @@ fn field(body: &[u8], name: &str) -> Option<String> {
     clean(node.text()?)
 }
 
+/// Like [`field`], without the length limit of 500 characters: a list of supported formats is
+/// longer. Control characters are removed.
+fn field_unlimited(body: &[u8], name: &str) -> Option<String> {
+    let doc = Document::parse(std::str::from_utf8(body).ok()?).ok()?;
+    let node = doc
+        .descendants()
+        .find(|n| n.is_element() && n.tag_name().name() == name)?;
+    let text: String = node
+        .text()?
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    (!text.is_empty()).then_some(text)
+}
+
 /// Removes control characters and limits the length of text from the network. Empty is `None`.
 fn clean(text: &str) -> Option<String> {
     let text: String = text
@@ -365,6 +575,18 @@ s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\
 
 /// DIDL-Lite metadata that describes a radio stream.
 pub fn didl_for_radio(stream_url: &str, title: &str, logo: Option<&str>) -> String {
+    didl_for_radio_typed(stream_url, title, logo, None)
+}
+
+/// Like [`didl_for_radio`], with the MIME type of the stream when it is known. Without it the
+/// type is left open (`*`), which most renderers accept.
+pub fn didl_for_radio_typed(
+    stream_url: &str,
+    title: &str,
+    logo: Option<&str>,
+    mime: Option<&str>,
+) -> String {
+    let mime = mime.map_or_else(|| "*".to_string(), escape);
     let art = logo
         .map(|l| format!("<upnp:albumArtURI>{}</upnp:albumArtURI>", escape(l)))
         .unwrap_or_default();
@@ -374,7 +596,7 @@ xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
 xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\
 <item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>{}</dc:title>\
 <upnp:class>object.item.audioItem.audioBroadcast</upnp:class>{art}\
-<res protocolInfo=\"http-get:*:*:*\">{}</res></item></DIDL-Lite>",
+<res protocolInfo=\"http-get:*:{mime}:*\">{}</res></item></DIDL-Lite>",
         escape(title),
         escape(stream_url)
     )
@@ -454,6 +676,28 @@ mod tests {
         assert_eq!(status.state, "PLAYING");
         assert_eq!(status.uri.as_deref(), Some("http://x/s"));
         assert_eq!(status.title.as_deref(), Some("Jazz & Soul"));
+    }
+
+    #[test]
+    fn the_supported_types_are_read_from_the_sink() {
+        let sink = "http-get:*:audio/mpeg:*,http-get:*:audio/L16;rate=44100;channels=2:*,\
+http-get:*:audio/FLAC:*,http-get:*:audio/flac:*,junk";
+        assert_eq!(
+            parse_sink(sink),
+            ["audio/mpeg", "audio/l16", "audio/flac"],
+            "lowercase, without parameters, each once"
+        );
+        assert!(parse_sink("").is_empty());
+    }
+
+    #[test]
+    fn the_stream_type_goes_into_the_metadata() {
+        let typed = didl_for_radio_typed("http://x/s", "T", None, Some("audio/flac"));
+        assert!(typed.contains("protocolInfo=\"http-get:*:audio/flac:*\""));
+        assert!(didl_for_radio("http://x/s", "T", None).contains("http-get:*:*:*"));
+        // a hostile type cannot break out of the attribute
+        let evil = didl_for_radio_typed("http://x/s", "T", None, Some("\"><x/>"));
+        assert!(Document::parse(&evil).is_ok());
     }
 
     #[test]

@@ -8,6 +8,7 @@
 pub mod playlist;
 pub mod renderer;
 pub mod ssdp;
+pub mod stream;
 pub mod upnp;
 
 /// Version of the core, as set in the workspace manifest.

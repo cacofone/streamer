@@ -1,5 +1,6 @@
 //! Command line interface of Cacofone Streamer.
 
+mod check;
 mod control;
 mod discover;
 mod output;
@@ -39,6 +40,8 @@ enum Command {
     Stop(play::StopArgs),
     /// Show what a renderer is playing
     Status(play::StatusArgs),
+    /// Look at the real streams of the stations: container, quality, bitrate
+    Check(check::CheckArgs),
     /// Pause playback on a renderer
     Pause(control::ControlArgs),
     /// Skip to the next track on a renderer
@@ -80,6 +83,7 @@ async fn main() -> ExitCode {
         Command::Stations(args) => play::stations(&args, &mut io::stdout()),
         Command::Play(args) => play::play(&args, &mut io::stdout()).await,
         Command::Stop(args) => play::stop(&args, &mut io::stdout()).await,
+        Command::Check(args) => check::run(&args, &mut io::stdout(), &mut io::stderr()).await,
         Command::Pause(args) => control::pause(&args, &mut io::stdout()).await,
         Command::Next(args) => control::next(&args, &mut io::stdout()).await,
         Command::Previous(args) => control::previous(&args, &mut io::stdout()).await,

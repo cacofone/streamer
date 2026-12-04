@@ -21,7 +21,9 @@ pub mod parse;
 pub mod types;
 pub mod url;
 
-pub use control::{AvTransport, ControlError, PlaybackStatus, RenderingControl};
+pub use control::{
+    AvTransport, ConnectionManager, ControlError, PlayTiming, PlaybackStatus, RenderingControl,
+};
 pub use error::DescriptionError;
 pub use fetch::{DescriptionClient, FetchConfig};
 pub use parse::parse_description;

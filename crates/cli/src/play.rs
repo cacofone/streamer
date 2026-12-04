@@ -86,7 +86,17 @@ pub fn stations<O: Write>(args: &PlaylistArgs, out: &mut O) -> Result<(), CliErr
     let width = stations.len().to_string().len();
     for (i, station) in stations.iter().enumerate() {
         let quality = station.description.as_deref().unwrap_or("");
-        writeln!(out, "{:>width$}  {}  {quality}", i + 1, station.name)?;
+        let container = match (&station.status, &station.container) {
+            (Some(status), _) if status != "ok" => status.as_str(),
+            (_, Some(container)) => container.as_str(),
+            _ => "",
+        };
+        writeln!(
+            out,
+            "{:>width$}  {}  [{container}]  {quality}",
+            i + 1,
+            station.name
+        )?;
     }
     Ok(())
 }
@@ -106,31 +116,67 @@ pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError
         }
         None => None,
     };
-    let transport = find_renderer(&args.device, out).await?.transport;
+    let renderer = find_renderer(&args.device, out).await?;
     match &station {
         Some(station) => {
-            transport
-                .set_stream(&station.url, &station.name, station.logo.as_deref())
-                .await
-                .map_err(|e| fail(format!("cannot set the stream: {e}")))?;
-            transport
-                .play()
+            let playback = renderer
+                .play_station(station)
                 .await
                 .map_err(|e| fail(format!("cannot start playback: {e}")))?;
+            writeln!(out, "Playing {}", station.name)?;
+            if let Some(note) = playback.note() {
+                writeln!(out, "Note: {note}.")?;
+            }
+            if playback.is_relayed() {
+                // the renderer gets the stream from this program, so it has to stay
+                writeln!(
+                    out,
+                    "Keep this running while it plays. Press Ctrl-C to stop."
+                )?;
+                out.flush()?;
+                keep_relaying(&renderer).await;
+                let _ = renderer.transport.stop().await;
+                writeln!(out, "Stopped")?;
+            }
         }
         None => {
             // resume what is loaded; a live stream is loaded again (see `resume`)
             let known = load(&args.playlist).unwrap_or_default();
-            streamer_core::renderer::resume(&transport, &known)
+            streamer_core::renderer::resume(&renderer.transport, &known)
                 .await
                 .map_err(|e| fail(format!("cannot start playback: {e}")))?;
+            writeln!(out, "Playing")?;
         }
     }
-    match station {
-        Some(station) => writeln!(out, "Playing {}", station.name)?,
-        None => writeln!(out, "Playing")?,
-    }
     Ok(())
+}
+
+/// Waits while a relayed station plays: until Ctrl-C, or until the renderer has been stopped
+/// from somewhere else.
+async fn keep_relaying(renderer: &Renderer) {
+    let interrupted = async {
+        // if the signal handler cannot be installed, just never stop early
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    let watch = async {
+        let mut stopped = 0;
+        loop {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            match renderer.transport.state().await.as_deref() {
+                Ok("STOPPED" | "NO_MEDIA_PRESENT") => stopped += 1,
+                _ => stopped = 0,
+            }
+            if stopped >= 2 {
+                return;
+            }
+        }
+    };
+    tokio::select! {
+        () = interrupted => {}
+        () = watch => {}
+    }
 }
 
 /// Stops playback on a renderer.

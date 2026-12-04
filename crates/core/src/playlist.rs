@@ -14,7 +14,7 @@ pub const MAX_STATIONS: usize = 2000;
 const MAX_FIELD_CHARS: usize = 300;
 
 /// One radio station.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct Station {
     /// The name to show; never empty (falls back to the host of the stream).
     pub name: String,
@@ -24,6 +24,12 @@ pub struct Station {
     pub logo: Option<String>,
     /// The description from `tvg-desc` (for example the audio quality), if any.
     pub description: Option<String>,
+    /// What the stream is, from `x-container` (`Ogg FLAC`, `FLAC`, `MP3`, ...), if it was checked.
+    pub container: Option<String>,
+    /// How the last check went, from `x-status` (`ok`, `unreachable`, ...), if it was checked.
+    pub status: Option<String>,
+    /// The date of the last check (`2026-12-04`), from `x-checked`.
+    pub checked: Option<String>,
 }
 
 /// Why a playlist could not be read.
@@ -43,7 +49,7 @@ pub fn parse_m3u(text: &str) -> Result<Vec<Station>, PlaylistError> {
         return Err(PlaylistError::TooLarge);
     }
     let mut stations = Vec::new();
-    let mut pending: Option<(String, Option<String>, Option<String>)> = None;
+    let mut pending: Option<ExtInf> = None;
     for line in text.trim_start_matches('\u{feff}').lines() {
         let line = line.trim();
         if line.is_empty() || line.eq_ignore_ascii_case("#EXTM3U") {
@@ -58,20 +64,23 @@ pub fn parse_m3u(text: &str) -> Result<Vec<Station>, PlaylistError> {
         }
         let info = pending.take();
         let Some(url) = clean_url(line) else { continue };
-        let (title, logo, description) = info.unwrap_or_default();
-        let name = if title.is_empty() {
+        let info = info.unwrap_or_default();
+        let name = if info.title.is_empty() {
             Url::parse(&url)
                 .ok()
                 .and_then(|u| u.host_str().map(str::to_string))
                 .unwrap_or_else(|| url.clone())
         } else {
-            title
+            info.title
         };
         stations.push(Station {
             name,
             url,
-            logo: logo.and_then(|l| clean_url(&l)),
-            description,
+            logo: info.logo.and_then(|l| clean_url(&l)),
+            description: info.description,
+            container: info.container,
+            status: info.status,
+            checked: info.checked,
         });
         if stations.len() >= MAX_STATIONS {
             break;
@@ -82,6 +91,81 @@ pub fn parse_m3u(text: &str) -> Result<Vec<Station>, PlaylistError> {
     } else {
         Ok(stations)
     }
+}
+
+/// Sets attributes on an `#EXTINF` line, keeping everything else on it: an attribute that is
+/// there gets the new value, others are added after the last attribute. Quotes and control
+/// characters in values are removed. A line that is not an `#EXTINF` line is returned as it is.
+pub fn set_attributes(line: &str, attributes: &[(&str, &str)]) -> String {
+    let Some(info) = line.strip_prefix("#EXTINF:") else {
+        return line.to_string();
+    };
+    let (mut attrs, title) = match split_at_title(info) {
+        Some(i) => (info[..i].to_string(), info[i..].to_string()),
+        None => (info.to_string(), String::new()),
+    };
+    for (key, value) in attributes {
+        let value: String = value
+            .chars()
+            .filter(|c| !c.is_control())
+            .map(|c| if c == '"' { '\'' } else { c })
+            .collect();
+        let marker = format!("{key}=\"");
+        // an attribute name must start a word, so `desc=` does not match inside `tvg-desc=`
+        let found = attrs
+            .match_indices(&marker)
+            .find(|(at, _)| *at == 0 || attrs[..*at].ends_with(' '))
+            .map(|(at, _)| at);
+        match found {
+            Some(at) => {
+                let value_start = at + marker.len();
+                if let Some(length) = attrs[value_start..].find('"') {
+                    attrs.replace_range(value_start..value_start + length, &value);
+                }
+            }
+            None => attrs.push_str(&format!(" {key}=\"{value}\"")),
+        }
+    }
+    format!("#EXTINF:{attrs}{title}")
+}
+
+/// Rewrites a playlist, changing the attributes of the stations for which `changes` returns
+/// some (it is asked with the stream URL). Everything else is kept exactly as it was: other
+/// lines, comments, line endings.
+pub fn update_playlist(
+    text: &str,
+    mut changes: impl FnMut(&str) -> Option<Vec<(String, String)>>,
+) -> String {
+    let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
+    let mut extinf: Option<usize> = None;
+    for index in 0..lines.len() {
+        let trimmed = lines[index].trim();
+        if trimmed.starts_with("#EXTINF:") {
+            extinf = Some(index);
+            continue;
+        }
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some(previous) = extinf.take() else {
+            continue;
+        };
+        let Some(url) = clean_url(trimmed) else {
+            continue;
+        };
+        let Some(attributes) = changes(&url) else {
+            continue;
+        };
+        let line = &lines[previous];
+        let content = line.trim_end_matches(['\r', '\n']);
+        let ending = &line[content.len()..];
+        let pairs: Vec<(&str, &str)> = attributes
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        lines[previous] = format!("{}{ending}", set_attributes(content, &pairs));
+    }
+    lines.concat()
 }
 
 /// Finds a station by 1-based number, exact name or part of the name (ignoring case).
@@ -104,35 +188,45 @@ pub fn find_station<'a>(stations: &'a [Station], query: &str) -> Option<&'a Stat
     }
 }
 
-/// `info` is what follows `#EXTINF:`: `-1 key="value" ...,Title`.
-fn parse_extinf(info: &str) -> (String, Option<String>, Option<String>) {
-    let mut attrs = String::new();
-    let mut title = String::new();
+/// What an `#EXTINF` line says.
+#[derive(Debug, Default)]
+struct ExtInf {
+    title: String,
+    logo: Option<String>,
+    description: Option<String>,
+    container: Option<String>,
+    status: Option<String>,
+    checked: Option<String>,
+}
+
+/// Where the attributes of an `#EXTINF` line end and the title begins: the first comma that is
+/// not inside quotes.
+fn split_at_title(info: &str) -> Option<usize> {
     let mut in_quotes = false;
-    let mut rest = info.char_indices();
-    let mut split = None;
-    for (i, c) in rest.by_ref() {
+    for (i, c) in info.char_indices() {
         match c {
             '"' => in_quotes = !in_quotes,
-            ',' if !in_quotes => {
-                split = Some(i);
-                break;
-            }
+            ',' if !in_quotes => return Some(i),
             _ => {}
         }
     }
-    match split {
-        Some(i) => {
-            attrs.push_str(&info[..i]);
-            title.push_str(&info[i + 1..]);
-        }
-        None => attrs.push_str(info),
+    None
+}
+
+/// `info` is what follows `#EXTINF:`: `-1 key="value" ...,Title`.
+fn parse_extinf(info: &str) -> ExtInf {
+    let (attrs, title) = match split_at_title(info) {
+        Some(i) => (&info[..i], &info[i + 1..]),
+        None => (info, ""),
+    };
+    ExtInf {
+        title: limit(title.trim()),
+        logo: attribute(attrs, "tvg-logo"),
+        description: attribute(attrs, "tvg-desc"),
+        container: attribute(attrs, "x-container"),
+        status: attribute(attrs, "x-status"),
+        checked: attribute(attrs, "x-checked"),
     }
-    (
-        limit(title.trim()),
-        attribute(&attrs, "tvg-logo"),
-        attribute(&attrs, "tvg-desc"),
-    )
 }
 
 fn attribute(attrs: &str, name: &str) -> Option<String> {
@@ -218,6 +312,59 @@ http://example.org/noinfo\n";
             None,
             "ambiguous part picks none"
         );
+    }
+
+    #[test]
+    fn extra_attributes_are_read() {
+        let text = "#EXTM3U\n#EXTINF:-1 tvg-desc=\"24-bit/96 kHz | ~2620 kbps\" x-container=\"Ogg FLAC\" x-status=\"ok\" x-checked=\"2026-12-04\",Jazz\nhttp://example.org/j\n";
+        let station = &parse_m3u(text).unwrap()[0];
+        assert_eq!(station.container.as_deref(), Some("Ogg FLAC"));
+        assert_eq!(station.status.as_deref(), Some("ok"));
+        assert_eq!(station.checked.as_deref(), Some("2026-12-04"));
+        assert_eq!(station.name, "Jazz");
+    }
+
+    #[test]
+    fn attributes_are_replaced_and_added_without_touching_the_rest() {
+        let line = "#EXTINF:-1 tvg-logo=\"https://e.org/a.jpg\" tvg-desc=\"old\",Radio, One";
+        let new = set_attributes(
+            line,
+            &[
+                ("tvg-desc", "24-bit/96 kHz | ~2620 kbps"),
+                ("x-container", "Ogg FLAC"),
+            ],
+        );
+        assert_eq!(
+            new,
+            "#EXTINF:-1 tvg-logo=\"https://e.org/a.jpg\" tvg-desc=\"24-bit/96 kHz | ~2620 kbps\" x-container=\"Ogg FLAC\",Radio, One"
+        );
+        // a name that is only part of another does not match
+        let line = "#EXTINF:-1 tvg-desc=\"a\",T";
+        assert_eq!(
+            set_attributes(line, &[("desc", "b")]),
+            "#EXTINF:-1 tvg-desc=\"a\" desc=\"b\",T"
+        );
+        // quotes in a value cannot break the line
+        assert_eq!(
+            set_attributes("#EXTINF:-1,T", &[("x", "a\"b")]),
+            "#EXTINF:-1 x=\"a'b\",T"
+        );
+        assert_eq!(set_attributes("# comment", &[("x", "y")]), "# comment");
+    }
+
+    #[test]
+    fn a_playlist_is_rewritten_only_where_asked() {
+        let text = "#EXTM3U\r\n# my comment\r\n#EXTINF:-1 tvg-desc=\"old\",A\r\nhttp://example.org/a\r\n#EXTINF:-1,B\r\nhttp://example.org/b\r\n";
+        let out = update_playlist(text, |url| {
+            url.ends_with("/a")
+                .then(|| vec![("tvg-desc".to_string(), "new".to_string())])
+        });
+        assert_eq!(
+            out,
+            "#EXTM3U\r\n# my comment\r\n#EXTINF:-1 tvg-desc=\"new\",A\r\nhttp://example.org/a\r\n#EXTINF:-1,B\r\nhttp://example.org/b\r\n"
+        );
+        // nothing to change: byte for byte the same
+        assert_eq!(update_playlist(text, |_| None), text);
     }
 
     #[test]

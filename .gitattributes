@@ -8,3 +8,5 @@
 *.jpg binary
 *.ico binary
 *.pdf binary
+*.oga binary
+*.flac binary

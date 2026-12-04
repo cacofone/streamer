@@ -1,8 +1,9 @@
 //! The state of the terminal UI and what the keys do. No terminal and no network in here, so
 //! all of it can be tested.
 
+use crate::glyphs::Glyphs;
 use streamer_core::playlist::Station;
-use streamer_core::renderer::Renderer;
+use streamer_core::renderer::{Playback, Renderer};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -40,6 +41,11 @@ pub enum Msg {
         uuid: String,
         result: Result<Playing, String>,
     },
+    /// A station started playing. The playback must be kept while it plays: it holds the relay
+    /// when the stream goes through this program.
+    Playing { text: String, playback: Playback },
+    /// Playback was stopped.
+    Stopped,
     /// A command worked; the text says what happened.
     Done(String),
     /// A command failed.
@@ -55,6 +61,10 @@ pub struct Playing {
     pub title: Option<String>,
     /// The stream URL.
     pub uri: Option<String>,
+    /// The audio quality from the playlist, such as `24-bit/192 kHz | ~5580 kbps`.
+    pub quality: Option<String>,
+    /// What the stream is, from the playlist: `Ogg FLAC`, `FLAC`, ...
+    pub container: Option<String>,
     /// Time into the track.
     pub position: Option<String>,
     /// Length of the track; none for a live stream.
@@ -92,6 +102,10 @@ pub struct App {
     pub playing: Option<Playing>,
     pub notice: Option<Notice>,
     pub should_quit: bool,
+    /// The station that was started from here, kept for as long as it plays.
+    pub playback: Option<Playback>,
+    /// The symbols to draw.
+    pub glyphs: Glyphs,
     /// A renderer the user asked for on the command line (name or uuid).
     device_hint: Option<String>,
 }
@@ -112,6 +126,8 @@ impl App {
             playing: None,
             notice: None,
             should_quit: false,
+            playback: None,
+            glyphs: Glyphs::UNICODE,
             device_hint,
         }
     }
@@ -325,6 +341,17 @@ impl App {
                     }
                 }
             }
+            Msg::Playing { text, playback } => {
+                // the old playback, and its relay, end here
+                self.playback = Some(playback);
+                self.info(text);
+                return vec![Command::Refresh];
+            }
+            Msg::Stopped => {
+                self.playback = None;
+                self.info("Stopped");
+                return vec![Command::Refresh];
+            }
             Msg::Done(text) => {
                 self.info(text);
                 return vec![Command::Refresh];
@@ -356,8 +383,7 @@ mod tests {
         Station {
             name: name.to_string(),
             url: format!("http://example.org/{name}"),
-            logo: None,
-            description: None,
+            ..Station::default()
         }
     }
 
@@ -378,6 +404,7 @@ mod tests {
             address: "192.0.2.5".to_string(),
             transport: streamer_core::upnp::AvTransport::new(&service, "192.0.2.5").unwrap(),
             volume: None,
+            connection: None,
         }
     }
 

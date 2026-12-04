@@ -9,8 +9,12 @@ use std::time::Duration;
 use crate::playlist::Station;
 use crate::ssdp::discovery::discover_once;
 use crate::ssdp::{DeviceKind, DiscoveryConfig, SearchTarget, SsdpError};
+use crate::stream::plan::{self, Plan};
+use crate::stream::probe::{Container, ProbeOptions, probe};
+use crate::stream::{Relay, StreamClient, StreamError};
 use crate::upnp::{
-    AvTransport, ControlError, DescriptionClient, FetchConfig, RenderingControl, ServiceKind,
+    AvTransport, ConnectionManager, ControlError, DescriptionClient, FetchConfig, PlayTiming,
+    RenderingControl, ServiceKind,
 };
 
 /// A renderer that can be controlled.
@@ -28,9 +32,153 @@ pub struct Renderer {
     pub transport: AvTransport,
     /// Volume control; `None` if the renderer has no `RenderingControl` service.
     pub volume: Option<RenderingControl>,
+    /// What the renderer can play; `None` if it has no `ConnectionManager` service.
+    pub connection: Option<ConnectionManager>,
+}
+
+/// Why a station could not be played.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PlayError {
+    /// The renderer refused or did not start.
+    #[error(transparent)]
+    Control(#[from] ControlError),
+    /// The stream could not be relayed.
+    #[error(transparent)]
+    Stream(#[from] StreamError),
+    /// The renderer cannot play the stream and it cannot be converted.
+    #[error("{0}")]
+    Unsupported(String),
+}
+
+/// A station that is playing. If the stream goes through a relay on this machine, the relay
+/// runs as long as this value lives: keep it while the station plays.
+#[derive(Debug)]
+pub struct Playback {
+    relay: Option<Relay>,
+    note: Option<String>,
+}
+
+impl Playback {
+    /// Whether the renderer gets the stream from this program, converted.
+    pub fn is_relayed(&self) -> bool {
+        self.relay.is_some()
+    }
+
+    /// A line that says how the stream is played when it is not simply sent to the renderer.
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
+    }
 }
 
 impl Renderer {
+    /// The MIME types the renderer says it can play (lowercase, without parameters). Empty when
+    /// it would not say.
+    pub async fn supported_types(&self) -> Vec<String> {
+        match &self.connection {
+            Some(connection) => connection.supported_types().await.unwrap_or_default(),
+            None => Vec::new(),
+        }
+    }
+
+    /// Plays a station on this renderer.
+    ///
+    /// The stream is looked at first (unless the station already says what it is). If the
+    /// renderer can play it, it gets the station's own address. If it cannot (an Ogg FLAC stream
+    /// on a renderer that only knows plain FLAC), this program serves a converted copy and gives
+    /// the renderer that address: see [`Playback`]. If the renderer will not start a stream it
+    /// says it supports, the stream is served by this program as it is, and tried once more.
+    pub async fn play_station(&self, station: &Station) -> Result<Playback, PlayError> {
+        let container = match Container::from_label(station.container.as_deref().unwrap_or("")) {
+            Container::Unknown => self.look_at(&station.url).await,
+            known => known,
+        };
+        let sink = self.supported_types().await;
+        let logo = station.logo.as_deref();
+        match plan::decide(container, &sink) {
+            Plan::Direct => {
+                let direct = self
+                    .transport
+                    .play_stream(&station.url, &station.name, logo)
+                    .await;
+                match direct {
+                    Ok(()) => Ok(Playback {
+                        relay: None,
+                        note: None,
+                    }),
+                    // the renderer says it can play this, but does not: serve it ourselves
+                    Err(ControlError::DidNotStart) if container != Container::Unknown => {
+                        let mime = container.mime_types()[0];
+                        tracing::debug!(%mime, "the renderer did not start the stream: relaying it");
+                        let playback = self
+                            .play_through_relay(
+                                station,
+                                crate::stream::Conversion::Passthrough,
+                                mime,
+                            )
+                            .await?;
+                        Ok(playback)
+                    }
+                    Err(error) => Err(error.into()),
+                }
+            }
+            Plan::Relay { conversion, mime } => {
+                self.play_through_relay(station, conversion, mime).await
+            }
+            Plan::Unsupported(why) => Err(PlayError::Unsupported(why)),
+        }
+    }
+
+    async fn look_at(&self, url: &str) -> Container {
+        let Ok(client) = StreamClient::new() else {
+            return Container::Unknown;
+        };
+        let options = ProbeOptions {
+            measure: None,
+            timeout: std::time::Duration::from_secs(8),
+        };
+        match probe(&client, url, &options).await {
+            Ok(info) => info.container,
+            Err(error) => {
+                tracing::debug!(%error, "could not look at the stream");
+                Container::Unknown
+            }
+        }
+    }
+
+    async fn play_through_relay(
+        &self,
+        station: &Station,
+        conversion: crate::stream::Conversion,
+        mime: &'static str,
+    ) -> Result<Playback, PlayError> {
+        let address = self
+            .address
+            .parse()
+            .map_err(|_| StreamError::Io("the renderer has no usable address".into()))?;
+        let relay = Relay::start(&station.url, conversion, mime, address).await?;
+        self.transport
+            .play_stream_typed(
+                relay.url(),
+                &station.name,
+                station.logo.as_deref(),
+                Some(mime),
+                PlayTiming::default(),
+            )
+            .await?;
+        let note = match conversion {
+            crate::stream::Conversion::OggFlacToFlac => {
+                "Ogg FLAC is converted to plain FLAC here, because the renderer cannot play Ogg"
+            }
+            crate::stream::Conversion::Passthrough => {
+                "the stream is relayed through this computer, because the renderer would not play it directly"
+            }
+        };
+        Ok(Playback {
+            relay: Some(relay),
+            note: Some(note.to_string()),
+        })
+    }
+
     /// Whether `query` is this renderer's uuid, or part of its name (ignoring case).
     pub fn matches(&self, query: &str) -> bool {
         let query = query.trim().to_lowercase();
@@ -88,7 +236,11 @@ pub async fn discover_renderers(
                 let volume = node
                     .service(ServiceKind::RenderingControl)
                     .and_then(|s| RenderingControl::new(s, &device.address).ok());
+                let connection = node
+                    .service(ServiceKind::ConnectionManager)
+                    .and_then(|s| ConnectionManager::new(s, &device.address).ok());
                 renderers.push(Renderer {
+                    connection,
                     name: node.friendly_name.clone(),
                     model: node.model_name.clone(),
                     uuid: node.uuid.clone(),
@@ -132,7 +284,7 @@ pub async fn resume(transport: &AvTransport, stations: &[Station]) -> Result<(),
             .or(status.title)
             .unwrap_or_else(|| uri.clone());
         let logo = known.and_then(|s| s.logo.as_deref());
-        transport.set_stream(&uri, &title, logo).await?;
+        return transport.play_stream(&uri, &title, logo).await;
     }
     transport.play().await
 }

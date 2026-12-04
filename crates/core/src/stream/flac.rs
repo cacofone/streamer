@@ -1,0 +1,295 @@
+//! Turning an Ogg FLAC stream into a plain FLAC stream.
+//!
+//! Ogg FLAC wraps FLAC frames in Ogg pages. A plain ("native") FLAC stream is the same frames
+//! after a short header. [`FlacRewrapper`] unpacks the frames and writes the plain header in
+//! front of them, so the audio data is passed on bit for bit: nothing is decoded or encoded.
+//!
+//! Live Ogg streams start a new logical stream at every track change (a new header, with the
+//! same audio format). The rewrapper writes the plain header once and skips the new ones.
+
+use super::StreamError;
+use super::ogg::{PacketReader, Page, PageReader};
+
+/// The data a FLAC `STREAMINFO` block carries about the audio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FlacStreamInfo {
+    /// Samples per second.
+    pub sample_rate: u32,
+    /// Number of channels.
+    pub channels: u8,
+    /// Bits per sample.
+    pub bits_per_sample: u8,
+}
+
+impl FlacStreamInfo {
+    /// Reads a 34-byte `STREAMINFO` block body.
+    pub fn parse(block: &[u8]) -> Option<FlacStreamInfo> {
+        if block.len() < 18 {
+            return None;
+        }
+        // after 2+2 bytes of block sizes and 3+3 of frame sizes: 20 bits of sample rate,
+        // 3 bits of channels minus one, 5 bits of bits per sample minus one
+        let sample_rate = (u32::from(block[10]) << 12)
+            | (u32::from(block[11]) << 4)
+            | (u32::from(block[12]) >> 4);
+        let channels = ((block[12] >> 1) & 0x07) + 1;
+        let bits = (((block[12] & 1) << 4) | (block[13] >> 4)) + 1;
+        (sample_rate > 0).then_some(FlacStreamInfo {
+            sample_rate,
+            channels,
+            bits_per_sample: bits,
+        })
+    }
+}
+
+/// The most data collected for one packet; a FLAC frame is far smaller.
+const MAX_PACKET: usize = 4 * 1024 * 1024;
+/// How much data may arrive before a FLAC header is found.
+const MAX_BEFORE_HEADER: usize = 512 * 1024;
+
+/// Converts Ogg FLAC bytes to plain FLAC bytes, piece by piece.
+#[derive(Debug, Default)]
+pub struct FlacRewrapper {
+    pages: PageReader,
+    packets: PacketReader,
+    /// The logical stream being followed.
+    serial: Option<u32>,
+    info: Option<FlacStreamInfo>,
+    header_written: bool,
+    /// Set when a later logical stream has another audio format than the first.
+    format_changed: bool,
+    received: usize,
+}
+
+impl FlacRewrapper {
+    /// A rewrapper that has seen nothing yet.
+    pub fn new() -> FlacRewrapper {
+        FlacRewrapper::default()
+    }
+
+    /// The audio format, once the header has been seen.
+    pub fn info(&self) -> Option<FlacStreamInfo> {
+        self.info
+    }
+
+    /// Whether a later track had another audio format than the first. Decoders may not cope.
+    pub fn format_changed(&self) -> bool {
+        self.format_changed
+    }
+
+    /// Adds Ogg FLAC bytes and returns the plain FLAC bytes they make possible (maybe none).
+    pub fn push(&mut self, data: &[u8]) -> Result<Vec<u8>, StreamError> {
+        self.received += data.len();
+        self.pages.push(data);
+        let mut out = Vec::new();
+        while let Some(page) = self.pages.next_page() {
+            self.page(&page, &mut out)?;
+        }
+        if !self.header_written && self.received > MAX_BEFORE_HEADER {
+            return Err(StreamError::NoHeader);
+        }
+        Ok(out)
+    }
+
+    fn page(&mut self, page: &Page, out: &mut Vec<u8>) -> Result<(), StreamError> {
+        if page.first() {
+            // a new logical stream: the packet in progress is over, and headers follow
+            self.serial = Some(page.serial);
+            self.packets.reset();
+        } else if self.serial != Some(page.serial) {
+            // before the first header, or another stream in a multiplexed file
+            return Ok(());
+        }
+        for packet in self.packets.packets(page) {
+            if packet.len() > MAX_PACKET {
+                return Err(StreamError::Protocol("a packet is too large".into()));
+            }
+            self.packet(&packet, page.first(), out)?;
+        }
+        Ok(())
+    }
+
+    fn packet(
+        &mut self,
+        packet: &[u8],
+        first_page: bool,
+        out: &mut Vec<u8>,
+    ) -> Result<(), StreamError> {
+        // the first packet of a logical stream is the mapping header
+        if first_page && packet.first() == Some(&0x7F) {
+            if packet.get(1..5) != Some(b"FLAC") || packet.len() < 51 {
+                return Err(StreamError::NotOggFlac);
+            }
+            let streaminfo = &packet[17..51];
+            let info = FlacStreamInfo::parse(streaminfo).ok_or(StreamError::NotOggFlac)?;
+            match self.info {
+                None => self.info = Some(info),
+                Some(first) if first != info => self.format_changed = true,
+                Some(_) => {}
+            }
+            if !self.header_written {
+                // "fLaC", then the only metadata block, STREAMINFO, marked as the last one
+                out.extend_from_slice(b"fLaC");
+                out.extend_from_slice(&[0x80, 0x00, 0x00, 34]);
+                out.extend_from_slice(streaminfo);
+                self.header_written = true;
+            }
+            return Ok(());
+        }
+        if first_page && !self.header_written {
+            return Err(StreamError::NotOggFlac);
+        }
+        // an audio frame starts with the sync code 0b11111111111110
+        let is_frame = packet.len() >= 2 && packet[0] == 0xFF && packet[1] & 0xFC == 0xF8;
+        if is_frame && self.header_written {
+            out.extend_from_slice(packet);
+        }
+        // anything else is a metadata block (comments, seek table, ...): not needed
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::ogg::testing::page;
+    use super::*;
+
+    /// A mapping header packet for the given format.
+    fn mapping(rate: u32, channels: u8, bits: u8) -> Vec<u8> {
+        let mut streaminfo = vec![0u8; 34];
+        streaminfo[10] = (rate >> 12) as u8;
+        streaminfo[11] = (rate >> 4) as u8;
+        streaminfo[12] =
+            (((rate & 0xF) as u8) << 4) | (((channels - 1) & 7) << 1) | ((bits - 1) >> 4);
+        streaminfo[13] = ((bits - 1) & 0x0F) << 4;
+        let mut packet = vec![0x7F];
+        packet.extend_from_slice(b"FLAC");
+        packet.extend_from_slice(&[1, 0, 0, 2]);
+        packet.extend_from_slice(b"fLaC");
+        packet.extend_from_slice(&[0, 0, 0, 34]);
+        packet.extend_from_slice(&streaminfo);
+        packet
+    }
+
+    fn frame(tag: u8) -> Vec<u8> {
+        vec![0xFF, 0xF8, tag, tag, tag]
+    }
+
+    fn comments() -> Vec<u8> {
+        vec![0x84, 0, 0, 4, b'a', b'b', b'c', b'd']
+    }
+
+    #[test]
+    fn streaminfo_is_read() {
+        let info = FlacStreamInfo::parse(&mapping(96_000, 2, 24)[17..51]).unwrap();
+        assert_eq!(
+            info,
+            FlacStreamInfo {
+                sample_rate: 96_000,
+                channels: 2,
+                bits_per_sample: 24
+            }
+        );
+        let info = FlacStreamInfo::parse(&mapping(44_100, 1, 16)[17..51]).unwrap();
+        assert_eq!(
+            (info.sample_rate, info.channels, info.bits_per_sample),
+            (44_100, 1, 16)
+        );
+        assert_eq!(FlacStreamInfo::parse(&[0; 5]), None);
+    }
+
+    #[test]
+    fn a_stream_becomes_a_plain_flac_stream() {
+        let bytes = [
+            page(2, 1, &[&mapping(48_000, 2, 16)]),
+            page(0, 1, &[&comments()]),
+            page(0, 1, &[&frame(1), &frame(2)]),
+            page(0, 1, &[&frame(3)]),
+        ]
+        .concat();
+        let mut rewrapper = FlacRewrapper::new();
+        let out = rewrapper.push(&bytes).unwrap();
+        assert_eq!(&out[..4], b"fLaC");
+        assert_eq!(&out[4..8], &[0x80, 0, 0, 34]);
+        assert_eq!(out.len(), 4 + 4 + 34 + 15);
+        assert_eq!(&out[42..], [frame(1), frame(2), frame(3)].concat());
+        assert_eq!(rewrapper.info().unwrap().sample_rate, 48_000);
+    }
+
+    #[test]
+    fn it_works_with_data_in_small_pieces() {
+        let bytes = [
+            page(2, 1, &[&mapping(44_100, 2, 16)]),
+            page(0, 1, &[&frame(7)]),
+        ]
+        .concat();
+        let mut rewrapper = FlacRewrapper::new();
+        let mut out = Vec::new();
+        for piece in bytes.chunks(3) {
+            out.extend(rewrapper.push(piece).unwrap());
+        }
+        assert_eq!(&out[42..], frame(7));
+    }
+
+    #[test]
+    fn a_new_track_does_not_repeat_the_header() {
+        let bytes = [
+            page(2, 1, &[&mapping(44_100, 2, 16)]),
+            page(0, 1, &[&frame(1)]),
+            page(4, 1, &[&frame(2)]),
+            // the next track: a new logical stream with a new serial and header
+            page(2, 2, &[&mapping(44_100, 2, 16)]),
+            page(0, 2, &[&comments()]),
+            page(0, 2, &[&frame(3)]),
+        ]
+        .concat();
+        let mut rewrapper = FlacRewrapper::new();
+        let out = rewrapper.push(&bytes).unwrap();
+        assert_eq!(out.iter().filter(|_| true).count(), 42 + 15);
+        assert_eq!(&out[42..], [frame(1), frame(2), frame(3)].concat());
+        assert!(!rewrapper.format_changed());
+    }
+
+    #[test]
+    fn a_change_of_format_is_noticed() {
+        let bytes = [
+            page(2, 1, &[&mapping(44_100, 2, 16)]),
+            page(2, 2, &[&mapping(96_000, 2, 24)]),
+        ]
+        .concat();
+        let mut rewrapper = FlacRewrapper::new();
+        rewrapper.push(&bytes).unwrap();
+        assert!(rewrapper.format_changed());
+    }
+
+    #[test]
+    fn other_ogg_codecs_are_refused() {
+        let mut vorbis = vec![0x7F];
+        vorbis.extend_from_slice(b"XXXX");
+        vorbis.extend_from_slice(&[0; 60]);
+        let mut rewrapper = FlacRewrapper::new();
+        assert_eq!(
+            rewrapper.push(&page(2, 1, &[&vorbis])),
+            Err(StreamError::NotOggFlac)
+        );
+    }
+
+    #[test]
+    fn frames_before_any_header_are_ignored_and_endless_data_is_an_error() {
+        let mut rewrapper = FlacRewrapper::new();
+        // pages of a stream whose beginning was missed
+        assert_eq!(
+            rewrapper.push(&page(0, 9, &[&frame(1)])).unwrap(),
+            Vec::<u8>::new()
+        );
+        let junk = vec![0u8; 64 * 1024];
+        let mut result = Ok(Vec::new());
+        for _ in 0..10 {
+            result = rewrapper.push(&junk);
+            if result.is_err() {
+                break;
+            }
+        }
+        assert_eq!(result, Err(StreamError::NoHeader));
+    }
+}

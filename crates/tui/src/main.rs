@@ -2,6 +2,7 @@
 //! stop and change the volume with the keyboard.
 
 mod app;
+mod glyphs;
 mod ui;
 
 use std::path::PathBuf;
@@ -38,6 +39,10 @@ struct Args {
     /// Use this renderer without asking: its name (or part of it) or its UUID
     #[arg(long, short, value_name = "NAME_OR_UUID")]
     device: Option<String>,
+
+    /// Draw plain ASCII symbols instead of Unicode ones
+    #[arg(long)]
+    ascii: bool,
 }
 
 fn load_stations(path: &PathBuf) -> Result<Vec<Station>, String> {
@@ -63,7 +68,11 @@ async fn main() -> ExitCode {
         }
     };
     let mut terminal = ratatui::init();
-    let result = run(&mut terminal, App::new(stations, args.device)).await;
+    let mut app = App::new(stations, args.device);
+    if args.ascii {
+        app.glyphs = glyphs::Glyphs::ASCII;
+    }
+    let result = run(&mut terminal, app).await;
     ratatui::restore();
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -165,18 +174,16 @@ async fn execute(command: Command, renderer: Renderer, stations: &[Station]) -> 
     let failed = |what: &str, e: &dyn std::fmt::Display| Msg::Failed(format!("{what}: {e}"));
     let transport = &renderer.transport;
     match command {
-        Command::Play(station) => {
-            if let Err(e) = transport
-                .set_stream(&station.url, &station.name, station.logo.as_deref())
-                .await
-            {
-                return failed("Cannot set the stream", &e);
+        Command::Play(station) => match renderer.play_station(&station).await {
+            Ok(playback) => {
+                let mut text = format!("Playing {}", station.name);
+                if let Some(note) = playback.note() {
+                    text.push_str(&format!(" ({note})"));
+                }
+                Msg::Playing { text, playback }
             }
-            match transport.play().await {
-                Ok(()) => Msg::Done(format!("Playing {}", station.name)),
-                Err(e) => failed("Cannot start playback", &e),
-            }
-        }
+            Err(e) => failed("Cannot start playback", &e),
+        },
         Command::Pause => match transport.pause().await {
             Ok(()) => Msg::Done("Paused".to_string()),
             Err(e) => failed("Cannot pause", &e),
@@ -186,7 +193,7 @@ async fn execute(command: Command, renderer: Renderer, stations: &[Station]) -> 
             Err(e) => failed("Cannot start playback", &e),
         },
         Command::Stop => match transport.stop().await {
-            Ok(()) => Msg::Done("Stopped".to_string()),
+            Ok(()) => Msg::Stopped,
             Err(e) => failed("Cannot stop", &e),
         },
         Command::Volume(step) => {
@@ -242,6 +249,8 @@ async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing
     Ok(Playing {
         state: status.state,
         title: known.map(|s| s.name.clone()).or(status.title),
+        quality: known.and_then(|s| s.description.clone()),
+        container: known.and_then(|s| s.container.clone()),
         uri: status.uri,
         position: status.position,
         duration: status.duration,
