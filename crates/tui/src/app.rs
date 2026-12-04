@@ -6,9 +6,10 @@ use streamer_core::playlist::Station;
 use streamer_core::renderer::{Playback, Renderer};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::widgets::ListState;
 
 /// How much one press of `+` or `-` changes the volume.
-pub const VOLUME_STEP: i16 = 5;
+pub const VOLUME_STEP: i16 = 1;
 
 /// Something to do on the network. The event loop runs it and answers with a [`Msg`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +30,9 @@ pub enum Command {
     Mute(bool),
     /// Read the state of the renderer.
     Refresh,
+    /// Look at the real streams of these stations (with their numbers in the playlist) and
+    /// record what is found in the playlist.
+    Check(Vec<(usize, Station)>),
 }
 
 /// An answer to a [`Command`].
@@ -46,6 +50,18 @@ pub enum Msg {
     Playing { text: String, playback: Playback },
     /// Playback was stopped.
     Stopped,
+    /// A check is under way: this many of the streams are done.
+    CheckProgress { done: usize, total: usize },
+    /// A check is done. `updates` are the playlist attributes found for each stream URL.
+    Checked {
+        updates: Vec<(String, Vec<(String, String)>)>,
+        ok: usize,
+        failed: usize,
+        /// Whether the playlist was changed, or why it could not be written.
+        saved: Result<bool, String>,
+    },
+    /// A check could not even start.
+    CheckFailed(String),
     /// A command worked; the text says what happened.
     Done(String),
     /// A command failed.
@@ -91,6 +107,9 @@ pub struct App {
     pub filtering: bool,
     /// The selected row of the visible stations.
     pub selected: usize,
+    /// The scroll position of the station list. It must live as long as the app: a list that
+    /// starts from a fresh state on every draw jumps instead of scrolling.
+    pub list: ListState,
     pub renderers: Vec<Renderer>,
     /// Index into `renderers` of the renderer being controlled.
     pub active: Option<usize>,
@@ -99,6 +118,8 @@ pub struct App {
     /// The selected row of the renderer list.
     pub pick: usize,
     pub scanning: bool,
+    /// A check of streams is running: (done, total).
+    pub checking: Option<(usize, usize)>,
     pub playing: Option<Playing>,
     pub notice: Option<Notice>,
     pub should_quit: bool,
@@ -118,11 +139,13 @@ impl App {
             filter: String::new(),
             filtering: false,
             selected: 0,
+            list: ListState::default(),
             renderers: Vec::new(),
             active: None,
             picking: false,
             pick: 0,
             scanning: true,
+            checking: None,
             playing: None,
             notice: None,
             should_quit: false,
@@ -188,20 +211,25 @@ impl App {
             KeyCode::Down | KeyCode::Char('j') => self.move_selection(1),
             KeyCode::PageUp => self.move_selection(-10),
             KeyCode::PageDown => self.move_selection(10),
-            KeyCode::Home | KeyCode::Char('g') => self.selected = 0,
+            KeyCode::Home | KeyCode::Char('g') => {
+                self.selected = 0;
+                self.list = ListState::default();
+            }
             KeyCode::End | KeyCode::Char('G') => {
                 self.selected = self.visible().len().saturating_sub(1);
             }
             KeyCode::Char('/') => self.filtering = true,
             KeyCode::Esc => {
                 self.filter.clear();
-                self.selected = 0;
+                self.reset_list();
             }
             KeyCode::Char('d') => self.open_picker(),
             KeyCode::Char('r') => {
                 self.scanning = true;
                 return vec![Command::Scan];
             }
+            KeyCode::Char('c') => return self.check(false),
+            KeyCode::Char('C') => return self.check(true),
             KeyCode::Enter => {
                 return self.with_renderer(|app| {
                     app.selected_station()
@@ -236,6 +264,30 @@ impl App {
         Vec::new()
     }
 
+    /// Starts a check of the selected station, or of all stations.
+    fn check(&mut self, all: bool) -> Vec<Command> {
+        if self.checking.is_some() {
+            self.info("A check is already running");
+            return Vec::new();
+        }
+        let stations: Vec<(usize, Station)> = if all {
+            self.stations
+                .iter()
+                .cloned()
+                .enumerate()
+                .map(|(i, s)| (i + 1, s))
+                .collect()
+        } else {
+            let visible = self.visible();
+            match visible.get(self.selected) {
+                Some(&i) => vec![(i + 1, self.stations[i].clone())],
+                None => return Vec::new(),
+            }
+        };
+        self.checking = Some((0, stations.len()));
+        vec![Command::Check(stations)]
+    }
+
     /// Runs `commands` only when a renderer is chosen; otherwise says what to do.
     fn with_renderer(&mut self, commands: impl FnOnce(&mut App) -> Vec<Command>) -> Vec<Command> {
         if self.active_renderer().is_none() {
@@ -247,6 +299,12 @@ impl App {
             return Vec::new();
         }
         commands(self)
+    }
+
+    /// Back to the top of the list, for when the stations shown have changed.
+    fn reset_list(&mut self) {
+        self.selected = 0;
+        self.list = ListState::default();
     }
 
     fn move_selection(&mut self, by: isize) {
@@ -292,15 +350,15 @@ impl App {
             KeyCode::Esc => {
                 self.filtering = false;
                 self.filter.clear();
-                self.selected = 0;
+                self.reset_list();
             }
             KeyCode::Backspace => {
                 self.filter.pop();
-                self.selected = 0;
+                self.reset_list();
             }
             KeyCode::Char(c) => {
                 self.filter.push(c);
-                self.selected = 0;
+                self.reset_list();
             }
             _ => {}
         }
@@ -340,6 +398,36 @@ impl App {
                         Err(error) => self.error(error),
                     }
                 }
+            }
+            Msg::CheckProgress { done, total } => self.checking = Some((done, total)),
+            Msg::Checked {
+                updates,
+                ok,
+                failed,
+                saved,
+            } => {
+                self.checking = None;
+                for (url, attributes) in &updates {
+                    if let Some(station) = self.stations.iter_mut().find(|s| &s.url == url) {
+                        streamer_core::check::apply(station, attributes);
+                    }
+                }
+                let counts = match failed {
+                    0 => format!("Checked {ok}"),
+                    _ => format!("Checked {}: {ok} ok, {failed} not readable", ok + failed),
+                };
+                match saved {
+                    Ok(true) => self.info(format!("{counts}. Playlist updated")),
+                    Ok(false) => self.info(format!("{counts}. Playlist was already up to date")),
+                    Err(error) => {
+                        self.error(format!("{counts}, but the playlist was not saved: {error}"))
+                    }
+                }
+                return vec![Command::Refresh];
+            }
+            Msg::CheckFailed(error) => {
+                self.checking = None;
+                self.error(format!("Cannot check: {error}"));
             }
             Msg::Playing { text, playback } => {
                 // the old playback, and its relay, end here
@@ -484,8 +572,8 @@ mod tests {
     #[test]
     fn volume_mute_and_stop_keys() {
         let mut app = app_with_renderer();
-        assert_eq!(app.on_key(key(KeyCode::Char('+'))), [Command::Volume(5)]);
-        assert_eq!(app.on_key(key(KeyCode::Char('-'))), [Command::Volume(-5)]);
+        assert_eq!(app.on_key(key(KeyCode::Char('+'))), [Command::Volume(1)]);
+        assert_eq!(app.on_key(key(KeyCode::Char('-'))), [Command::Volume(-1)]);
         assert_eq!(app.on_key(key(KeyCode::Char('s'))), [Command::Stop]);
         assert_eq!(app.on_key(key(KeyCode::Char('m'))), [Command::Mute(true)]);
         app.playing = Some(Playing {
@@ -549,6 +637,124 @@ mod tests {
             result: Ok(playing.clone()),
         });
         assert_eq!(app.playing, Some(playing));
+    }
+
+    #[test]
+    fn c_checks_the_selected_station_and_capital_c_all_of_them() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Down));
+        let commands = app.on_key(key(KeyCode::Char('c')));
+        assert_eq!(commands, [Command::Check(vec![(2, station("Rock"))])]);
+        assert_eq!(app.checking, Some((0, 1)));
+
+        let mut app = app_with_renderer();
+        let commands = app.on_key(key(KeyCode::Char('C')));
+        let Command::Check(all) = &commands[0] else {
+            panic!("expected a check");
+        };
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[2].0, 3, "the numbers are those of the playlist");
+        assert_eq!(app.checking, Some((0, 3)));
+    }
+
+    #[test]
+    fn the_selection_of_a_filtered_list_keeps_its_playlist_number() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('/')));
+        for c in "live".chars() {
+            app.on_key(key(KeyCode::Char(c)));
+        }
+        app.on_key(key(KeyCode::Enter));
+        let commands = app.on_key(key(KeyCode::Char('c')));
+        assert_eq!(commands, [Command::Check(vec![(3, station("Jazz Live"))])]);
+    }
+
+    #[test]
+    fn only_one_check_runs_at_a_time() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('C')));
+        assert!(app.on_key(key(KeyCode::Char('c'))).is_empty());
+        assert!(app.on_key(key(KeyCode::Char('C'))).is_empty());
+        assert_eq!(
+            app.checking,
+            Some((0, 3)),
+            "the running check is not disturbed"
+        );
+    }
+
+    #[test]
+    fn progress_and_the_result_of_a_check_update_the_screen() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('C')));
+        app.on_msg(Msg::CheckProgress { done: 2, total: 3 });
+        assert_eq!(app.checking, Some((2, 3)));
+
+        let jazz_url = station("Jazz").url;
+        let next = app.on_msg(Msg::Checked {
+            updates: vec![(
+                jazz_url,
+                vec![
+                    (
+                        "tvg-desc".to_string(),
+                        "24-bit/96 kHz | ~1000 kbps".to_string(),
+                    ),
+                    ("x-container".to_string(), "Ogg FLAC".to_string()),
+                    ("x-status".to_string(), "ok".to_string()),
+                ],
+            )],
+            ok: 2,
+            failed: 1,
+            saved: Ok(true),
+        });
+        assert_eq!(app.checking, None);
+        assert_eq!(app.stations[0].container.as_deref(), Some("Ogg FLAC"));
+        assert_eq!(
+            app.stations[0].description.as_deref(),
+            Some("24-bit/96 kHz | ~1000 kbps")
+        );
+        let notice = app.notice.as_ref().unwrap();
+        assert!(!notice.error);
+        assert!(notice.text.contains("Checked 3: 2 ok, 1 not readable"));
+        assert!(notice.text.contains("Playlist updated"));
+        assert_eq!(next, [Command::Refresh]);
+    }
+
+    #[test]
+    fn a_playlist_that_cannot_be_saved_is_an_error_but_the_screen_is_still_updated() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('c')));
+        app.on_msg(Msg::Checked {
+            updates: vec![(
+                station("Jazz").url,
+                vec![("x-status".to_string(), "ok".to_string())],
+            )],
+            ok: 1,
+            failed: 0,
+            saved: Err("permission denied".to_string()),
+        });
+        assert!(app.notice.as_ref().unwrap().error);
+        assert!(
+            app.notice
+                .as_ref()
+                .unwrap()
+                .text
+                .contains("permission denied")
+        );
+        assert_eq!(app.stations[0].status.as_deref(), Some("ok"));
+        app.on_key(key(KeyCode::Char('c')));
+        assert!(
+            app.checking.is_some(),
+            "a new check can start after a failure"
+        );
+    }
+
+    #[test]
+    fn a_check_that_cannot_start_frees_the_keys() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('C')));
+        app.on_msg(Msg::CheckFailed("no TLS".to_string()));
+        assert_eq!(app.checking, None);
+        assert!(app.notice.as_ref().unwrap().error);
     }
 
     #[test]

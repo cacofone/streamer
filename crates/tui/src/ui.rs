@@ -10,7 +10,7 @@ use crate::app::App;
 use crate::glyphs::Glyphs;
 
 /// Draws the whole screen.
-pub fn draw(frame: &mut Frame, app: &App) {
+pub fn draw(frame: &mut Frame, app: &mut App) {
     let [header, stations, selected, notice, help] = Layout::vertical([
         Constraint::Length(6),
         Constraint::Min(3),
@@ -59,7 +59,7 @@ fn truncate(text: &str, width: usize) -> String {
     format!("{kept}…")
 }
 
-fn draw_stations(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     let visible = app.visible();
     let position = if visible.is_empty() {
         "0".to_string()
@@ -127,15 +127,16 @@ fn draw_stations(frame: &mut Frame, app: &App, area: Rect) {
             item
         })
         .collect();
+    // two rows of context stay visible above and below the selection while scrolling
     let list = List::new(items)
         .block(Block::bordered().title(title))
         .highlight_style(Style::new().add_modifier(Modifier::REVERSED))
-        .highlight_symbol(format!("{} ", glyphs.cursor));
-    let mut state = ListState::default();
-    if !visible.is_empty() {
-        state.select(Some(app.selected.min(visible.len() - 1)));
-    }
-    frame.render_stateful_widget(list, area, &mut state);
+        .highlight_symbol(format!("{} ", glyphs.cursor))
+        .scroll_padding(2);
+    // the state is kept in the app: the list scrolls only when the selection reaches the edge
+    let selected = (!visible.is_empty()).then(|| app.selected.min(visible.len() - 1));
+    app.list.select(selected);
+    frame.render_stateful_widget(list, area, &mut app.list);
 }
 
 /// The full stream URL of the selected station, under the list.
@@ -233,6 +234,16 @@ fn volume_text(volume: u8, muted: bool, glyphs: &Glyphs) -> String {
 }
 
 fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
+    if app.notice.is_none()
+        && let Some((done, total)) = app.checking
+    {
+        let text = format!("Checking streams: {done}/{total} done (about 7 seconds each)...");
+        frame.render_widget(
+            Paragraph::new(text).style(Style::new().fg(Color::Yellow)),
+            area,
+        );
+        return;
+    }
     if let Some(notice) = &app.notice {
         let color = if notice.error {
             Color::Red
@@ -252,7 +263,7 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     } else if app.filtering {
         "type to filter   enter keep   esc clear"
     } else {
-        "enter play  space pause/resume  s stop  +/- volume  m mute  / filter  d device  r rescan  q quit"
+        "enter play  space pause  s stop  +/- volume  m mute  / filter  c check  C check all  d device  r rescan  q quit"
     };
     frame.render_widget(
         Paragraph::new(text).style(Style::new().fg(Color::DarkGray)),
@@ -304,7 +315,7 @@ mod tests {
     use ratatui::backend::TestBackend;
     use streamer_core::playlist::Station;
 
-    fn render(app: &App, width: u16, height: u16) -> String {
+    fn render(app: &mut App, width: u16, height: u16) -> String {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| draw(frame, app)).unwrap();
         let buffer = terminal.backend().buffer().clone();
@@ -337,7 +348,7 @@ mod tests {
 
     #[test]
     fn the_stations_and_the_help_are_shown() {
-        let screen = render(&app(), 100, 12);
+        let screen = render(&mut app(), 100, 12);
         assert!(screen.contains("Stations 1/2"));
         assert!(screen.contains("Jazz FM") && screen.contains("24-bit/96 kHz"));
         assert!(screen.contains("~320 kbps"));
@@ -345,7 +356,8 @@ mod tests {
         assert_eq!(screen.matches("http://example.org/jazz").count(), 1);
         assert!(!screen.contains("http://example.org/rock"));
         assert!(screen.contains("Searching for renderers"));
-        assert!(screen.contains("space pause/resume"));
+        assert!(screen.contains("space pause"));
+        assert!(screen.contains("c check"));
     }
 
     #[test]
@@ -361,7 +373,7 @@ mod tests {
             muted: Some(false),
             ..Playing::default()
         });
-        let screen = render(&app, 100, 12);
+        let screen = render(&mut app, 100, 12);
         assert!(screen.contains("Playing"));
         assert!(screen.contains("0:05:58"));
         assert!(screen.contains("Volume ████░░░░░░ 35"));
@@ -382,7 +394,7 @@ mod tests {
             uri: Some(url.clone()),
             ..Playing::default()
         });
-        let screen = render(&app, 80, 14).replace('\n', "");
+        let screen = render(&mut app, 80, 14).replace('\n', "");
         assert!(screen.contains(&url[..60]));
         assert!(
             screen.contains(&url[url.len() - 20..]),
@@ -415,7 +427,7 @@ mod tests {
                 state: state.to_string(),
                 ..Playing::default()
             });
-            let screen = render(&app, 90, 14);
+            let screen = render(&mut app, 90, 14);
             assert!(screen.contains(&format!("│{glyph} ")), "{state}: {screen}");
         }
     }
@@ -429,7 +441,7 @@ mod tests {
             volume: Some(50),
             ..Playing::default()
         });
-        let screen = render(&app, 90, 14);
+        let screen = render(&mut app, 90, 14);
         assert!(screen.contains("| Paused"));
         assert!(screen.contains("Volume #####-----"));
         assert!(screen.contains(">   1  Jazz FM"));
@@ -447,9 +459,131 @@ mod tests {
         );
     }
 
+    /// An app with `count` stations called `Station 01`, `Station 02`, ...
+    fn long_list(count: usize) -> App {
+        let stations = (1..=count)
+            .map(|n| Station {
+                name: format!("Station {n:02}"),
+                url: format!("http://example.org/{n}"),
+                ..Station::default()
+            })
+            .collect();
+        App::new(stations, None)
+    }
+
+    /// The numbers of the stations on screen, and the number of the selected one.
+    fn visible_numbers(screen: &str) -> (Vec<usize>, Option<usize>) {
+        let mut numbers = Vec::new();
+        let mut selected = None;
+        for line in screen.lines() {
+            let Some(at) = line.find("Station ") else {
+                continue;
+            };
+            let Ok(n) = line[at + 8..at + 10].parse::<usize>() else {
+                continue;
+            };
+            if line.contains("› ") {
+                selected = Some(n);
+            }
+            numbers.push(n);
+        }
+        (numbers, selected)
+    }
+
+    fn press(app: &mut App, code: ratatui::crossterm::event::KeyCode) {
+        app.on_key(ratatui::crossterm::event::KeyEvent::new(
+            code,
+            ratatui::crossterm::event::KeyModifiers::NONE,
+        ));
+    }
+
+    #[test]
+    fn moving_up_from_the_bottom_moves_the_selection_and_not_the_list() {
+        use ratatui::crossterm::event::KeyCode;
+        let mut app = long_list(30);
+        // a screen that shows 9 stations at a time
+        let (width, height) = (100, 20);
+        render(&mut app, width, height);
+        press(&mut app, KeyCode::End);
+        let (bottom, selected) = visible_numbers(&render(&mut app, width, height));
+        assert_eq!(selected, Some(30));
+        assert_eq!(bottom.last(), Some(&30), "the last station is in view");
+        let top_row = bottom[0];
+
+        // up: the selection moves, the list stays where it is
+        press(&mut app, KeyCode::Up);
+        let (view, selected) = visible_numbers(&render(&mut app, width, height));
+        assert_eq!(selected, Some(29));
+        assert_eq!(view[0], top_row, "the list did not jump");
+
+        // many more presses: the selection walks up through the view...
+        for _ in 0..3 {
+            press(&mut app, KeyCode::Up);
+        }
+        let (view, selected) = visible_numbers(&render(&mut app, width, height));
+        assert_eq!(selected, Some(26));
+        assert_eq!(view[0], top_row, "still in view: still no scrolling");
+
+        // ...and the list only scrolls, one row at a time, when it reaches the top
+        let mut previous_top = top_row;
+        for expected in (1..=25).rev() {
+            press(&mut app, KeyCode::Up);
+            let (view, selected) = visible_numbers(&render(&mut app, width, height));
+            assert_eq!(selected, Some(expected));
+            assert!(view.contains(&expected), "the selection is always in view");
+            assert!(
+                previous_top - view[0] <= 1,
+                "the list moves one row at most"
+            );
+            previous_top = view[0];
+        }
+        assert_eq!(previous_top, 1);
+    }
+
+    #[test]
+    fn a_selection_that_is_in_view_does_not_scroll_the_list() {
+        use ratatui::crossterm::event::KeyCode;
+        let mut app = long_list(30);
+        let (width, height) = (100, 20);
+        let first = visible_numbers(&render(&mut app, width, height)).0[0];
+        for _ in 0..3 {
+            press(&mut app, KeyCode::Down);
+            let (view, _) = visible_numbers(&render(&mut app, width, height));
+            assert_eq!(view[0], first, "going down inside the view does not scroll");
+        }
+    }
+
+    #[test]
+    fn a_new_filter_starts_at_the_top() {
+        use ratatui::crossterm::event::KeyCode;
+        let mut app = long_list(30);
+        press(&mut app, KeyCode::End);
+        render(&mut app, 100, 20);
+        press(&mut app, KeyCode::Char('/'));
+        press(&mut app, KeyCode::Char('2'));
+        let (view, selected) = visible_numbers(&render(&mut app, 100, 20));
+        assert_eq!(selected, Some(2), "the first match is selected and shown");
+        assert_eq!(view[0], 2);
+    }
+
+    #[test]
+    fn the_progress_of_a_check_is_shown() {
+        let mut app = app();
+        app.checking = Some((12, 64));
+        let screen = render(&mut app, 110, 14);
+        assert!(screen.contains("Checking streams: 12/64"));
+        // a message has priority over the progress
+        app.notice = Some(crate::app::Notice {
+            text: "Paused".to_string(),
+            error: false,
+        });
+        let screen = render(&mut app, 110, 14);
+        assert!(screen.contains("Paused") && !screen.contains("Checking streams"));
+    }
+
     #[test]
     fn a_tiny_terminal_does_not_panic() {
-        let _ = render(&app(), 10, 3);
-        let _ = render(&app(), 1, 1);
+        let _ = render(&mut app(), 10, 3);
+        let _ = render(&mut app(), 1, 1);
     }
 }

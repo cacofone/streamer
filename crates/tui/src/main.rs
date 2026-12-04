@@ -13,6 +13,7 @@ use std::time::Duration;
 use clap::Parser;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyEvent, KeyEventKind};
+use streamer_core::check::{CheckOptions, check_stations, today, write_atomically};
 use streamer_core::playlist::{self, MAX_PLAYLIST_BYTES, Station};
 use streamer_core::renderer::{self, Renderer, discover_renderers};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -72,7 +73,7 @@ async fn main() -> ExitCode {
     if args.ascii {
         app.glyphs = glyphs::Glyphs::ASCII;
     }
-    let result = run(&mut terminal, app).await;
+    let result = run(&mut terminal, app, &args.playlist).await;
     ratatui::restore();
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -83,7 +84,11 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run(terminal: &mut DefaultTerminal, mut app: App) -> std::io::Result<()> {
+async fn run(
+    terminal: &mut DefaultTerminal,
+    mut app: App,
+    playlist: &std::path::Path,
+) -> std::io::Result<()> {
     let (msg_tx, mut msg_rx) = unbounded_channel::<Msg>();
     let (key_tx, mut key_rx) = unbounded_channel::<Option<KeyEvent>>();
     // the terminal can only be read by blocking, so that is done on a thread of its own
@@ -107,7 +112,7 @@ async fn run(terminal: &mut DefaultTerminal, mut app: App) -> std::io::Result<()
         }
     });
 
-    let stations = Arc::new(app.stations.clone());
+    let mut stations = Arc::new(app.stations.clone());
     let mut refreshing = false;
     let mut ticker = tokio::time::interval(REFRESH_EVERY);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -121,9 +126,9 @@ async fn run(terminal: &mut DefaultTerminal, mut app: App) -> std::io::Result<()
                 }
                 refreshing = true;
             }
-            spawn(command, &app, &stations, &msg_tx);
+            spawn(command, &app, &stations, playlist, &msg_tx);
         }
-        terminal.draw(|frame| ui::draw(frame, &app))?;
+        terminal.draw(|frame| ui::draw(frame, &mut app))?;
         if app.should_quit {
             return Ok(());
         }
@@ -134,10 +139,15 @@ async fn run(terminal: &mut DefaultTerminal, mut app: App) -> std::io::Result<()
                 None => return Ok(()),
             },
             Some(msg) = msg_rx.recv() => {
+                let checked = matches!(msg, Msg::Checked { .. });
                 if matches!(msg, Msg::Status { .. }) {
                     refreshing = false;
                 }
                 pending = app.on_msg(msg);
+                if checked {
+                    // what the renderer's state is matched against has changed
+                    stations = Arc::new(app.stations.clone());
+                }
             }
             _ = ticker.tick() => {
                 if app.active_renderer().is_some() {
@@ -149,8 +159,21 @@ async fn run(terminal: &mut DefaultTerminal, mut app: App) -> std::io::Result<()
 }
 
 /// Runs a command in the background; its answer arrives as a [`Msg`].
-fn spawn(command: Command, app: &App, stations: &Arc<Vec<Station>>, tx: &UnboundedSender<Msg>) {
+fn spawn(
+    command: Command,
+    app: &App,
+    stations: &Arc<Vec<Station>>,
+    playlist: &std::path::Path,
+    tx: &UnboundedSender<Msg>,
+) {
     let tx = tx.clone();
+    if let Command::Check(selected) = command {
+        let playlist = playlist.to_path_buf();
+        tokio::spawn(async move {
+            let _ = tx.send(run_check(selected, &playlist, &CheckOptions::default(), &tx).await);
+        });
+        return;
+    }
     if command == Command::Scan {
         tokio::spawn(async move {
             let result = discover_renderers(SCAN_TIME, None)
@@ -168,6 +191,55 @@ fn spawn(command: Command, app: &App, stations: &Arc<Vec<Station>>, tx: &Unbound
         let msg = execute(command, renderer, &stations).await;
         let _ = tx.send(msg);
     });
+}
+
+/// Checks the streams, and records what was found in the playlist file.
+async fn run_check(
+    selected: Vec<(usize, Station)>,
+    playlist: &std::path::Path,
+    options: &CheckOptions,
+    tx: &UnboundedSender<Msg>,
+) -> Msg {
+    let progress = tx.clone();
+    let checked = match check_stations(selected, options, move |done, total| {
+        let _ = progress.send(Msg::CheckProgress { done, total });
+    })
+    .await
+    {
+        Ok(checked) => checked,
+        Err(error) => return Msg::CheckFailed(error.to_string()),
+    };
+    let ok = checked.iter().filter(|c| c.result.is_ok()).count();
+    let failed = checked.len() - ok;
+    let date = today();
+    let updates: Vec<(String, Vec<(String, String)>)> = checked
+        .iter()
+        .map(|c| (c.station.url.clone(), c.attributes(&date)))
+        .collect();
+
+    // the file is read again, so that changes made outside meanwhile are not lost
+    let saved = std::fs::read_to_string(playlist)
+        .map_err(|e| format!("cannot read {}: {e}", playlist.display()))
+        .and_then(|text| {
+            let new_text = playlist::update_playlist(&text, |url| {
+                updates
+                    .iter()
+                    .find(|(u, _)| u == url)
+                    .map(|(_, a)| a.clone())
+            });
+            if new_text == text {
+                return Ok(false);
+            }
+            write_atomically(playlist, &new_text)
+                .map(|()| true)
+                .map_err(|e| format!("cannot write {}: {e}", playlist.display()))
+        });
+    Msg::Checked {
+        updates,
+        ok,
+        failed,
+        saved,
+    }
 }
 
 async fn execute(command: Command, renderer: Renderer, stations: &[Station]) -> Msg {
@@ -227,7 +299,7 @@ async fn execute(command: Command, renderer: Renderer, stations: &[Station]) -> 
             }
         }
         // handled by `spawn`
-        Command::Scan => Msg::Failed("unexpected command".to_string()),
+        Command::Scan | Command::Check(_) => Msg::Failed("unexpected command".to_string()),
     }
 }
 
@@ -257,4 +329,116 @@ async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing
         volume,
         muted,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    const OGG_FLAC: &[u8] = include_bytes!("../../core/tests/fixtures/flac/tone440.oga");
+
+    /// A station that answers every request with an Ogg FLAC stream (16-bit/44.1 kHz).
+    async fn station() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let mut buffer = [0u8; 2048];
+                    let _ = socket.read(&mut buffer).await;
+                    let _ = socket
+                        .write_all(b"HTTP/1.0 200 OK\r\nContent-Type: audio/flac\r\n\r\n")
+                        .await;
+                    let _ = socket.write_all(OGG_FLAC).await;
+                });
+            }
+        });
+        format!("http://127.0.0.1:{port}/live")
+    }
+
+    fn temporary_playlist(text: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "streamer-tui-check-{}-{:?}.m3u",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    #[tokio::test]
+    async fn a_check_records_what_it_finds_in_the_playlist_file() {
+        let url = station().await;
+        let original = format!(
+            "#EXTM3U\n# my comment\n#EXTINF:-1 tvg-desc=\"24-bit/96 kHz | ~900 kbps\",Test Radio\n{url}\n#EXTINF:-1,Other\nhttp://127.0.0.1:1/none\n"
+        );
+        let path = temporary_playlist(&original);
+        let station = playlist::parse_m3u(&original).unwrap().remove(0);
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let options = CheckOptions {
+            measure: None,
+            jobs: 2,
+        };
+
+        let msg = run_check(vec![(1, station)], &path, &options, &tx).await;
+        let Msg::Checked {
+            updates,
+            ok,
+            failed,
+            saved,
+        } = msg
+        else {
+            panic!("expected a result");
+        };
+        assert_eq!((ok, failed, saved), (1, 0, Ok(true)));
+        assert_eq!(updates.len(), 1);
+
+        let written = std::fs::read_to_string(&path).unwrap();
+        // the format is the real one (16-bit/44.1), the old bitrate stays, the rest is untouched
+        assert!(
+            written.contains("tvg-desc=\"16-bit/44.1 kHz | ~900 kbps\""),
+            "{written}"
+        );
+        assert!(written.contains("x-container=\"Ogg FLAC\""));
+        assert!(written.contains("x-status=\"ok\""));
+        assert!(written.contains("# my comment\n"));
+        assert!(
+            written.contains("#EXTINF:-1,Other\nhttp://127.0.0.1:1/none\n"),
+            "unchecked stations are not touched"
+        );
+
+        // a second check changes nothing but the date, so on the same day nothing is written
+        let station = playlist::parse_m3u(&written).unwrap().remove(0);
+        let msg = run_check(vec![(1, station)], &path, &options, &tx).await;
+        let Msg::Checked { saved, .. } = msg else {
+            panic!()
+        };
+        assert_eq!(saved, Ok(false));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_playlist_is_reported_and_the_result_is_still_returned() {
+        let url = station().await;
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let options = CheckOptions {
+            measure: None,
+            jobs: 1,
+        };
+        let station = Station {
+            name: "T".into(),
+            url,
+            ..Station::default()
+        };
+        let missing = std::env::temp_dir().join("streamer-tui-no-such-dir/none.m3u");
+        let Msg::Checked { ok, saved, .. } =
+            run_check(vec![(1, station)], &missing, &options, &tx).await
+        else {
+            panic!("expected a result");
+        };
+        assert_eq!(ok, 1);
+        assert!(saved.is_err());
+    }
 }
