@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod playlist;
 pub mod ssdp;
 pub mod upnp;
 

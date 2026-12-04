@@ -13,6 +13,7 @@
 //! URLs are resolved by [`url::resolve`], which keeps every URL on the host of the location (see the
 //! module docs of [`url`] for the policy).
 
+pub mod control;
 pub mod error;
 pub mod fetch;
 pub mod http;
@@ -20,6 +21,7 @@ pub mod parse;
 pub mod types;
 pub mod url;
 
+pub use control::{AvTransport, ControlError, PlaybackStatus};
 pub use error::DescriptionError;
 pub use fetch::{DescriptionClient, FetchConfig};
 pub use parse::parse_description;

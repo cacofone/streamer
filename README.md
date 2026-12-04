@@ -30,6 +30,17 @@ streamer discover --type renderer --interface wlp3s0 --timeout 10
 
 Options: `--timeout <secs>`, `--type server|renderer|all` (repeatable; `all` lists every UPnP device, for diagnostics), `--interface <name-or-ip>` (repeatable), `--json`, `--watch`. Logs go to stderr (`-v`, `-vv`), so stdout stays clean for scripts.
 
+```sh
+streamer stations                          # list the stations of stations/wiim-custom-stations-flac.m3u
+streamer play 3 --device wiim              # play station 3 on the renderer whose name contains "wiim"
+streamer play "munich vinyl" -d <uuid>     # a station by name, a renderer by UUID
+streamer play --device wiim                 # no station: resume the stream already loaded
+streamer stop --device wiim
+streamer status --device wiim              # state, station and stream URL (--json for scripts)
+```
+
+`--playlist <file>` uses another M3U playlist. The renderer fetches the stream itself, so it needs internet access.
+
 More about how discovery works, troubleshooting and the manual test checklist: [docs/discovery.md](docs/discovery.md).
 
 ## Install from source

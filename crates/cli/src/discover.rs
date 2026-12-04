@@ -16,6 +16,9 @@ pub enum CliError {
     /// Discovery could not run.
     #[error(transparent)]
     Discovery(#[from] SsdpError),
+    /// A command failed with this message.
+    #[error("{0}")]
+    Message(String),
     /// Writing the output failed.
     #[error("cannot write output: {0}")]
     Io(#[from] io::Error),

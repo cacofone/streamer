@@ -2,6 +2,7 @@
 
 mod discover;
 mod output;
+mod play;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -29,6 +30,14 @@ struct Cli {
 enum Command {
     /// Find media servers and renderers on the local network
     Discover(DiscoverArgs),
+    /// List the radio stations of the playlist
+    Stations(play::PlaylistArgs),
+    /// Play a radio station on a renderer
+    Play(play::PlayArgs),
+    /// Stop playback on a renderer
+    Stop(play::StopArgs),
+    /// Show what a renderer is playing
+    Status(play::StatusArgs),
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -53,6 +62,10 @@ async fn main() -> ExitCode {
             )
             .await
         }
+        Command::Stations(args) => play::stations(&args, &mut io::stdout()),
+        Command::Play(args) => play::play(&args, &mut io::stdout()).await,
+        Command::Stop(args) => play::stop(&args, &mut io::stdout()).await,
+        Command::Status(args) => play::status(&args, &mut io::stdout(), &mut io::stderr()).await,
     };
 
     match result {
