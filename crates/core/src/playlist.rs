@@ -384,7 +384,7 @@ http://example.org/noinfo\n";
 
     #[test]
     fn the_bundled_playlist_parses() {
-        let text = include_str!("../../../stations/wiim-custom-stations-flac.m3u");
+        let text = include_str!("../../../stations/cacofone-hifi-radio.m3u");
         let stations = parse_m3u(text).unwrap();
         assert!(stations.len() > 50);
     }

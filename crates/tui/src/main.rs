@@ -36,7 +36,7 @@ struct Args {
     #[arg(
         long,
         value_name = "FILE",
-        default_value = "stations/wiim-custom-stations-flac.m3u"
+        default_value = "stations/cacofone-hifi-radio.m3u"
     )]
     playlist: PathBuf,
 

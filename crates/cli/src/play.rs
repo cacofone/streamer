@@ -12,7 +12,7 @@ use streamer_core::renderer::{PlayOptions, Renderer, discover_renderers};
 use crate::discover::CliError;
 
 /// Where the stations are read from when `--playlist` is not given.
-pub const DEFAULT_PLAYLIST: &str = "stations/wiim-custom-stations-flac.m3u";
+pub const DEFAULT_PLAYLIST: &str = "stations/cacofone-hifi-radio.m3u";
 
 #[derive(Debug, Clone, Args)]
 pub struct PlaylistArgs {

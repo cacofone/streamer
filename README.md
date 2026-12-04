@@ -32,7 +32,7 @@ streamer discover --type renderer --interface wlp3s0 --timeout 10
 Options: `--timeout <secs>`, `--type server|renderer|all` (repeatable; `all` lists every UPnP device, for diagnostics), `--interface <name-or-ip>` (repeatable), `--json`, `--watch`. Logs go to stderr (`-v`, `-vv`), so stdout stays clean for scripts.
 
 ```sh
-streamer stations                          # list the stations of stations/wiim-custom-stations-flac.m3u
+streamer stations                          # list the stations of stations/cacofone-hifi-radio.m3u
 streamer play 3 --device wiim              # play station 3 on the renderer whose name contains "wiim"
 streamer play "munich vinyl" -d <uuid>     # a station by name, a renderer by UUID
 streamer play --device wiim                 # no station: resume; a live stream is loaded again

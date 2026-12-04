@@ -19,7 +19,7 @@ http://stream.radioclub80.cl:9040/live.flac
 https://radio3.radio-calico.com:8443/calico
 #EXTINF:-1 tvg-logo="https://cdn-profiles.tunein.com/s8494/images/logog.png" tvg-desc="24-bit/48 kHz | ~680 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="no",MaXXima
 http://maxxima.mine.nu:8000/maxx.ogg
-#EXTINF:-1 tvg-logo="https://www.riversideradio.nl/favicon.ico" tvg-desc="24-bit/48 kHz | ~1910 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="yes",Riverside Radio
+#EXTINF:-1 tvg-logo="https://static-media.streema.com/media/cache/36/f9/36f991fe0c68c34b70ed6b8a9c203453.jpg" tvg-desc="24-bit/48 kHz | ~1910 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="yes",Riverside Radio
 https://stream.and-stuff.nl:8443/riverside
 #EXTINF:-1 tvg-logo="https://radiox.ch/.imaging/mte/radiox-theme/xlarge/dam/logo-radiox-2019/Logo_X_Positiv_hires_square.png/jcr:content/Logo_X_Positiv_hires_square.png" tvg-desc="24-bit/48 kHz | ~1940 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="yes",Radio X
 https://mp3.radiox.ch/standard.ogg
@@ -93,7 +93,7 @@ http://stream.radioparadise.com/radio2050-flacm
 http://stream.sing-sing-bis.org:8000/singsingFlac
 #EXTINF:-1 tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/2bdac283-eb80-4436-a929-741cde1c3b70/1a1fa6451bc.jpg" tvg-desc="16-bit/44.1 kHz | ~1000 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="no",60 North Radio
 http://r5.zetcast.net/flac
-#EXTINF:-1 tvg-logo="https://95bfm.com/sites/all/themes/bfm_ui/favicons/android-chrome-256x256.png" tvg-desc="16-bit/44.1 kHz | ~740 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="no",95bFM
+#EXTINF:-1 tvg-logo="https://cdn-profiles.tunein.com/s7160/images/logog.png" tvg-desc="16-bit/44.1 kHz | ~740 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="no",95bFM
 https://streams.95bfm.com/stream112
 #EXTINF:-1 tvg-logo="https://insanityradio.com/res/insanity_player_logo.png" tvg-desc="16-bit/44.1 kHz | ~1120 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="no",Insanity Radio
 https://stream.cor.insanityradio.com/insanity.flac
@@ -117,7 +117,7 @@ https://streams.norbert.de/zappa.flac
 http://stream.p-node.org/piano
 #EXTINF:-1 tvg-logo="https://www.lesonparisien.com/images/lsp/favicons/android-icon-192x192.png" tvg-desc="16-bit/44.1 kHz | ~1000 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="no",Le Son Parisien
 http://stream.lesonparisien.com/live.flac
-#EXTINF:-1 tvg-logo="https://punkrockers-radio.de/img/logo_neu.png" tvg-desc="16-bit/44.1 kHz | ~840 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="yes",Punkrockers Radio
+#EXTINF:-1 tvg-logo="https://static-media.streema.com/media/cache/88/d4/88d473f793c75c9d0afd526012f45ca6.jpg" tvg-desc="16-bit/44.1 kHz | ~840 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="yes",Punkrockers Radio
 https://stream.punkrockers-radio.de:8443/prr.flac
 #EXTINF:-1 tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/8d6f6d6f-11b3-4ba5-86f5-d18b2028e0fb/1a1fa746c3e.jpg" tvg-desc="16-bit/44.1 kHz | ~1030 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-04" x-track-info="yes",Sanctuary 80s
 http://66.94.113.88:8000/retro_ultra_hq
