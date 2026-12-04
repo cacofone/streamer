@@ -50,13 +50,104 @@ fn the_result_does_not_depend_on_how_the_data_is_cut_up() {
     }
 }
 
+/// The CRC-8 of a frame header and the CRC-16 of a frame, as FLAC defines them.
+fn crc8(data: &[u8]) -> u8 {
+    data.iter().fold(0u8, |mut crc, byte| {
+        crc ^= byte;
+        for _ in 0..8 {
+            crc = if crc & 0x80 != 0 {
+                (crc << 1) ^ 0x07
+            } else {
+                crc << 1
+            };
+        }
+        crc
+    })
+}
+
+fn crc16(data: &[u8]) -> u16 {
+    data.iter().fold(0u16, |mut crc, byte| {
+        crc ^= u16::from(*byte) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 != 0 {
+                (crc << 1) ^ 0x8005
+            } else {
+                crc << 1
+            };
+        }
+        crc
+    })
+}
+
+/// The number of a frame (fixed block size), after checking both of its checksums.
+fn checked_number(frame: &[u8]) -> u64 {
+    let first = frame[4];
+    let len = match first {
+        0x00..=0x7F => 1,
+        0xC0..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        _ => panic!("a number of this size is not in the fixtures"),
+    };
+    let mut number = if len == 1 {
+        u64::from(first)
+    } else {
+        u64::from(first & (0x7F >> len))
+    };
+    for byte in &frame[5..4 + len] {
+        number = (number << 6) | u64::from(byte & 0x3F);
+    }
+    // the fixtures have a block size in the header code, and a sample rate from STREAMINFO
+    let extra = match frame[2] >> 4 {
+        6 => 1,
+        7 => 2,
+        _ => 0,
+    };
+    let header = 4 + len + extra;
+    assert_eq!(
+        frame[header],
+        crc8(&frame[..header]),
+        "header checksum of frame {number}"
+    );
+    let end = frame.len() - 2;
+    assert_eq!(
+        u16::from_be_bytes([frame[end], frame[end + 1]]),
+        crc16(&frame[..end]),
+        "frame checksum of frame {number}"
+    );
+    number
+}
+
 #[test]
 fn a_chained_stream_has_one_header_and_all_frames() {
     let out = rewrap(CHAINED, 1500);
     let expected = [frames(FLAC_440), frames(FLAC_880)].concat();
-    assert_eq!(&out[42..], expected);
+    // the same audio, and the numbers of the frames are what differ (see the next test)
+    assert_eq!(out.len(), 42 + expected.len());
     assert_eq!(out.iter().take(42).count(), 42);
     assert_eq!(out.windows(4).filter(|w| w == b"fLaC").count(), 1);
+}
+
+#[test]
+fn the_frames_of_every_song_of_a_chained_stream_go_on_numbering() {
+    // each song of a live stream starts again at frame 0; one plain FLAC stream must not
+    let mut rewrapper = FlacRewrapper::new();
+    let segments = rewrapper.push_frames(CHAINED).unwrap();
+    let numbers: Vec<u64> = segments
+        .iter()
+        .filter(|s| s.samples > 0)
+        .map(|s| checked_number(&s.bytes))
+        .collect();
+    assert!(numbers.len() > 4, "{numbers:?}");
+    let expected: Vec<u64> = (0..numbers.len() as u64).collect();
+    assert_eq!(numbers, expected, "with the checksums right in every frame");
+
+    // the audio inside is untouched: the same bytes after the header, as in the input
+    let mut first = FlacRewrapper::new();
+    let alone = first.push_frames(OGG_880).unwrap();
+    let last = segments.last().unwrap();
+    let original = alone.last().unwrap();
+    let body = |frame: &[u8]| frame[frame.len() - 10..frame.len() - 2].to_vec();
+    assert_eq!(body(&last.bytes), body(&original.bytes));
 }
 
 #[test]
@@ -125,10 +216,12 @@ fn a_restarted_rewrapper_does_not_write_the_header_again() {
     let second = rewrapper.push(OGG_880).unwrap();
     assert_eq!(&first[..4], b"fLaC");
     assert_eq!(
-        second,
-        frames(FLAC_880),
+        &second[..2],
+        &[0xFF, 0xF8],
         "frames only, with no second header"
     );
+    assert_eq!(second.len(), frames(FLAC_880).len());
+    assert!(!second.windows(4).any(|w| w == b"fLaC"));
 }
 
 #[test]

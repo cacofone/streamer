@@ -90,6 +90,134 @@ pub fn frame_samples(frame: &[u8]) -> Option<u32> {
     }
 }
 
+/// Where the parts of a FLAC frame header are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FrameHeader {
+    /// The frame number (fixed block size) or the number of the first sample (variable).
+    number: u64,
+    /// How many bytes the number takes.
+    number_len: usize,
+    /// Whether the block size is variable, which makes the number a sample number.
+    variable: bool,
+    /// The length of the header with its checksum.
+    len: usize,
+}
+
+/// Reads the header of a FLAC frame. `None` if it is not one, or is cut short.
+fn parse_frame_header(frame: &[u8]) -> Option<FrameHeader> {
+    if frame.len() < 6 || frame[0] != 0xFF || frame[1] & 0xFC != 0xF8 {
+        return None;
+    }
+    let first = frame[4];
+    let number_len = match first {
+        0x00..=0x7F => 1,
+        0xC0..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        0xF0..=0xF7 => 4,
+        0xF8..=0xFB => 5,
+        0xFC..=0xFD => 6,
+        0xFE => 7,
+        _ => return None,
+    };
+    let mut number = if number_len == 1 {
+        u64::from(first)
+    } else {
+        u64::from(first & (0x7F >> number_len))
+    };
+    for byte in frame.get(5..4 + number_len)? {
+        if byte & 0xC0 != 0x80 {
+            return None;
+        }
+        number = (number << 6) | u64::from(byte & 0x3F);
+    }
+    let block_extra = match frame[2] >> 4 {
+        6 => 1,
+        7 => 2,
+        _ => 0,
+    };
+    let rate_extra = match frame[2] & 0x0F {
+        12 => 1,
+        13 | 14 => 2,
+        _ => 0,
+    };
+    let len = 4 + number_len + block_extra + rate_extra + 1;
+    (frame.len() >= len + 2).then_some(FrameHeader {
+        number,
+        number_len,
+        variable: frame[1] & 1 == 1,
+        len,
+    })
+}
+
+/// A frame number in the UTF-8 style code of FLAC.
+fn encode_frame_number(number: u64) -> Vec<u8> {
+    let len = match number {
+        0..=0x7F => return vec![number as u8],
+        0x80..=0x7FF => 2,
+        0x800..=0xFFFF => 3,
+        0x1_0000..=0x1F_FFFF => 4,
+        0x20_0000..=0x3FF_FFFF => 5,
+        0x400_0000..=0x7FFF_FFFF => 6,
+        _ => 7,
+    };
+    let mut bytes = vec![(0xFFu16 << (8 - len)) as u8 | (number >> (6 * (len - 1))) as u8];
+    for i in (0..len - 1).rev() {
+        bytes.push(0x80 | ((number >> (6 * i)) & 0x3F) as u8);
+    }
+    bytes
+}
+
+/// The CRC-8 that ends a frame header (polynomial 0x07).
+fn crc8(data: &[u8]) -> u8 {
+    data.iter().fold(0u8, |mut crc, byte| {
+        crc ^= byte;
+        for _ in 0..8 {
+            crc = if crc & 0x80 != 0 {
+                (crc << 1) ^ 0x07
+            } else {
+                crc << 1
+            };
+        }
+        crc
+    })
+}
+
+/// The CRC-16 that ends a frame (polynomial 0x8005).
+fn crc16(data: &[u8]) -> u16 {
+    data.iter().fold(0u16, |mut crc, byte| {
+        crc ^= u16::from(*byte) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 != 0 {
+                (crc << 1) ^ 0x8005
+            } else {
+                crc << 1
+            };
+        }
+        crc
+    })
+}
+
+/// The same frame with another number: the header and the checksums are written again.
+fn with_frame_number(frame: &[u8], header: FrameHeader, number: u64) -> Vec<u8> {
+    let mut out = frame[..4].to_vec();
+    out.extend(encode_frame_number(number));
+    out.extend_from_slice(&frame[4 + header.number_len..header.len - 1]);
+    out.push(crc8(&out));
+    out.extend_from_slice(&frame[header.len..frame.len() - 2]);
+    let crc = crc16(&out);
+    out.extend_from_slice(&crc.to_be_bytes());
+    out
+}
+
+/// How the frames of the logical stream being read are numbered in the output.
+#[derive(Debug, Clone, Copy)]
+struct Numbering {
+    /// The number the first frame of this logical stream has in the input.
+    from: u64,
+    /// The number it has in the output.
+    to: u64,
+}
+
 /// The most data collected for one packet; a FLAC frame is far smaller.
 const MAX_PACKET: usize = 4 * 1024 * 1024;
 /// How much data may arrive before a FLAC header is found.
@@ -111,6 +239,10 @@ pub struct FlacRewrapper {
     pending_track: Option<TrackInfo>,
     /// The song that the stream announced last, whether or not its first frame has come.
     last_track: Option<TrackInfo>,
+    /// How the logical stream being read is numbered in the output; set by its first frame.
+    numbering: Option<Numbering>,
+    /// The number that the next frame has in the output.
+    next_number: Option<u64>,
 }
 
 impl FlacRewrapper {
@@ -168,6 +300,7 @@ impl FlacRewrapper {
             // a new logical stream: the packet in progress is over, and headers follow
             self.serial = Some(page.serial);
             self.packets.reset();
+            self.numbering = None;
         } else if self.serial != Some(page.serial) {
             // before the first header, or another stream in a multiplexed file
             return Ok(());
@@ -220,7 +353,7 @@ impl FlacRewrapper {
         let is_frame = packet.len() >= 2 && packet[0] == 0xFF && packet[1] & 0xFC == 0xF8;
         if is_frame && self.header_written {
             out.push(Segment {
-                bytes: packet.to_vec(),
+                bytes: self.numbered(packet),
                 samples: frame_samples(packet).unwrap_or(0),
                 track: self.pending_track.take(),
             });
@@ -236,6 +369,37 @@ impl FlacRewrapper {
         }
         // any other metadata block (seek table, padding, ...) is not needed
         Ok(())
+    }
+
+    /// The frame as it goes out. Every song of a live stream is a stream of its own, and its
+    /// frames are numbered from 0 again; in one plain FLAC stream the numbers have to go on, as
+    /// a decoder that checks them stops at the place where they start over.
+    fn numbered(&mut self, frame: &[u8]) -> Vec<u8> {
+        let Some(header) = parse_frame_header(frame) else {
+            return frame.to_vec();
+        };
+        let numbering = *self.numbering.get_or_insert(Numbering {
+            from: header.number,
+            to: self.next_number.unwrap_or(header.number),
+        });
+        let Some(number) = header
+            .number
+            .checked_sub(numbering.from)
+            .map(|n| n + numbering.to)
+        else {
+            return frame.to_vec();
+        };
+        let step = if header.variable {
+            u64::from(frame_samples(frame).unwrap_or(0))
+        } else {
+            1
+        };
+        self.next_number = Some(number + step);
+        if number == header.number {
+            frame.to_vec()
+        } else {
+            with_frame_number(frame, header, number)
+        }
     }
 }
 

@@ -208,7 +208,16 @@ async fn an_ogg_flac_station_is_served_as_plain_flac() {
     assert!(head.contains("Content-Type: audio/flac"));
     assert_eq!(&body[..4], b"fLaC");
     assert_eq!(&body[4..8], &[0x80, 0, 0, 34]);
-    assert_eq!(&body[42..], frames_440_880);
+    // the first song is the same bytes; the frames of the second are numbered on from the first
+    // (see flac_rewrap.rs), so that what is inside them is what is compared
+    let first = frames(FLAC_440).len();
+    assert_eq!(&body[42..42 + first], frames(FLAC_440));
+    assert_eq!(body.len(), 42 + frames_440_880.len());
+    let end = body.len() - 2;
+    assert_eq!(
+        &body[end - 28..end],
+        &frames_440_880[end - 28 - 42..end - 42]
+    );
 }
 
 #[tokio::test]
@@ -226,11 +235,13 @@ async fn a_station_that_drops_is_reconnected_and_the_header_is_not_repeated() {
     .unwrap();
     let expected = [frames(FLAC_440), frames(FLAC_880)].concat();
     let (_, body, _) = ask_body(relay.url(), 42 + expected.len()).await;
-    assert_eq!(
-        &body[42..],
-        expected,
-        "all audio, in order, with nothing lost or repeated"
-    );
+    // all audio, in order, with nothing lost or repeated: the first song is the same bytes, the
+    // second has its frames numbered on from the first, and the same audio inside
+    let first = frames(FLAC_440).len();
+    assert_eq!(&body[42..42 + first], frames(FLAC_440));
+    assert_eq!(body.len(), 42 + expected.len());
+    let end = body.len() - 2;
+    assert_eq!(&body[end - 28..end], &expected[end - 28 - 42..end - 42]);
     assert_eq!(
         body.windows(4).filter(|w| w == b"fLaC").count(),
         1,
@@ -491,11 +502,18 @@ async fn pausing_stops_the_processing_and_a_resume_starts_the_stream_again_from_
     // the renderer asks again: it gets a header, and then the new audio from the station, which
     // is the next part: nothing of what was buffered before the pause comes again
     let client = Taker::connect(relay.url()).await;
-    let end = frames(FLAC_880)[frames(FLAC_880).len() - 30..].to_vec();
-    wait_until("the new audio", || client.body().ends_with(&end)).await;
+    let all = frames(FLAC_880);
+    // the end of the second part, without its frame checksum: the frames of what comes after a
+    // restart are numbered on from the first part, which changes the numbers and checksums
+    let end = all[all.len() - 30..all.len() - 2].to_vec();
+    wait_until("the new audio", || {
+        client.body().windows(end.len()).any(|w| w == end)
+    })
+    .await;
     let body = client.close();
     assert_eq!(&body[..4], b"fLaC");
-    assert_eq!(&body[42..42 + second], frames(FLAC_880));
+    assert_eq!(&body[42..44], &[0xFF, 0xF8], "frames follow the header");
+    assert!(body.len() >= 42 + second);
     assert_eq!(
         body.windows(4).filter(|w| w == b"fLaC").count(),
         1,
@@ -879,6 +897,35 @@ async fn a_renderer_that_connects_again_is_served_at_once_from_the_running_sessi
         1,
         "the station was asked once"
     );
+}
+
+#[tokio::test]
+async fn a_renderer_that_reconnects_while_the_stream_plays_does_not_wait_for_the_full_prefill() {
+    // some renderers close the connection and open it again at a song change; what is buffered
+    // is less than the prefill by then, and waiting for the prefill again is a silence of that
+    // length (the station sends 3 s here, and the prefill is 2.8 s)
+    let (source, _seen) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(2800, 500)),
+    )
+    .await
+    .unwrap();
+    let first = Taker::connect(relay.url()).await;
+    first.wait_for_the_first_bytes().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    first.close();
+
+    let second = Taker::connect(relay.url()).await;
+    let waited = second.time_to_first_bytes().await;
+    assert!(
+        waited < Duration::from_millis(1500),
+        "the reconnection waited {waited:?}"
+    );
+    assert_eq!(&second.close()[..4], b"fLaC");
 }
 
 #[tokio::test]

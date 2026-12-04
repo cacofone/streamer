@@ -9,7 +9,7 @@ use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -180,6 +180,7 @@ impl RelayControl {
             // the connection of the renderer that was paused ends, so that no old audio goes on
             session.takeover.send_modify(|generation| *generation += 1);
             session.fifo.clear();
+            session.rebuffer.store(true, Ordering::SeqCst);
         }
         self.stats.resets.fetch_add(1, Ordering::SeqCst);
         self.stats.empty();
@@ -524,6 +525,10 @@ struct Session {
     /// sent on, and waits for it, so that the audio stays in order.
     writer: tokio::sync::Mutex<()>,
     takeover: watch::Sender<u64>,
+    /// Whether the next connection of the renderer starts from a full buffer: the first one, and
+    /// the first one after a resume. A renderer that only reconnects to a stream that is playing
+    /// (some do at every song change) is not made to wait for the cushion to build up again.
+    rebuffer: AtomicBool,
     /// The task that reads the station; it ends with the session.
     _pump: StopOnDrop,
 }
@@ -739,11 +744,15 @@ async fn session_for(job: &Job, buffer: BufferConfig) -> Result<(Arc<Session>, b
         header,
         writer: tokio::sync::Mutex::new(()),
         takeover: watch::channel(0).0,
+        rebuffer: AtomicBool::new(true),
         _pump: pump,
     });
     *slot = Some(Arc::clone(&session));
     Ok((session, true))
 }
+
+/// How much audio a renderer that reconnects to a stream that plays waits for.
+const RECONNECT_FILL: Duration = Duration::from_secs(1);
 
 /// Sends the buffered stream to the renderer: its header, and then the audio from the FIFO at
 /// the speed it plays, with a lead. Every connection waits until the buffer holds the first
@@ -771,7 +780,16 @@ async fn serve_buffered(
 
     // the renderer waits for the first seconds, with a limit in case the station is too slow
     let limit = buffer.prefill * 3 + Duration::from_secs(10);
-    let _ = tokio::time::timeout(limit, fifo.wait_for(buffer.prefill)).await;
+    let held = fifo.buffered();
+    let full = session.rebuffer.swap(false, Ordering::SeqCst);
+    let wanted = if full {
+        buffer.prefill
+    } else {
+        // a reconnection to a stream that plays: a silence of the length of the prefill is what
+        // makes a renderer give up
+        buffer.prefill.min(RECONNECT_FILL)
+    };
+    let _ = tokio::time::timeout(limit, fifo.wait_for(wanted)).await;
     let mut header = session.header.clone();
     let header_bytes = tokio::time::timeout(limit, header.wait_for(|h| h.is_some()))
         .await
@@ -781,6 +799,9 @@ async fn serve_buffered(
         .unwrap_or_default();
     tracing::debug!(
         buffered = ?fifo.buffered(),
+        held_on_arrival = ?held,
+        waited_for = ?wanted,
+        full_rebuffer = full,
         new_session = created,
         "relay: sending the stream to the renderer"
     );
