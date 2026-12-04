@@ -4,7 +4,7 @@ use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph, Wrap};
+use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 
 use crate::app::App;
 use crate::glyphs::Glyphs;
@@ -12,7 +12,7 @@ use crate::glyphs::Glyphs;
 /// Draws the whole screen.
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let [header, stations, selected, notice, help] = Layout::vertical([
-        Constraint::Length(6),
+        Constraint::Length(header_height(app, frame.area().width)),
         Constraint::Min(3),
         Constraint::Length(1),
         Constraint::Length(1),
@@ -180,22 +180,63 @@ fn draw_selected(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(line), area);
 }
 
-fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
-    let title = match app.active_renderer() {
-        Some(r) => format!(" {} ({}) ", r.name, r.address),
-        None if app.scanning => " Searching for renderers... ".to_string(),
-        None => " No renderer ".to_string(),
-    };
-    let mut block = Block::bordered().title(title);
-    if let Some(volume) = app.playing.as_ref().and_then(|p| p.volume) {
-        let muted = app.playing.as_ref().and_then(|p| p.muted) == Some(true);
-        block = block.title(Line::from(volume_text(volume, muted, &app.glyphs)).right_aligned());
-    }
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+/// Columns between the left border of the top block and its text: blank, then a column that
+/// holds the spinner while a station loads, then blank.
+const HEADER_PADDING: u16 = 3;
+/// The top block is never lower than this: a state line, the quality and the stream, in a frame.
+const HEADER_MIN_HEIGHT: u16 = 5;
+/// The width of the labels (`Quality`, `Stream`) in front of the values of the top block.
+const LABEL_WIDTH: usize = 9;
 
-    let label = |name: &str| Span::styled(format!("{name:<9}"), Style::new().fg(Color::DarkGray));
+/// How much of the width of the screen the text of the top block can use.
+fn header_text_width(screen_width: u16) -> usize {
+    usize::from(screen_width.saturating_sub(2 + HEADER_PADDING)).max(1)
+}
+
+/// The height of the top block: its lines, which depend on how many the stream URL needs, and
+/// the frame around them.
+fn header_height(app: &App, screen_width: u16) -> u16 {
+    let rows = now_playing_lines(app, header_text_width(screen_width)).len();
+    u16::try_from(rows)
+        .unwrap_or(u16::MAX)
+        .saturating_add(2)
+        .max(HEADER_MIN_HEIGHT)
+}
+
+/// The lines of the top block. A stream URL that does not fit is cut into pieces under each
+/// other, with the label only on the first, so that it can be read in full.
+fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
+    let label = |name: &str| {
+        Span::styled(
+            format!("{name:<LABEL_WIDTH$}"),
+            Style::new().fg(Color::DarkGray),
+        )
+    };
+    let margin = || Span::raw(" ".repeat(usize::from(HEADER_PADDING)));
     let mut lines = Vec::new();
+    // while a station starts: column 1 blank, column 2 the spinner, column 3 blank, then "Loading"
+    if app.is_loading() {
+        let frames = app.glyphs.spinner;
+        let frame = frames[app.spinner_frame % frames.len()];
+        let yellow = Style::new().fg(Color::Yellow);
+        let name = app
+            .starting
+            .clone()
+            .or_else(|| app.playing.as_ref().and_then(|p| p.title.clone()));
+        let mut line = vec![
+            Span::raw(" "),
+            Span::styled(frame, yellow),
+            Span::raw(" "),
+            Span::styled("Loading", yellow),
+        ];
+        if let Some(name) = name {
+            line.push(Span::styled(
+                format!("  {name}"),
+                Style::new().add_modifier(Modifier::BOLD),
+            ));
+        }
+        return vec![Line::from(line)];
+    }
     match &app.playing {
         Some(p) => {
             // the state is a coloured word, with no symbol
@@ -208,7 +249,10 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
                 _ => Color::Reset,
             };
             let playing = p.state == "PLAYING";
-            let mut first = vec![Span::styled(state.to_string(), Style::new().fg(color))];
+            let mut first = vec![
+                margin(),
+                Span::styled(state.to_string(), Style::new().fg(color)),
+            ];
             if let Some(title) = &p.title {
                 // the name of the stream that is playing is green too
                 let title_style = if playing {
@@ -227,22 +271,71 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
             }
             lines.push(Line::from(first));
             if let Some(quality) = &p.quality {
-                lines.push(Line::from(vec![
-                    label("Quality"),
-                    Span::raw(quality.clone()),
-                ]));
+                let mut spans = vec![margin(), label("Quality"), Span::raw(quality.clone())];
+                if let Some(container) = &p.container {
+                    spans.push(Span::styled(
+                        format!("  {container}"),
+                        Style::new().fg(Color::DarkGray),
+                    ));
+                }
+                if app.playback.as_ref().is_some_and(|p| p.is_relayed()) {
+                    spans.push(Span::styled(
+                        "  via this computer",
+                        Style::new().fg(Color::Yellow),
+                    ));
+                }
+                lines.push(Line::from(spans));
             }
             if let Some(uri) = &p.uri {
-                lines.push(Line::from(vec![label("Stream"), Span::raw(uri.clone())]));
+                let room = width.saturating_sub(LABEL_WIDTH).max(1);
+                let characters: Vec<char> = uri.chars().collect();
+                for (n, piece) in characters.chunks(room).enumerate() {
+                    let start = if n == 0 {
+                        label("Stream")
+                    } else {
+                        Span::raw(" ".repeat(LABEL_WIDTH))
+                    };
+                    lines.push(Line::from(vec![
+                        margin(),
+                        start,
+                        Span::raw(piece.iter().collect::<String>()),
+                    ]));
+                }
             }
         }
         None if app.active_renderer().is_some() => {
-            lines.push(Line::from("Reading the state of the renderer..."));
+            lines.push(Line::from(vec![
+                margin(),
+                Span::raw("Reading the state of the renderer..."),
+            ]));
         }
-        None => lines.push(Line::from("Press d to choose a renderer.")),
+        None => lines.push(Line::from(vec![
+            margin(),
+            Span::raw("Press d to choose a renderer."),
+        ])),
     }
-    // the stream URL wraps when it is longer than the screen is wide
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    lines
+}
+
+fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
+    let title = match app.active_renderer() {
+        Some(r) => format!(" {} ({}) ", r.name, r.address),
+        None if app.scanning => " Searching for renderers... ".to_string(),
+        None => " No renderer ".to_string(),
+    };
+    // the three columns on the left are part of each line (the state line puts the spinner in
+    // the middle one), so the block itself has no padding
+    let mut block = Block::bordered().title(title);
+    if let Some(volume) = app.playing.as_ref().and_then(|p| p.volume) {
+        let muted = app.playing.as_ref().and_then(|p| p.muted) == Some(true);
+        block = block.title(Line::from(volume_text(volume, muted, &app.glyphs)).right_aligned());
+    }
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    frame.render_widget(
+        Paragraph::new(now_playing_lines(app, header_text_width(area.width))),
+        inner,
+    );
 }
 
 /// The word for a transport state of a renderer, or `None` for one that is not known.
@@ -298,11 +391,15 @@ fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
 
 fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     let text = if app.picking {
-        "up/down choose   enter select   esc close"
+        "up/down choose   enter select   esc close".to_string()
     } else if app.filtering {
-        "type to filter   up/down move   enter keep   esc clear"
+        "type to filter   up/down move   enter keep   esc clear".to_string()
     } else {
-        "enter play  space pause  s stop  +/- volume  m mute  / filter  c check  C check all  d device  r rescan  q quit"
+        // `p` says what it does now: pause while playing, resume when paused
+        format!(
+            "enter play  p {}  s stop  +/- volume  m mute  / filter  c check  C check all  d device  r rescan  q quit",
+            app.pause_key_action()
+        )
     };
     frame.render_widget(
         Paragraph::new(text).style(Style::new().fg(Color::DarkGray)),
@@ -395,7 +492,8 @@ mod tests {
         assert_eq!(screen.matches("http://example.org/jazz").count(), 1);
         assert!(!screen.contains("http://example.org/rock"));
         assert!(screen.contains("Searching for renderers"));
-        assert!(screen.contains("space pause"));
+        assert!(screen.contains("p resume"), "nothing plays yet");
+        assert!(!screen.contains("space"));
         assert!(screen.contains("c check"));
     }
 
@@ -544,7 +642,7 @@ mod tests {
         let (fg, bg, _) = style_of(&cells, "›", 6).unwrap();
         assert_eq!((fg, bg), (Color::Black, Color::White));
         // and the bar reaches the right edge of the list (inside the border at column 98)
-        assert_eq!(cells[(98, 7)].bg, Color::White);
+        assert_eq!(cells[(98, 6)].bg, Color::White);
         // a row that is not highlighted keeps its columns dim
         let (fg, bg, _) = style_of(&cells, "Rock FM", 6).unwrap();
         assert_eq!(fg, Color::White);
@@ -675,9 +773,15 @@ mod tests {
             });
             let cells = render_cells(&mut app, 90, 14);
             assert_eq!(colour_of(&cells, word, 0), Some(colour), "{state}");
-            // the word starts the line, with nothing in front of it
+            // three columns before the word: blank, blank, blank; while loading the middle one
+            // holds the spinner
             let screen = render(&mut app, 90, 14);
-            assert!(screen.contains(&format!("│{word}")), "{state}: {screen}");
+            let start = if state == "TRANSITIONING" {
+                format!("│ ⠋ {word}")
+            } else {
+                format!("│   {word}")
+            };
+            assert!(screen.contains(&start), "{state}: {screen}");
             for symbol in ['►', '▸', '‖', '⏸', '■', '⏹', '…', '⠶', '○'] {
                 assert!(!screen.contains(symbol), "{state}: found {symbol}");
             }
@@ -694,7 +798,7 @@ mod tests {
             ..Playing::default()
         });
         let screen = render(&mut app, 90, 14);
-        assert!(screen.contains("│Paused"));
+        assert!(screen.contains("│   Paused"));
         assert!(screen.contains("Volume #####-----"));
         assert!(screen.contains("> 1  Jazz FM"));
     }
@@ -831,6 +935,204 @@ mod tests {
         });
         let screen = render(&mut app, 110, 14);
         assert!(screen.contains("Paused") && !screen.contains("Checking streams"));
+    }
+
+    /// The text of line `y` of the screen.
+    fn line_of(cells: &ratatui::buffer::Buffer, y: u16) -> String {
+        (0..cells.area.width)
+            .map(|x| cells[(x, y)].symbol().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn the_top_block_has_three_spaces_of_padding_on_the_left() {
+        let mut app = app();
+        let mut playing = playing_jazz();
+        playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
+        playing.container = Some("Ogg FLAC".to_string());
+        app.playing = Some(playing);
+        let cells = render_cells(&mut app, 100, 14);
+        for (y, text) in [(1, "Playing"), (2, "Quality"), (3, "Stream")] {
+            let line = line_of(&cells, y);
+            assert!(
+                line.starts_with(&format!("│   {text}")),
+                "line {y} is {line:?}"
+            );
+        }
+        // exactly three: not four
+        assert!(!line_of(&cells, 1).starts_with("│    P"));
+    }
+
+    #[test]
+    fn the_top_block_is_five_rows_high_with_no_blank_row_at_the_end() {
+        let mut app = app();
+        let mut playing = playing_jazz();
+        playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
+        app.playing = Some(playing);
+        let cells = render_cells(&mut app, 100, 14);
+        // rows 0 to 4: border, state, quality, stream, border; the list begins right below
+        assert!(
+            line_of(&cells, 4).starts_with('└'),
+            "{}",
+            line_of(&cells, 4)
+        );
+        assert!(
+            line_of(&cells, 5).contains("Stations"),
+            "{}",
+            line_of(&cells, 5)
+        );
+        // the last row of the block is the stream: not an empty one
+        assert!(line_of(&cells, 3).contains("Stream"));
+    }
+
+    #[test]
+    fn the_top_block_grows_only_for_a_stream_url_that_needs_more_rows() {
+        let url = format!("http://example.org/{}", "x".repeat(120));
+        let mut app = app();
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            quality: Some("16-bit/44.1 kHz".to_string()),
+            uri: Some(url.clone()),
+            ..Playing::default()
+        });
+        let cells = render_cells(&mut app, 80, 20);
+        // the URL is under the label, then under itself (indented to the same column), in full
+        let mut found = String::new();
+        let mut y = 3;
+        while !line_of(&cells, y).starts_with('└') {
+            let line = line_of(&cells, y);
+            let text = line.trim_start_matches('│').trim().to_string();
+            found.push_str(
+                text.trim_start_matches("Stream")
+                    .trim_end_matches('│')
+                    .trim(),
+            );
+            y += 1;
+        }
+        assert_eq!(found.replace(['│', ' '], ""), url);
+        assert!(y > 5, "more rows than the usual block, which ends at row 4");
+        // the continuation lines are indented to the column of the value
+        let second = line_of(&cells, 4);
+        assert!(
+            second.starts_with(&format!("│   {}", " ".repeat(9))),
+            "{second:?}"
+        );
+        // and the list is still right below the block
+        assert!(line_of(&cells, y + 1).contains("Stations"));
+    }
+
+    #[test]
+    fn the_container_is_shown_next_to_the_quality() {
+        let mut app = app();
+        let mut playing = playing_jazz();
+        playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
+        playing.container = Some("Ogg FLAC".to_string());
+        app.playing = Some(playing);
+        let cells = render_cells(&mut app, 100, 14);
+        let line = line_of(&cells, 2);
+        assert!(
+            line.contains("24-bit/96 kHz | ~320 kbps  Ogg FLAC"),
+            "{line:?}"
+        );
+    }
+
+    fn starting(name: &str) -> App {
+        let mut app = app();
+        app.starting = Some(name.to_string());
+        app
+    }
+
+    #[test]
+    fn while_a_station_starts_the_spinner_is_in_the_second_column() {
+        let mut app = starting("Jazz FM");
+        let cells = render_cells(&mut app, 100, 14);
+        let line = line_of(&cells, 1);
+        // border, then: blank, spinner, blank, and the text
+        assert!(line.starts_with("│ ⠋ Loading  Jazz FM"), "{line:?}");
+        // the spinner is in column 2 of the three: exactly one cell in from the padding start
+        let chars: Vec<char> = line.chars().collect();
+        assert_eq!((chars[1], chars[2], chars[3]), (' ', '⠋', ' '));
+        assert_eq!(chars[4], 'L');
+        // the spinner and the word are yellow
+        assert_eq!(colour_of(&cells, "⠋", 1), Some(Color::Yellow));
+        assert_eq!(colour_of(&cells, "Loading", 1), Some(Color::Yellow));
+    }
+
+    #[test]
+    fn the_spinner_turns_one_frame_at_a_time_and_goes_round() {
+        let mut app = starting("Jazz FM");
+        let frames = app.glyphs.spinner;
+        let mut seen = Vec::new();
+        for _ in 0..frames.len() + 1 {
+            let line = line_of(&render_cells(&mut app, 100, 14), 1);
+            seen.push(line.chars().nth(2).unwrap().to_string());
+            app.tick_spinner();
+        }
+        // every frame once, in order, and then the first again
+        assert_eq!(&seen[..frames.len()], frames);
+        assert_eq!(seen[frames.len()], frames[0]);
+    }
+
+    #[test]
+    fn nothing_spins_when_nothing_is_loading() {
+        let mut app = app();
+        app.playing = Some(playing_jazz());
+        let before = app.spinner_frame;
+        app.tick_spinner();
+        assert_eq!(app.spinner_frame, before, "the spinner stands still");
+        let line = line_of(&render_cells(&mut app, 100, 14), 1);
+        assert!(line.starts_with("│   Playing"), "{line:?}");
+    }
+
+    #[test]
+    fn the_loading_line_replaces_the_old_state_of_the_renderer() {
+        // the renderer was paused with another station; Jazz FM was just asked for
+        let mut app = starting("Jazz FM");
+        let mut old = playing_jazz();
+        old.state = "PAUSED_PLAYBACK".to_string();
+        old.title = Some("Old Station".to_string());
+        old.quality = Some("16-bit/44.1 kHz".to_string());
+        app.playing = Some(old);
+        let screen = render(&mut app, 100, 14);
+        assert!(screen.contains("Loading  Jazz FM"));
+        assert!(!screen.contains("Paused") && !screen.contains("Old Station"));
+        assert!(!screen.contains("Quality"), "no details of the old stream");
+        // the block keeps its height, so that the list below does not jump
+        let cells = render_cells(&mut app, 100, 14);
+        assert!(line_of(&cells, 5).contains("Stations"));
+    }
+
+    #[test]
+    fn the_ascii_spinner_is_plain_characters() {
+        let mut app = starting("Jazz FM");
+        app.glyphs = Glyphs::ASCII;
+        let line = line_of(&render_cells(&mut app, 100, 14), 1);
+        assert!(line.starts_with("│ | Loading"), "{line:?}");
+    }
+
+    /// The line of key hints at the bottom of the screen.
+    fn hint_line(app: &mut App) -> String {
+        let cells = render_cells(app, 140, 14);
+        line_of(&cells, 13)
+    }
+
+    #[test]
+    fn the_key_hint_says_p_pause_while_playing_and_p_resume_when_paused() {
+        let mut app = app();
+        app.playing = Some(playing_jazz());
+        let line = hint_line(&mut app);
+        assert!(line.contains("p pause"), "{line:?}");
+        assert!(!line.contains("p resume"));
+
+        let mut paused = playing_jazz();
+        paused.state = "PAUSED_PLAYBACK".to_string();
+        app.playing = Some(paused);
+        let line = hint_line(&mut app);
+        assert!(line.contains("p resume"), "{line:?}");
+        assert!(!line.contains("p pause"));
+
+        // and the space bar is not mentioned
+        assert!(!line.contains("space"));
     }
 
     #[test]

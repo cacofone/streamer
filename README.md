@@ -71,7 +71,7 @@ streamer-tui --device wiim       # use the renderer whose name contains "wiim" w
 streamer-tui --ascii             # plain ASCII for the volume bar and the selection mark, for fonts that lack the Unicode ones
 ```
 
-Keys: `enter` plays the selected station, `space` pauses or resumes, `s` stops, `+` and `-` change the volume, `m` mutes, `/` filters the stations, `c` checks the selected station's stream and `C` checks all of them (in the background, and the result is written into the playlist, as with `streamer check --update`), `d` chooses another renderer, `r` searches again, `q` quits. It reads the same playlist as the CLI (`--playlist <file>`).
+Keys: `enter` plays the selected station, `p` pauses what plays and resumes what is paused (the key hints at the bottom say which), `s` stops, `+` and `-` change the volume, `m` mutes, `/` filters the stations, `c` checks the selected station's stream and `C` checks all of them (in the background, and the result is written into the playlist, as with `streamer check --update`), `d` chooses another renderer, `r` searches again, `q` quits. It reads the same playlist as the CLI (`--playlist <file>`).
 
 ## Install from source
 

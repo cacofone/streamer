@@ -155,6 +155,10 @@ pub struct App {
     /// The selected row of the renderer list.
     pub pick: usize,
     pub scanning: bool,
+    /// The name of the station that was just started and is not playing yet.
+    pub starting: Option<String>,
+    /// Which frame of the spinner is shown; it advances while something is loading.
+    pub spinner_frame: usize,
     /// A check of streams is running: (done, total).
     pub checking: Option<(usize, usize)>,
     pub playing: Option<Playing>,
@@ -184,6 +188,8 @@ impl App {
             picking: false,
             pick: 0,
             scanning: true,
+            starting: None,
+            spinner_frame: 0,
             checking: None,
             playing: None,
             notice: None,
@@ -210,6 +216,34 @@ impl App {
     pub fn selected_station(&self) -> Option<&Station> {
         let visible = self.visible();
         visible.get(self.selected).map(|&i| &self.stations[i])
+    }
+
+    /// Whether the renderer is playing.
+    pub fn is_playing(&self) -> bool {
+        self.playing.as_ref().is_some_and(|p| p.state == "PLAYING")
+    }
+
+    /// What the `p` key does now, for the line of key hints: `pause` while playing, `resume`
+    /// otherwise.
+    pub fn pause_key_action(&self) -> &'static str {
+        if self.is_playing() { "pause" } else { "resume" }
+    }
+
+    /// Whether a station is starting: asked for, or reported as loading by the renderer. The
+    /// top block shows a spinner meanwhile.
+    pub fn is_loading(&self) -> bool {
+        self.starting.is_some()
+            || self
+                .playing
+                .as_ref()
+                .is_some_and(|p| p.state == "TRANSITIONING")
+    }
+
+    /// Moves the spinner on by one frame, while something is loading.
+    pub fn tick_spinner(&mut self) {
+        if self.is_loading() {
+            self.spinner_frame = self.spinner_frame.wrapping_add(1);
+        }
     }
 
     /// The renderer being controlled.
@@ -274,14 +308,20 @@ impl App {
                 return self.with_renderer(|app| {
                     app.selected_station()
                         .cloned()
-                        .map(Command::Play)
+                        .map(|station| {
+                            // from now on until it plays, the top block says it is loading
+                            app.starting = Some(station.name.clone());
+                            app.spinner_frame = 0;
+                            Command::Play(station)
+                        })
                         .into_iter()
                         .collect()
                 });
             }
-            KeyCode::Char(' ') | KeyCode::Char('p') => {
-                let playing = self.playing.as_ref().is_some_and(|p| p.state == "PLAYING");
-                let command = if playing {
+            // `p` pauses what plays and resumes what is paused. The space bar does nothing: it
+            // felt like it started the highlighted station, not like a pause
+            KeyCode::Char('p') => {
+                let command = if self.is_playing() {
                     Command::Pause
                 } else {
                     Command::Resume
@@ -376,6 +416,7 @@ impl App {
                 if self.active != Some(self.pick) {
                     self.active = Some(self.pick);
                     self.playing = None;
+                    self.starting = None;
                 }
                 return vec![Command::Refresh];
             }
@@ -480,6 +521,7 @@ impl App {
                 playback,
                 station_url,
             } => {
+                self.starting = None;
                 // the old playback, and its relay, end here
                 self.relay = playback
                     .relay_url()
@@ -489,6 +531,7 @@ impl App {
                 return vec![Command::Refresh];
             }
             Msg::Stopped => {
+                self.starting = None;
                 self.playback = None;
                 self.relay = None;
                 self.info("Stopped");
@@ -498,7 +541,10 @@ impl App {
                 self.info(text);
                 return vec![Command::Refresh];
             }
-            Msg::Failed(text) => self.error(text),
+            Msg::Failed(text) => {
+                self.starting = None;
+                self.error(text);
+            }
         }
         Vec::new()
     }
@@ -609,18 +655,60 @@ mod tests {
         app.scanning = false;
         assert!(app.on_key(key(KeyCode::Enter)).is_empty());
         assert!(app.notice.as_ref().unwrap().error);
-        assert!(app.on_key(key(KeyCode::Char(' '))).is_empty());
+        assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
     }
 
     #[test]
-    fn space_pauses_when_playing_and_resumes_otherwise() {
+    fn p_pauses_when_playing_and_resumes_otherwise() {
         let mut app = app_with_renderer();
-        assert_eq!(app.on_key(key(KeyCode::Char(' '))), [Command::Resume]);
+        assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Resume]);
         app.playing = Some(Playing {
             state: "PLAYING".to_string(),
             ..Playing::default()
         });
-        assert_eq!(app.on_key(key(KeyCode::Char(' '))), [Command::Pause]);
+        assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Pause]);
+        // paused: p resumes
+        app.playing = Some(Playing {
+            state: "PAUSED_PLAYBACK".to_string(),
+            ..Playing::default()
+        });
+        assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Resume]);
+    }
+
+    #[test]
+    fn the_space_bar_does_nothing() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Down));
+        let selected = app.selected;
+        // not while stopped, not while playing, and it never starts the highlighted station
+        for state in ["STOPPED", "PLAYING", "PAUSED_PLAYBACK"] {
+            app.playing = Some(Playing {
+                state: state.to_string(),
+                ..Playing::default()
+            });
+            assert!(app.on_key(key(KeyCode::Char(' '))).is_empty(), "{state}");
+        }
+        assert_eq!(app.selected, selected);
+        assert!(!app.is_loading());
+        assert!(app.notice.is_none());
+    }
+
+    #[test]
+    fn the_hint_for_p_follows_the_state() {
+        let mut app = app_with_renderer();
+        assert_eq!(app.pause_key_action(), "resume", "nothing plays yet");
+        for (state, hint) in [
+            ("PLAYING", "pause"),
+            ("PAUSED_PLAYBACK", "resume"),
+            ("STOPPED", "resume"),
+            ("TRANSITIONING", "resume"),
+        ] {
+            app.playing = Some(Playing {
+                state: state.to_string(),
+                ..Playing::default()
+            });
+            assert_eq!(app.pause_key_action(), hint, "{state}");
+        }
     }
 
     #[test]
@@ -911,6 +999,76 @@ mod tests {
         assert!(
             resolve_station("http://192.168.0.121:1/other.flac", Some(&relay), &stations).is_none()
         );
+    }
+
+    #[test]
+    fn pressing_enter_starts_the_loading_state_until_the_station_plays() {
+        let mut app = app_with_renderer();
+        assert!(!app.is_loading());
+        app.on_key(key(KeyCode::Down));
+        let commands = app.on_key(key(KeyCode::Enter));
+        assert_eq!(commands, [Command::Play(station("Rock"))]);
+        assert_eq!(app.starting.as_deref(), Some("Rock"));
+        assert!(app.is_loading());
+        // the spinner advances only while loading
+        app.tick_spinner();
+        app.tick_spinner();
+        assert_eq!(app.spinner_frame, 2);
+    }
+
+    #[test]
+    fn a_new_start_begins_the_spinner_at_the_first_frame() {
+        let mut app = app_with_renderer();
+        app.spinner_frame = 7;
+        app.on_key(key(KeyCode::Enter));
+        assert_eq!(app.spinner_frame, 0);
+    }
+
+    #[test]
+    fn loading_ends_when_the_station_plays_fails_or_is_stopped() {
+        for end in 0..3 {
+            let mut app = app_with_renderer();
+            app.on_key(key(KeyCode::Enter));
+            assert!(app.is_loading());
+            match end {
+                0 => {
+                    // the playback is a real relay-less one made by the main loop; the message
+                    // for a failure and for a stop are enough to check here
+                    app.on_msg(Msg::Failed("boom".to_string()));
+                }
+                1 => {
+                    app.on_msg(Msg::Stopped);
+                }
+                _ => {
+                    app.on_key(key(KeyCode::Esc));
+                    app.starting = None;
+                }
+            }
+            assert!(!app.is_loading(), "case {end}");
+        }
+    }
+
+    #[test]
+    fn a_renderer_that_reports_loading_counts_as_loading() {
+        let mut app = app_with_renderer();
+        app.playing = Some(Playing {
+            state: "TRANSITIONING".to_string(),
+            ..Playing::default()
+        });
+        assert!(app.is_loading());
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            ..Playing::default()
+        });
+        assert!(!app.is_loading());
+    }
+
+    #[test]
+    fn enter_without_a_renderer_does_not_start_loading() {
+        let mut app = App::new(vec![station("A")], None);
+        app.scanning = false;
+        app.on_key(key(KeyCode::Enter));
+        assert!(!app.is_loading());
     }
 
     #[test]

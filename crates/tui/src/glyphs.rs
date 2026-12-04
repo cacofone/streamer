@@ -14,6 +14,8 @@ pub struct Glyphs {
     pub bar_empty: &'static str,
     /// Marks the selected row.
     pub cursor: &'static str,
+    /// The frames of the spinner shown while a station is starting, one cell wide each.
+    pub spinner: &'static [&'static str],
 }
 
 impl Glyphs {
@@ -22,6 +24,8 @@ impl Glyphs {
         bar_full: "█",
         bar_empty: "░",
         cursor: "›",
+        // a ring of braille dots that turns once in ten steps
+        spinner: &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
     };
 
     /// Plain ASCII.
@@ -29,6 +33,7 @@ impl Glyphs {
         bar_full: "#",
         bar_empty: "-",
         cursor: ">",
+        spinner: &["|", "/", "-", "\\"],
     };
 }
 
@@ -47,6 +52,21 @@ mod tests {
                 assert_eq!(glyph.chars().count(), 1, "{glyph:?}");
             }
         }
+    }
+
+    #[test]
+    fn every_frame_of_the_spinner_is_one_character_and_they_differ() {
+        for glyphs in [Glyphs::UNICODE, Glyphs::ASCII] {
+            assert!(glyphs.spinner.len() >= 4);
+            for frame in glyphs.spinner {
+                assert_eq!(frame.chars().count(), 1, "{frame:?}");
+            }
+            let mut unique: Vec<_> = glyphs.spinner.to_vec();
+            unique.sort_unstable();
+            unique.dedup();
+            assert_eq!(unique.len(), glyphs.spinner.len());
+        }
+        assert!(Glyphs::ASCII.spinner.iter().all(|f| f.is_ascii()));
     }
 
     #[test]

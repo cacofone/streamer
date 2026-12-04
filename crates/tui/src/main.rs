@@ -22,6 +22,8 @@ use app::{App, Command, Msg, Playing};
 
 /// How long a search for renderers takes.
 const SCAN_TIME: Duration = Duration::from_secs(4);
+/// How long a frame of the spinner stays.
+const SPINNER_EVERY: Duration = Duration::from_millis(100);
 /// How often the state of the renderer is read.
 const REFRESH_EVERY: Duration = Duration::from_secs(2);
 
@@ -123,6 +125,8 @@ async fn run(
     let mut refreshing = false;
     let mut ticker = tokio::time::interval(REFRESH_EVERY);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut spinner = tokio::time::interval(SPINNER_EVERY);
+    spinner.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut pending = vec![Command::Scan];
 
     loop {
@@ -161,6 +165,8 @@ async fn run(
                     pending = vec![Command::Refresh];
                 }
             }
+            // only while something loads: the screen is drawn again for the next frame
+            _ = spinner.tick(), if app.is_loading() => app.tick_spinner(),
         }
     }
 }
