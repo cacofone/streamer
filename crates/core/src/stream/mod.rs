@@ -24,7 +24,7 @@ pub use client::{StreamClient, StreamResponse};
 pub use flac::{FlacRewrapper, FlacStreamInfo};
 pub use plan::{Plan, decide};
 pub use probe::{Container, ProbeOptions, StreamInfo, probe};
-pub use relay::{BufferConfig, Conversion, Relay};
+pub use relay::{BufferConfig, BufferStatus, Conversion, Relay, RelayControl};
 
 /// Why a stream could not be fetched, read or served.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

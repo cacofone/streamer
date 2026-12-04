@@ -52,6 +52,16 @@ impl Fifo {
         self.lock().buffered
     }
 
+    /// Whether the buffer was closed: the stream is over.
+    pub fn is_closed(&self) -> bool {
+        self.lock().closed
+    }
+
+    /// Whether nothing is waiting.
+    pub fn is_empty(&self) -> bool {
+        self.lock().queue.is_empty()
+    }
+
     /// Adds a chunk at the end. If the buffer already holds `capacity` of audio, waits until
     /// there is room. A chunk is always accepted into an empty buffer, however long it is.
     /// Returns `false` (and drops the chunk) when the buffer was closed.
@@ -74,6 +84,18 @@ impl Fifo {
             }
             space.await;
         }
+    }
+
+    /// Throws away everything that is buffered. For a live stream that was paused: what is
+    /// buffered is old, and there is nothing to resume it from.
+    pub fn clear(&self) {
+        {
+            let mut state = self.lock();
+            state.queue.clear();
+            state.buffered = Duration::ZERO;
+        }
+        // a writer that was waiting for room has room now
+        self.space.notify_waiters();
     }
 
     /// Takes the oldest chunk, waiting for one if there is none. `None` when the buffer is
@@ -177,6 +199,25 @@ mod tests {
     async fn an_empty_buffer_takes_a_chunk_longer_than_its_capacity() {
         let fifo = Fifo::new();
         assert!(fifo.push(chunk(1, 60), Duration::from_secs(1)).await);
+    }
+
+    #[tokio::test]
+    async fn clearing_throws_everything_away_and_frees_a_waiting_writer() {
+        let fifo = Fifo::new();
+        let room = Duration::from_secs(5);
+        fifo.push(chunk(1, 5), room).await;
+        let writer = {
+            let fifo = Arc::clone(&fifo);
+            tokio::spawn(async move { fifo.push(chunk(2, 5), room).await })
+        };
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(!writer.is_finished(), "the buffer is full");
+        fifo.clear();
+        assert!(writer.await.unwrap(), "there is room now");
+        // only what came after the clearing is there
+        assert_eq!(fifo.buffered(), Duration::from_secs(5));
+        assert_eq!(fifo.pop().await.unwrap().bytes, [2]);
+        assert!(fifo.is_empty());
     }
 
     #[tokio::test]

@@ -11,7 +11,7 @@ use crate::ssdp::discovery::discover_once;
 use crate::ssdp::{DeviceKind, DiscoveryConfig, SearchTarget, SsdpError};
 use crate::stream::plan::{self, Plan};
 use crate::stream::probe::{Container, ProbeOptions, probe};
-use crate::stream::{BufferConfig, Relay, StreamClient, StreamError};
+use crate::stream::{BufferConfig, BufferStatus, Relay, RelayControl, StreamClient, StreamError};
 use crate::upnp::{
     AvTransport, ConnectionManager, ControlError, DescriptionClient, FetchConfig, PlayTiming,
     RenderingControl, ServiceKind,
@@ -90,6 +90,22 @@ impl Playback {
         self.relay.is_some()
     }
 
+    /// How full the buffer is, when the stream goes through a relay with a buffer.
+    pub fn buffer(&self) -> Option<BufferStatus> {
+        self.relay.as_ref().and_then(Relay::buffer)
+    }
+
+    /// How many times the renderer has connected to the relay for this stream.
+    pub fn connections(&self) -> u64 {
+        self.relay.as_ref().map_or(0, Relay::connections)
+    }
+
+    /// The control to pause and resume the processing of a relayed stream; `None` when the stream
+    /// is not relayed, or not buffered.
+    pub fn control(&self) -> Option<RelayControl> {
+        self.relay.as_ref().and_then(Relay::control)
+    }
+
     /// The address this computer serves the stream at, when it is relayed: that is the address
     /// the renderer reports as what it is playing.
     pub fn relay_url(&self) -> Option<&str> {
@@ -130,6 +146,19 @@ impl Renderer {
         station: &Station,
         options: &PlayOptions,
     ) -> Result<Playback, PlayError> {
+        self.play_station_observed(station, options, &|_| {}).await
+    }
+
+    /// Like [`play_station_with`](Self::play_station_with), and `on_relay` is called with the
+    /// control of the relay the moment the relay exists, while the stream is still starting, so
+    /// that the caller can show its buffer fill. It is not called when the stream goes straight
+    /// to the renderer: then there is no buffer.
+    pub async fn play_station_observed(
+        &self,
+        station: &Station,
+        options: &PlayOptions,
+        on_relay: &(dyn Fn(RelayControl) + Sync),
+    ) -> Result<Playback, PlayError> {
         let container = match Container::from_label(station.container.as_deref().unwrap_or("")) {
             Container::Unknown => self.look_at(&station.url).await,
             known => known,
@@ -157,6 +186,7 @@ impl Renderer {
                                 crate::stream::Conversion::Passthrough,
                                 mime,
                                 options,
+                                on_relay,
                             )
                             .await?;
                         Ok(playback)
@@ -165,7 +195,7 @@ impl Renderer {
                 }
             }
             Plan::Relay { conversion, mime } => {
-                self.play_through_relay(station, conversion, mime, options)
+                self.play_through_relay(station, conversion, mime, options, on_relay)
                     .await
             }
             Plan::Unsupported(why) => Err(PlayError::Unsupported(why)),
@@ -195,6 +225,7 @@ impl Renderer {
         conversion: crate::stream::Conversion,
         mime: &'static str,
         options: &PlayOptions,
+        on_relay: &(dyn Fn(RelayControl) + Sync),
     ) -> Result<Playback, PlayError> {
         let address = self
             .address
@@ -202,6 +233,10 @@ impl Renderer {
             .map_err(|_| StreamError::Io("the renderer has no usable address".into()))?;
         let relay =
             Relay::start_with(&station.url, conversion, mime, address, options.buffer).await?;
+        // from here on there is a buffer, and it is filling
+        if let Some(control) = relay.control() {
+            on_relay(control);
+        }
         // the relay holds back the first seconds of audio: the renderer may wait that long
         let mut timing = PlayTiming::default();
         if let Some(buffer) = options.buffer
@@ -341,4 +376,45 @@ pub async fn resume(transport: &AvTransport, stations: &[Station]) -> Result<(),
         return transport.play_stream(&uri, &title, logo).await;
     }
     transport.play().await
+}
+
+/// Resumes a live stream that goes through a relay of this program, after it was paused with
+/// [`RelayControl::pause`] and `AVTransport` `Pause`.
+///
+/// A live stream cannot go on from where it was paused, so this starts it again. The relay
+/// throws away what it had buffered and connects to the station; when its buffer holds the
+/// first seconds again (this takes the start delay, and the caller can show the buffer filling),
+/// the renderer is stopped and told to load the relay's address, a fresh one that it has not
+/// loaded before, and play it. Without `station` (it is not known which one it is) the renderer
+/// reloads what it has, as [`resume`] does.
+pub async fn resume_relayed(
+    transport: &AvTransport,
+    stations: &[Station],
+    control: &RelayControl,
+    station: Option<&Station>,
+) -> Result<(), ControlError> {
+    control.resume().await;
+    // the renderer is told when there is something to play, so that it does not wait for it
+    let filled = control.wait_until_buffered().await;
+    tracing::debug!(filled, "resume: the relay started again");
+    let Some(station) = station else {
+        return resume(transport, stations).await;
+    };
+    // A renderer that is paused and is told to load the address it already has may take it for
+    // the stream it has, and play on from its old connection, which is closed: so it is stopped
+    // first, and the address is a new one.
+    let _ = transport.stop().await;
+    let url = control.fresh_url();
+    tracing::debug!(%url, "resume: loading the stream again");
+    let result = transport
+        .play_stream_typed(
+            &url,
+            &station.name,
+            station.logo.as_deref(),
+            Some("audio/flac"),
+            PlayTiming::default(),
+        )
+        .await;
+    tracing::debug!(ok = result.is_ok(), "resume: the renderer was told to play");
+    result
 }

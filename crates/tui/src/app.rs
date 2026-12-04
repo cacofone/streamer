@@ -4,6 +4,7 @@
 use crate::glyphs::Glyphs;
 use streamer_core::playlist::Station;
 use streamer_core::renderer::{Playback, Renderer};
+use streamer_core::stream::{BufferStatus, RelayControl};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::widgets::ListState;
@@ -45,6 +46,9 @@ pub enum Msg {
         uuid: String,
         result: Result<Playing, String>,
     },
+    /// The relay of the station that is starting exists, and its buffer is filling. Sent while
+    /// the stream is still starting, so that the buffer can be shown from the first moment.
+    Buffering(RelayControl),
     /// A station started playing. The playback must be kept while it plays: it holds the relay
     /// when the stream goes through this program.
     Playing {
@@ -87,10 +91,16 @@ pub fn resolve_station<'a>(
         return Some(station);
     }
     let (relay_url, station_url) = relay?;
-    if same_address(relay_url, reported) {
+    // each start of the stream has its own query (`?start=2`): it is the same relay
+    if same_address(without_query(relay_url), without_query(reported)) {
         return stations.iter().find(|s| &s.url == station_url);
     }
     None
+}
+
+/// An address without its query.
+fn without_query(address: &str) -> &str {
+    address.split('?').next().unwrap_or(address)
 }
 
 /// Whether two addresses are the same, ignoring how they are written (a trailing slash on a
@@ -157,6 +167,12 @@ pub struct App {
     pub scanning: bool,
     /// The name of the station that was just started and is not playing yet.
     pub starting: Option<String>,
+    /// A paused station is being resumed and is not playing again yet.
+    pub resuming: bool,
+    /// Pauses and resumes the relay of the playing station, when the stream goes through one.
+    pub relay_control: Option<RelayControl>,
+    /// How full the buffer of the relay is, when there is one. Read again before every draw.
+    pub buffer: Option<BufferStatus>,
     /// Which frame of the spinner is shown; it advances while something is loading.
     pub spinner_frame: usize,
     /// A check of streams is running: (done, total).
@@ -189,6 +205,9 @@ impl App {
             pick: 0,
             scanning: true,
             starting: None,
+            resuming: false,
+            relay_control: None,
+            buffer: None,
             spinner_frame: 0,
             checking: None,
             playing: None,
@@ -218,6 +237,22 @@ impl App {
         visible.get(self.selected).map(|&i| &self.stations[i])
     }
 
+    /// What the renderer already does with this station, if it plays it, starts it or resumes
+    /// it: `playing`, `starting` or `resuming`. A station that is paused or stopped is none of
+    /// these: asking for it starts it again.
+    fn already(&self, station: &Station) -> Option<&'static str> {
+        if self.starting.as_deref() == Some(station.name.as_str()) {
+            return Some("starting");
+        }
+        let loaded = self.playing.as_ref().and_then(|p| p.station_url.as_deref())
+            == Some(station.url.as_str());
+        match (loaded, self.resuming, self.is_playing()) {
+            (true, true, _) => Some("resuming"),
+            (true, false, true) => Some("playing"),
+            _ => None,
+        }
+    }
+
     /// Whether the renderer is playing.
     pub fn is_playing(&self) -> bool {
         self.playing.as_ref().is_some_and(|p| p.state == "PLAYING")
@@ -229,10 +264,11 @@ impl App {
         if self.is_playing() { "pause" } else { "resume" }
     }
 
-    /// Whether a station is starting: asked for, or reported as loading by the renderer. The
-    /// top block shows a spinner meanwhile.
+    /// Whether something is loading: a station asked for, a paused one resumed, or a loading
+    /// state reported by the renderer. The top block shows a spinner meanwhile.
     pub fn is_loading(&self) -> bool {
         self.starting.is_some()
+            || self.resuming
             || self
                 .playing
                 .as_ref()
@@ -306,12 +342,25 @@ impl App {
             KeyCode::Char('C') => return self.check(true),
             KeyCode::Enter => {
                 return self.with_renderer(|app| {
+                    // the station that is already playing (or starting, or being resumed) is not
+                    // started again: the user is told on the status line, and nothing happens
+                    if let Some(station) = app.selected_station()
+                        && let Some(state) = app.already(station)
+                    {
+                        let text = format!("{} is already {state}", station.name);
+                        app.info(text);
+                        return Vec::new();
+                    }
                     app.selected_station()
                         .cloned()
                         .map(|station| {
                             // from now on until it plays, the top block says it is loading
                             app.starting = Some(station.name.clone());
                             app.spinner_frame = 0;
+                            // the buffer of the old station is of no interest now; the new
+                            // station has one only if it needs one, and tells when it has
+                            app.relay_control = None;
+                            app.buffer = None;
                             Command::Play(station)
                         })
                         .into_iter()
@@ -321,12 +370,21 @@ impl App {
             // `p` pauses what plays and resumes what is paused. The space bar does nothing: it
             // felt like it started the highlighted station, not like a pause
             KeyCode::Char('p') => {
+                if self.starting.is_some() {
+                    // nothing to pause or resume yet
+                    return Vec::new();
+                }
                 let command = if self.is_playing() {
                     Command::Pause
                 } else {
                     Command::Resume
                 };
-                return self.with_renderer(|_| vec![command]);
+                return self.with_renderer(|app| {
+                    // a resume shows "Resuming" next to the spinner, with the details staying
+                    app.resuming = command == Command::Resume;
+                    app.spinner_frame = 0;
+                    vec![command]
+                });
             }
             KeyCode::Char('s') => return self.with_renderer(|_| vec![Command::Stop]),
             KeyCode::Char('+' | '=') => {
@@ -417,6 +475,8 @@ impl App {
                     self.active = Some(self.pick);
                     self.playing = None;
                     self.starting = None;
+                    self.resuming = false;
+                    self.relay_control = None;
                 }
                 return vec![Command::Refresh];
             }
@@ -486,6 +546,7 @@ impl App {
                     }
                 }
             }
+            Msg::Buffering(control) => self.relay_control = Some(control),
             Msg::CheckProgress { done, total } => self.checking = Some((done, total)),
             Msg::Checked {
                 updates,
@@ -522,6 +583,8 @@ impl App {
                 station_url,
             } => {
                 self.starting = None;
+                self.resuming = false;
+                self.relay_control = playback.control();
                 // the old playback, and its relay, end here
                 self.relay = playback
                     .relay_url()
@@ -532,17 +595,24 @@ impl App {
             }
             Msg::Stopped => {
                 self.starting = None;
+                self.resuming = false;
+                self.relay_control = None;
                 self.playback = None;
                 self.relay = None;
                 self.info("Stopped");
                 return vec![Command::Refresh];
             }
             Msg::Done(text) => {
+                self.resuming = false;
                 self.info(text);
                 return vec![Command::Refresh];
             }
             Msg::Failed(text) => {
-                self.starting = None;
+                // a station that was starting and failed has no buffer any more
+                if self.starting.take().is_some() {
+                    self.relay_control = None;
+                }
+                self.resuming = false;
                 self.error(text);
             }
         }
@@ -968,6 +1038,33 @@ mod tests {
     }
 
     #[test]
+    fn a_relayed_station_is_found_whatever_the_query_of_the_address_is() {
+        let stations = [station("Jazz"), station("Rock")];
+        let relay = (
+            "http://192.168.0.121:44575/token.flac".to_string(),
+            station("Rock").url,
+        );
+        // the speaker reports the address it was told to load, with the query of that start
+        for reported in [
+            "http://192.168.0.121:44575/token.flac",
+            "http://192.168.0.121:44575/token.flac?start=1",
+            "http://192.168.0.121:44575/token.flac?start=12",
+        ] {
+            let found = resolve_station(reported, Some(&relay), &stations);
+            assert_eq!(found.unwrap().name, "Rock", "{reported}");
+        }
+        // another path is another relay, with or without a query
+        assert!(
+            resolve_station(
+                "http://192.168.0.121:44575/other.flac?start=1",
+                Some(&relay),
+                &stations
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
     fn addresses_written_differently_are_the_same() {
         let stations = [Station {
             name: "Bare".to_string(),
@@ -1069,6 +1166,224 @@ mod tests {
         app.scanning = false;
         app.on_key(key(KeyCode::Enter));
         assert!(!app.is_loading());
+    }
+
+    #[test]
+    fn p_to_resume_shows_resuming_until_it_is_done() {
+        let mut app = app_with_renderer();
+        app.playing = Some(Playing {
+            state: "PAUSED_PLAYBACK".to_string(),
+            ..Playing::default()
+        });
+        assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Resume]);
+        assert!(app.resuming);
+        assert!(app.is_loading(), "so that the spinner turns");
+        assert!(app.starting.is_none(), "this is not a new station");
+        // the command is done: Resuming goes away
+        app.on_msg(Msg::Done("Playing".to_string()));
+        assert!(!app.resuming && !app.is_loading());
+    }
+
+    #[test]
+    fn p_to_pause_is_not_a_loading_state() {
+        let mut app = app_with_renderer();
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            ..Playing::default()
+        });
+        assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Pause]);
+        assert!(!app.resuming && !app.is_loading());
+    }
+
+    #[test]
+    fn a_failed_resume_ends_the_resuming_state() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('p')));
+        assert!(app.resuming);
+        app.on_msg(Msg::Failed("no".to_string()));
+        assert!(!app.resuming);
+    }
+
+    #[test]
+    fn nothing_resumes_without_a_renderer() {
+        let mut app = App::new(vec![station("A")], None);
+        app.scanning = false;
+        assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
+        assert!(!app.resuming);
+    }
+
+    /// The control of a relay, for the tests of what the app does with it. The relay is returned
+    /// too: it must stay alive.
+    async fn a_relay_control() -> (streamer_core::stream::Relay, RelayControl) {
+        let relay = streamer_core::stream::Relay::start_with(
+            "http://127.0.0.1:1/live",
+            streamer_core::stream::Conversion::OggFlacToFlac,
+            "audio/flac",
+            "127.0.0.1".parse().unwrap(),
+            Some(streamer_core::stream::BufferConfig::from_prefill_seconds(1)),
+        )
+        .await
+        .unwrap();
+        let control = relay.control().unwrap();
+        (relay, control)
+    }
+
+    #[tokio::test]
+    async fn the_buffer_is_taken_as_soon_as_the_relay_exists() {
+        let (_relay, control) = a_relay_control().await;
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Enter));
+        assert!(app.starting.is_some() && app.relay_control.is_none());
+        // the relay is announced while the station is still starting
+        let next = app.on_msg(Msg::Buffering(control));
+        assert!(next.is_empty());
+        assert!(
+            app.relay_control.is_some(),
+            "so its buffer can be shown at once"
+        );
+        assert!(
+            app.is_loading() && app.starting.is_some(),
+            "and it is still starting"
+        );
+    }
+
+    #[tokio::test]
+    async fn starting_another_station_drops_the_buffer_of_the_old_one() {
+        let (_relay, control) = a_relay_control().await;
+        let mut app = app_with_renderer();
+        app.relay_control = Some(control);
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        assert!(
+            app.relay_control.is_none(),
+            "a station sent directly would show no buffer"
+        );
+        assert!(app.buffer.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_station_that_fails_to_start_leaves_no_buffer() {
+        let (_relay, control) = a_relay_control().await;
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Enter));
+        app.on_msg(Msg::Buffering(control));
+        app.on_msg(Msg::Failed("the renderer would not play".to_string()));
+        assert!(app.starting.is_none());
+        assert!(app.relay_control.is_none());
+    }
+
+    #[tokio::test]
+    async fn another_failure_does_not_take_the_buffer_of_a_station_that_plays() {
+        let (_relay, control) = a_relay_control().await;
+        let mut app = app_with_renderer();
+        app.relay_control = Some(control);
+        // nothing is starting: a failed volume change, say
+        app.on_msg(Msg::Failed("cannot set the volume".to_string()));
+        assert!(app.relay_control.is_some());
+    }
+
+    #[test]
+    fn p_does_nothing_while_a_station_is_starting() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Enter));
+        assert!(app.starting.is_some());
+        assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
+        assert!(!app.resuming);
+    }
+
+    /// An app whose renderer plays the station with this name.
+    fn playing_station(name: &str) -> App {
+        let mut app = app_with_renderer();
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            station_url: Some(station(name).url),
+            ..Playing::default()
+        });
+        app
+    }
+
+    #[test]
+    fn enter_on_the_station_that_is_playing_does_nothing_and_says_so_on_the_status_line() {
+        let mut app = playing_station("Jazz");
+        // the selected row is Jazz
+        assert_eq!(app.selected_station().unwrap().name, "Jazz");
+        let commands = app.on_key(key(KeyCode::Enter));
+        assert!(commands.is_empty(), "nothing is sent to the renderer");
+        assert!(
+            app.starting.is_none() && !app.is_loading(),
+            "and nothing starts loading"
+        );
+        let notice = app.notice.as_ref().expect("the user is told");
+        assert_eq!(notice.text, "Jazz is already playing");
+        assert!(!notice.error, "it is information, not a failure");
+        // the buffer and the relay of the playing station are left alone
+        assert_eq!(app.playing.as_ref().unwrap().state, "PLAYING");
+    }
+
+    #[test]
+    fn enter_on_another_station_still_plays_it() {
+        let mut app = playing_station("Jazz");
+        app.on_key(key(KeyCode::Down));
+        let commands = app.on_key(key(KeyCode::Enter));
+        assert_eq!(commands, [Command::Play(station("Rock"))]);
+        assert_eq!(app.starting.as_deref(), Some("Rock"));
+    }
+
+    #[test]
+    fn enter_on_a_paused_or_stopped_station_starts_it_again() {
+        for state in ["PAUSED_PLAYBACK", "STOPPED", "NO_MEDIA_PRESENT"] {
+            let mut app = playing_station("Jazz");
+            app.playing.as_mut().unwrap().state = state.to_string();
+            let commands = app.on_key(key(KeyCode::Enter));
+            assert_eq!(commands, [Command::Play(station("Jazz"))], "{state}");
+        }
+    }
+
+    #[test]
+    fn enter_on_the_station_that_is_starting_or_resuming_does_nothing_either() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Enter));
+        assert_eq!(app.starting.as_deref(), Some("Jazz"));
+        // pressed again while it loads
+        assert!(app.on_key(key(KeyCode::Enter)).is_empty());
+        assert_eq!(
+            app.notice.as_ref().unwrap().text,
+            "Jazz is already starting"
+        );
+
+        let mut app = playing_station("Jazz");
+        app.playing.as_mut().unwrap().state = "PAUSED_PLAYBACK".to_string();
+        app.on_key(key(KeyCode::Char('p')));
+        assert!(app.resuming);
+        assert!(app.on_key(key(KeyCode::Enter)).is_empty());
+        assert_eq!(
+            app.notice.as_ref().unwrap().text,
+            "Jazz is already resuming"
+        );
+    }
+
+    #[test]
+    fn a_station_that_is_not_in_the_playlist_does_not_block_enter() {
+        // the renderer plays something else (not a station of the list): no row matches
+        let mut app = app_with_renderer();
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            station_url: None,
+            ..Playing::default()
+        });
+        assert_eq!(
+            app.on_key(key(KeyCode::Enter)),
+            [Command::Play(station("Jazz"))]
+        );
+    }
+
+    #[test]
+    fn the_message_goes_away_with_the_next_key() {
+        let mut app = playing_station("Jazz");
+        app.on_key(key(KeyCode::Enter));
+        assert!(app.notice.is_some());
+        app.on_key(key(KeyCode::Down));
+        assert!(app.notice.is_none());
     }
 
     #[test]

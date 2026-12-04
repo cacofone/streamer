@@ -267,6 +267,8 @@ dependencies = [
  "clap",
  "ratatui",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "url",
 ]
 

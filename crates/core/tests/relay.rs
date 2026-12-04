@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use streamer_core::stream::{BufferConfig, Conversion, Relay};
+use streamer_core::stream::{BufferConfig, Conversion, FlacRewrapper, Relay};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -15,12 +15,16 @@ const OGG_880: &[u8] = include_bytes!("fixtures/flac/tone880.oga");
 const CHAINED: &[u8] = include_bytes!("fixtures/flac/chained.oga");
 const FLAC_440: &[u8] = include_bytes!("fixtures/flac/tone440.flac");
 const FLAC_880: &[u8] = include_bytes!("fixtures/flac/tone880.flac");
+/// Three seconds of audio in frames of 72 ms.
+const TONE_3S: &[u8] = include_bytes!("fixtures/flac/tone8k_3s.oga");
 const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
 /// Each fixture is 0.4 seconds of audio.
 fn buffer(prefill_ms: u64) -> BufferConfig {
     BufferConfig {
         prefill: Duration::from_millis(prefill_ms),
+        // the fixtures are short: send them as soon as they are there
+        lead: Duration::from_secs(2),
         capacity: Duration::from_secs(2),
         give_up: Duration::from_millis(1500),
     }
@@ -352,4 +356,807 @@ async fn the_server_stops_when_the_relay_is_dropped() {
     drop(relay);
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(TcpStream::connect(address).await.is_err());
+}
+
+/// What a station saw of the relay.
+#[derive(Default)]
+struct Seen {
+    connections: AtomicUsize,
+    /// Connections that the relay closed.
+    closed_by_relay: AtomicUsize,
+}
+
+/// A station that stays connected: the n-th connection gets `parts[n]` and is then kept open,
+/// like a live station, until the other side closes it.
+async fn live_station(parts: Vec<&'static [u8]>) -> (String, Arc<Seen>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen = Arc::new(Seen::default());
+    let shared = Arc::clone(&seen);
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            let n = shared.connections.fetch_add(1, Ordering::SeqCst);
+            let part = parts.get(n).copied().unwrap_or(&[]);
+            let seen = Arc::clone(&shared);
+            tokio::spawn(async move {
+                let mut buffer = [0u8; 2048];
+                let _ = socket.read(&mut buffer).await;
+                let _ = socket
+                    .write_all(b"HTTP/1.0 200 OK\r\nContent-Type: audio/flac\r\n\r\n")
+                    .await;
+                for piece in part.chunks(777) {
+                    if socket.write_all(piece).await.is_err() {
+                        return;
+                    }
+                }
+                // keep the connection open until the relay closes it
+                loop {
+                    match socket.read(&mut buffer).await {
+                        Ok(0) | Err(_) => {
+                            seen.closed_by_relay.fetch_add(1, Ordering::SeqCst);
+                            return;
+                        }
+                        Ok(_) => {}
+                    }
+                }
+            });
+        }
+    });
+    (format!("http://127.0.0.1:{port}/live"), seen)
+}
+
+/// Reads from the relay until `data` holds a full header and `body_length` bytes of body.
+async fn read_until_body(socket: &mut TcpStream, data: &mut Vec<u8>, body_length: usize) {
+    let mut buffer = [0u8; 4096];
+    let done = |data: &Vec<u8>| {
+        data.windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .is_some_and(|at| data.len() >= at + 4 + body_length)
+    };
+    let result = tokio::time::timeout(Duration::from_secs(10), async {
+        while !done(data) {
+            let n = socket.read(&mut buffer).await.unwrap();
+            assert!(n > 0, "the relay ended the stream");
+            data.extend_from_slice(&buffer[..n]);
+        }
+    })
+    .await;
+    assert!(result.is_ok(), "stalled with {} bytes", data.len());
+}
+
+async fn wait_until(what: &str, condition: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !condition() {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "timed out waiting for {what}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+async fn pausing_stops_the_processing_and_a_resume_starts_the_stream_again_from_the_station() {
+    let (source, seen) = live_station(vec![OGG_440, OGG_880]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(buffer(300)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().expect("a buffered relay can be paused");
+    assert!(!control.is_paused());
+
+    // the renderer connects and gets the header and the first 0.4 seconds
+    let first = frames(FLAC_440).len();
+    let second = frames(FLAC_880).len();
+    let mut socket = connect(relay.url(), "GET", None).await;
+    let mut data = Vec::new();
+    read_until_body(&mut socket, &mut data, 42 + first).await;
+    assert_eq!(seen.connections.load(Ordering::SeqCst), 1);
+
+    // paused: the relay lets go of the station, and does not connect again
+    control.pause().await;
+    assert!(control.is_paused());
+    wait_until("the connection to the station to be closed", || {
+        seen.closed_by_relay.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(
+        seen.connections.load(Ordering::SeqCst),
+        1,
+        "nothing is processed while paused, not even a reconnect"
+    );
+
+    // resumed: the stream starts again. The old connection of the renderer ends (it has to ask
+    // for the stream anew), and the relay connects to the station at once
+    control.resume().await;
+    assert!(!control.is_paused());
+    wait_until("the second connection to the station", || {
+        seen.connections.load(Ordering::SeqCst) == 2
+    })
+    .await;
+    let mut rest = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(2), socket.read_to_end(&mut rest)).await;
+
+    // the renderer asks again: it gets a header, and then the new audio from the station, which
+    // is the next part: nothing of what was buffered before the pause comes again
+    let client = Taker::connect(relay.url()).await;
+    let end = frames(FLAC_880)[frames(FLAC_880).len() - 30..].to_vec();
+    wait_until("the new audio", || client.body().ends_with(&end)).await;
+    let body = client.close();
+    assert_eq!(&body[..4], b"fLaC");
+    assert_eq!(&body[42..42 + second], frames(FLAC_880));
+    assert_eq!(
+        body.windows(4).filter(|w| w == b"fLaC").count(),
+        1,
+        "one header"
+    );
+}
+
+#[tokio::test]
+async fn pausing_and_resuming_before_anything_flows_is_harmless() {
+    let (source, seen) = live_station(vec![OGG_440, OGG_880]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(buffer(300)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    control.pause().await;
+    control.resume().await;
+    control.resume().await; // twice is fine
+    let (_, body, _) = ask_body(relay.url(), 100).await;
+    assert_eq!(&body[..4], b"fLaC");
+    assert!(seen.connections.load(Ordering::SeqCst) >= 1);
+}
+
+#[tokio::test]
+async fn a_relay_without_a_buffer_cannot_be_paused() {
+    let source = station("audio/mpeg", b"x").await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::Passthrough,
+        "audio/mpeg",
+        LOOPBACK,
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(relay.control().is_none());
+    assert!(relay.buffer().is_none(), "and it has no buffer to show");
+    let source = station("audio/flac", CHAINED).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(
+        relay.control().is_none(),
+        "unbuffered means there is nothing to pause"
+    );
+}
+
+/// A buffer for the 3-second fixture: wait for `prefill_ms`, send `lead_ms` ahead of real time.
+fn paced(prefill_ms: u64, lead_ms: u64) -> BufferConfig {
+    BufferConfig {
+        prefill: Duration::from_millis(prefill_ms),
+        lead: Duration::from_millis(lead_ms),
+        capacity: Duration::from_secs(5),
+        give_up: Duration::from_millis(1500),
+    }
+}
+
+/// A client that takes everything the relay gives, as fast as it comes, like a renderer filling
+/// its buffer. What it has received so far can be looked at at any time.
+struct Taker {
+    received: Arc<std::sync::Mutex<Vec<u8>>>,
+    task: tokio::task::JoinHandle<()>,
+    connected: Instant,
+    /// Set when the relay has ended the connection.
+    ended: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Taker {
+    async fn connect(relay_url: &str) -> Taker {
+        let mut socket = connect(relay_url, "GET", None).await;
+        let received = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shared = Arc::clone(&received);
+        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ended_flag = Arc::clone(&ended);
+        let task = tokio::spawn(async move {
+            let mut buffer = [0u8; 4096];
+            loop {
+                match socket.read(&mut buffer).await {
+                    Ok(0) | Err(_) => {
+                        ended_flag.store(true, Ordering::SeqCst);
+                        return;
+                    }
+                    Ok(n) => shared.lock().unwrap().extend_from_slice(&buffer[..n]),
+                }
+            }
+        });
+        Taker {
+            received,
+            task,
+            connected: Instant::now(),
+            ended,
+        }
+    }
+
+    /// Whether the relay has ended the connection.
+    fn ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+
+    /// Goes away, as a renderer does when it restarts: the connection is closed.
+    fn close(self) -> Vec<u8> {
+        self.task.abort();
+        self.body()
+    }
+
+    /// How long the first bytes of the body took.
+    async fn time_to_first_bytes(&self) -> Duration {
+        wait_until("the first bytes", || self.body().len() > 40).await;
+        self.connected.elapsed()
+    }
+
+    /// The bytes of the stream received so far, without the HTTP headers.
+    fn body(&self) -> Vec<u8> {
+        let data = self.received.lock().unwrap();
+        match data.windows(4).position(|w| w == b"\r\n\r\n") {
+            Some(at) => data[at + 4..].to_vec(),
+            None => Vec::new(),
+        }
+    }
+
+    async fn wait_for_the_first_bytes(&self) {
+        wait_until("the first bytes", || self.body().len() > 100).await;
+    }
+}
+
+/// What the relay should send for the 3-second fixture, in all.
+fn whole_stream() -> Vec<u8> {
+    FlacRewrapper::new().push(TONE_3S).unwrap()
+}
+
+#[tokio::test]
+async fn the_relay_keeps_a_cushion_instead_of_handing_everything_over_at_once() {
+    // the station gives all 3 seconds at once, as a station does when a client connects
+    let (source, _) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(1000, 500)),
+    )
+    .await
+    .unwrap();
+    let client = Taker::connect(relay.url()).await;
+    client.wait_for_the_first_bytes().await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+
+    // about 0.5 s of lead and 0.6 s of playing have been sent: a little over a third
+    let total = whole_stream().len();
+    let received = client.body().len();
+    assert!(
+        received < total * 6 / 10,
+        "received {received} of {total} bytes: not paced"
+    );
+    // and the rest, about 1.9 seconds, is still held back, not already in the renderer
+    assert!(
+        relay.buffered() >= Duration::from_millis(1200),
+        "only {:?} held back",
+        relay.buffered()
+    );
+    // the status adds what was sent ahead: about the lead of 0.5 seconds, nothing more
+    let status = relay.buffer().expect("a buffered relay reports its buffer");
+    assert!(
+        status.ahead >= Duration::from_millis(200) && status.ahead <= Duration::from_millis(700),
+        "{status:?}"
+    );
+    assert_eq!(status.target, Duration::from_millis(1000));
+    assert_eq!(status.percent(), 100, "{status:?}");
+    assert_eq!(relay.connections(), 1);
+}
+
+#[tokio::test]
+async fn the_whole_stream_arrives_at_the_speed_it_plays() {
+    let (source, _) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(500, 500)),
+    )
+    .await
+    .unwrap();
+    let started = Instant::now();
+    let client = Taker::connect(relay.url()).await;
+    let expected = whole_stream();
+    wait_until("the whole stream", || client.body().len() >= expected.len()).await;
+    let took = started.elapsed();
+    assert_eq!(client.body(), expected, "every byte, in order");
+    // 3 seconds of audio with 0.5 seconds of lead: about 2.5 seconds, not at once
+    assert!(took >= Duration::from_millis(2000), "{took:?}: too fast");
+    assert!(took <= Duration::from_secs(4), "{took:?}: too slow");
+}
+
+#[tokio::test]
+async fn a_pause_empties_the_buffer_and_nothing_is_sent_or_read_meanwhile() {
+    let (source, seen) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(1000, 500)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    let client = Taker::connect(relay.url()).await;
+    client.wait_for_the_first_bytes().await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+
+    control.pause().await;
+    // a piece that was already on its way may still arrive
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let received_at_pause = client.body().len();
+    // a live stream is not resumed from where it stopped: what was buffered is thrown away at
+    // once, and the buffer shows empty
+    assert_eq!(relay.buffered(), Duration::ZERO);
+    let status = relay.buffer().unwrap();
+    assert_eq!(
+        (status.percent(), status.ahead),
+        (0, Duration::ZERO),
+        "{status:?}"
+    );
+
+    // a long pause: nothing is sent, nothing is read, and the buffer stays empty
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(
+        relay.buffered(),
+        Duration::ZERO,
+        "nothing fills it while paused"
+    );
+    assert_eq!(relay.buffer().unwrap().percent(), 0);
+    assert_eq!(
+        client.body().len(),
+        received_at_pause,
+        "nothing is sent while paused"
+    );
+    assert_eq!(
+        seen.connections.load(Ordering::SeqCst),
+        1,
+        "and the station is left alone"
+    );
+
+    // resumed: the stream starts again from the station, with a buffer that fills from empty
+    control.resume().await;
+    wait_until("the station to be asked again", || {
+        seen.connections.load(Ordering::SeqCst) == 2
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_resume_starts_from_an_empty_buffer_and_waits_for_fresh_audio() {
+    // the station is slow to answer again: the second connection delivers after a second
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let count = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&count);
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let n = counted.fetch_add(1, Ordering::SeqCst);
+            tokio::spawn(async move {
+                let mut buffer = [0u8; 2048];
+                let _ = socket.read(&mut buffer).await;
+                if n > 0 {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+                let _ = socket
+                    .write_all(b"HTTP/1.0 200 OK\r\nContent-Type: audio/flac\r\n\r\n")
+                    .await;
+                for piece in TONE_3S.chunks(777) {
+                    let _ = socket.write_all(piece).await;
+                }
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            });
+        }
+    });
+    let relay = Relay::start_with(
+        &format!("http://127.0.0.1:{port}/live"),
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(1000, 500)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    let first = Taker::connect(relay.url()).await;
+    first.wait_for_the_first_bytes().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    control.pause().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        relay.buffered(),
+        Duration::ZERO,
+        "the pause emptied the buffer"
+    );
+
+    // resume: the buffer starts from empty and is not given the old audio back
+    control.resume().await;
+    assert_eq!(relay.buffered(), Duration::ZERO);
+    assert_eq!(
+        relay.buffer().unwrap().percent(),
+        0,
+        "the buffer meter starts from empty"
+    );
+    first.close();
+
+    // the renderer asks for the stream again at once: it has to wait for fresh audio, which
+    // only arrives when the slow station answers (about a second), and not get old audio
+    let resumed = Instant::now();
+    let second = Taker::connect(relay.url()).await;
+    let waited = second.time_to_first_bytes().await;
+    assert!(
+        waited >= Duration::from_millis(800),
+        "the stream started after {waited:?}: old audio must have been sent"
+    );
+    assert!(resumed.elapsed() < Duration::from_secs(6));
+    assert_eq!(
+        count.load(Ordering::SeqCst),
+        2,
+        "the station was asked again, once"
+    );
+}
+
+#[tokio::test]
+async fn a_renderer_that_connects_again_is_served_at_once_from_the_running_session() {
+    let (source, seen) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(1000, 500)),
+    )
+    .await
+    .unwrap();
+
+    // the first connection starts the session, and waits for the first second of audio
+    let first = Taker::connect(relay.url()).await;
+    let waited = first.time_to_first_bytes().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let first_got = first.close();
+    assert_eq!(&first_got[..4], b"fLaC");
+
+    // the renderer comes back (it was restarted): no waiting, the header first, then audio
+    let second = Taker::connect(relay.url()).await;
+    let quick = second.time_to_first_bytes().await;
+    assert!(
+        quick < Duration::from_millis(500),
+        "{quick:?} (the first connection took {waited:?})"
+    );
+    let got = second.close();
+    assert_eq!(
+        &got[..4],
+        b"fLaC",
+        "every connection starts with the header"
+    );
+    assert_eq!(&got[4..8], &[0x80, 0, 0, 34]);
+    assert_eq!(
+        &got[42..44],
+        &[0xFF, 0xF8],
+        "and then the audio goes on with a frame"
+    );
+
+    assert_eq!(relay.connections(), 2);
+    assert_eq!(
+        seen.connections.load(Ordering::SeqCst),
+        1,
+        "the station was asked once"
+    );
+}
+
+#[tokio::test]
+async fn a_renderer_that_comes_back_after_a_pause_is_served_fresh_audio() {
+    let (source, seen) = live_station(vec![TONE_3S, TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(1000, 500)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    let first = Taker::connect(relay.url()).await;
+    first.wait_for_the_first_bytes().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    // paused, and the renderer lets go of the stream as a restarting renderer does
+    control.pause().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    first.close();
+    assert_eq!(
+        relay.buffered(),
+        Duration::ZERO,
+        "the pause emptied the buffer"
+    );
+
+    // resumed: the relay throws the old audio away and reconnects to the station once; the
+    // renderer comes back, and is served as soon as the fresh audio fills the buffer
+    control.resume().await;
+    let second = Taker::connect(relay.url()).await;
+    let quick = second.time_to_first_bytes().await;
+    assert!(quick < Duration::from_millis(500), "{quick:?}");
+    wait_until("the station to be asked again", || {
+        seen.connections.load(Ordering::SeqCst) == 2
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        seen.connections.load(Ordering::SeqCst),
+        2,
+        "once for the pause, not once per connection"
+    );
+    assert_eq!(relay.connections(), 2);
+}
+
+#[tokio::test]
+async fn when_the_station_has_stayed_away_a_returning_renderer_gets_a_new_try() {
+    let (source, seen) = station_with_parts_seen(vec![OGG_440]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(300, 100)),
+    )
+    .await
+    .unwrap();
+    // the first renderer connection gets the audio, and then the stream ends (give up: 1.5 s)
+    let started = Instant::now();
+    let answer = tokio::time::timeout(Duration::from_secs(15), ask(relay.url(), "GET", None))
+        .await
+        .expect("the stream ends");
+    assert!(started.elapsed() >= Duration::from_secs(1));
+    assert!(split(&answer).1.starts_with(b"fLaC"));
+
+    // the session is over: a returning renderer starts a new one, which asks the station again
+    // (the station is gone, so that is a bad gateway, and not a hang on a dead session)
+    let answer = tokio::time::timeout(Duration::from_secs(5), ask(relay.url(), "GET", None))
+        .await
+        .expect("an answer");
+    assert!(
+        String::from_utf8_lossy(&answer).starts_with("HTTP/1.0 502"),
+        "{:?}",
+        &answer[..20.min(answer.len())]
+    );
+    assert!(seen.connections.load(Ordering::SeqCst) >= 2);
+}
+
+/// A station that serves each part once and then refuses connections, and how many times it was
+/// asked.
+async fn station_with_parts_seen(parts: Vec<&'static [u8]>) -> (String, Arc<Seen>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen = Arc::new(Seen::default());
+    let shared = Arc::clone(&seen);
+    let held = Arc::new(std::sync::Mutex::new(Some(listener)));
+    let listener_slot = Arc::clone(&held);
+    tokio::spawn(async move {
+        let mut served = 0;
+        loop {
+            let Some(listener) = listener_slot.lock().unwrap().take() else {
+                return;
+            };
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            shared.connections.fetch_add(1, Ordering::SeqCst);
+            let part = parts.get(served).copied();
+            served += 1;
+            if part.is_none() {
+                // refuse from now on: the listener is not put back, and goes away here
+                return;
+            }
+            *listener_slot.lock().unwrap() = Some(listener);
+            tokio::spawn(async move {
+                let mut buffer = [0u8; 2048];
+                let _ = socket.read(&mut buffer).await;
+                let _ = socket
+                    .write_all(b"HTTP/1.0 200 OK\r\nContent-Type: audio/flac\r\n\r\n")
+                    .await;
+                if let Some(part) = part {
+                    let _ = socket.write_all(part).await;
+                }
+            });
+        }
+    });
+    (format!("http://127.0.0.1:{port}/live"), seen)
+}
+
+#[tokio::test]
+async fn the_buffer_starts_to_fill_when_the_relay_is_created_before_any_renderer_asks() {
+    let (source, seen) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(1000, 500)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    // at the moment it is created the buffer is empty, and it is there to be looked at
+    let first = control.status();
+    assert!(first.percent() <= 100);
+    assert_eq!(first.target, Duration::from_millis(1000));
+
+    // without a renderer, the relay has already connected to the station and is filling
+    wait_until("the buffer to fill", || control.status().percent() == 100).await;
+    assert_eq!(relay.connections(), 0, "no renderer has connected");
+    assert_eq!(
+        seen.connections.load(Ordering::SeqCst),
+        1,
+        "one connection to the station"
+    );
+
+    // the renderer that comes later finds the buffer full, and does not wait for it
+    let client = Taker::connect(relay.url()).await;
+    let quick = client.time_to_first_bytes().await;
+    assert!(quick < Duration::from_millis(400), "{quick:?}");
+    assert_eq!(
+        seen.connections.load(Ordering::SeqCst),
+        1,
+        "the station was not asked again"
+    );
+}
+
+#[tokio::test]
+async fn a_station_that_cannot_be_reached_yet_is_reported_by_the_renderers_request() {
+    // the early attempt fails quietly; the renderer's request tries again and says so
+    let relay = Relay::start_with(
+        "http://127.0.0.1:1/live",
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(500, 200)),
+    )
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(relay.control().unwrap().status().percent(), 0);
+    let answer = ask(relay.url(), "GET", None).await;
+    assert!(String::from_utf8_lossy(&answer).starts_with("HTTP/1.0 502"));
+}
+
+#[tokio::test]
+async fn the_status_of_the_control_and_of_the_relay_agree() {
+    let (source, _) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(1000, 500)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    wait_until("the buffer to fill", || control.status().percent() == 100).await;
+    assert_eq!(
+        relay.buffer().unwrap().percent(),
+        control.status().percent()
+    );
+    assert_eq!(relay.buffer().unwrap().target, control.status().target);
+}
+
+#[tokio::test]
+async fn the_address_of_the_relay_works_with_any_query_and_only_with_its_own_path() {
+    let (source, _) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(300, 100)),
+    )
+    .await
+    .unwrap();
+    let path = url::Url::parse(relay.url()).unwrap().path().to_string();
+    for suffix in ["?start=1", "?start=2&x=y"] {
+        let answer = ask(relay.url(), "HEAD", Some(&format!("{path}{suffix}"))).await;
+        assert!(
+            String::from_utf8_lossy(&answer).starts_with("HTTP/1.0 200"),
+            "{suffix}"
+        );
+    }
+    // the query does not open other paths
+    for wrong in ["/other.flac?start=1", "/?".to_string().as_str()] {
+        let answer = ask(relay.url(), "HEAD", Some(wrong)).await;
+        assert!(
+            String::from_utf8_lossy(&answer).starts_with("HTTP/1.0 404"),
+            "{wrong}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_start_gets_a_new_address_for_the_same_stream() {
+    let (source, _) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(300, 100)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    let (first, second) = (control.fresh_url(), control.fresh_url());
+    assert_eq!(first, format!("{}?start=1", relay.url()));
+    assert_eq!(second, format!("{}?start=2", relay.url()));
+    assert_ne!(
+        first, second,
+        "the renderer must see a new address each time"
+    );
+    // and each of them is the stream
+    wait_until("the buffer to fill", || control.status().percent() == 100).await;
+    let client = Taker::connect(&second).await;
+    client.wait_for_the_first_bytes().await;
+    assert_eq!(&client.body()[..4], b"fLaC");
+}
+
+#[tokio::test]
+async fn a_resume_ends_the_connection_of_the_paused_renderer() {
+    let (source, _) = live_station(vec![TONE_3S, TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(1000, 500)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    let paused = Taker::connect(relay.url()).await;
+    paused.wait_for_the_first_bytes().await;
+    control.pause().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!paused.ended(), "a paused renderer keeps its connection");
+
+    // resumed: the old connection must not stay open, or the renderer could go on reading it
+    control.resume().await;
+    wait_until("the old connection to end", || paused.ended()).await;
+    // and a renderer that asks again with the fresh address is served
+    let fresh = Taker::connect(&control.fresh_url()).await;
+    fresh.wait_for_the_first_bytes().await;
+    assert_eq!(&fresh.body()[..4], b"fLaC");
 }

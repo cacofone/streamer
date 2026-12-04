@@ -9,10 +9,12 @@ use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
+use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::Instant;
 
@@ -33,6 +35,10 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct BufferConfig {
     /// Audio to collect before the first byte goes to the renderer. Default 5 seconds.
     pub prefill: Duration,
+    /// How far ahead of real time audio is sent to the renderer. The renderer gets this much in
+    /// one go when it starts, and then audio at the speed it plays; what the relay holds back
+    /// stays here, where a pause or a dropped station cannot drain it. Default 2 seconds.
+    pub lead: Duration,
     /// The most audio held at a time. When it is reached, the station is not read until the
     /// renderer has taken some. Default 20 seconds.
     pub capacity: Duration,
@@ -48,10 +54,12 @@ impl Default for BufferConfig {
 }
 
 impl BufferConfig {
-    /// A buffer that waits for this many seconds of audio and holds four times as much at most.
+    /// A buffer that waits for this many seconds of audio, sends at most two seconds ahead of
+    /// real time, and holds four times as much at most.
     pub fn from_prefill_seconds(seconds: u64) -> BufferConfig {
         BufferConfig {
             prefill: Duration::from_secs(seconds),
+            lead: Duration::from_secs(seconds.min(2)),
             capacity: Duration::from_secs(seconds.saturating_mul(4)),
             give_up: Duration::from_secs(30),
         }
@@ -88,11 +96,191 @@ impl Converter {
     }
 }
 
+/// How full the buffer of a relayed stream is.
+///
+/// The cushion that protects against a gap is the audio held back by the relay plus the audio
+/// that was sent ahead to the renderer (the lead). Its goal is the start delay of the buffer: when
+/// that much is there, the buffer is full.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BufferStatus {
+    /// Audio held back by the relay.
+    pub held: Duration,
+    /// Audio sent to the renderer ahead of what it has played.
+    pub ahead: Duration,
+    /// How much is wanted: the start delay of the buffer.
+    pub target: Duration,
+}
+
+impl BufferStatus {
+    /// All the audio between what the renderer plays now and what is not yet delivered.
+    pub fn total(&self) -> Duration {
+        self.held + self.ahead
+    }
+
+    /// How full the buffer is, in steps of 5, rounded up: 0, 5, 10, ... 95, 100. 91 to 95 read
+    /// 95, 96 and more read 100. Only an empty buffer reads 0: any audio at all reads at least 5.
+    pub fn percent(&self) -> u8 {
+        if self.target.is_zero() {
+            return 100;
+        }
+        let (total, target) = (self.total().as_micros(), self.target.as_micros());
+        // total / target * 100, rounded up to a multiple of 5, in whole numbers so that exactly
+        // 95 percent reads 95
+        let steps = (total * 100).div_ceil(target * 5);
+        u8::try_from((steps * 5).min(100)).unwrap_or(100)
+    }
+}
+
+/// Pauses and resumes a relayed live stream. Cheap to clone; every clone controls the same relay.
+///
+/// A live stream cannot be continued from where it was paused: there is no position to return
+/// to, and keeping everything since the pause is not practical. So a pause only stops the work
+/// (the relay lets go of the station and sends nothing), and a resume starts again from nothing:
+/// what was buffered is thrown away, the relay connects to the station again, and the buffer
+/// fills from the live stream.
+#[derive(Debug, Clone)]
+pub struct RelayControl {
+    paused: Arc<watch::Sender<bool>>,
+    session: Arc<tokio::sync::Mutex<Option<Arc<Session>>>>,
+    stats: Arc<Stats>,
+    /// How much audio the buffer holds when it is ready: its start delay.
+    target: Duration,
+    /// The address of the relay, and how many times the stream was started.
+    url: String,
+    starts: Arc<AtomicU64>,
+}
+
+impl RelayControl {
+    /// An address for starting the stream again. It is the relay's address with a new query
+    /// (`?start=2`): the relay serves the same stream, but to the renderer it is a stream it has
+    /// not loaded, so it does not take it for the one it already has (and ignore the request)
+    /// when it is told to load it.
+    pub fn fresh_url(&self) -> String {
+        let number = self.starts.fetch_add(1, Ordering::SeqCst) + 1;
+        format!("{}?start={number}", self.url)
+    }
+
+    /// Stops processing the stream, and throws away what was buffered: a live stream is not
+    /// resumed from where it stopped, so the old audio is of no use, and the buffer shows empty.
+    pub async fn pause(&self) {
+        self.paused.send_replace(true);
+        if let Some(session) = self.session.lock().await.as_ref() {
+            session.fifo.clear();
+        }
+        self.stats.empty();
+    }
+
+    /// Starts again, from the live stream: the buffer is emptied, the connection that sent the
+    /// old audio to the renderer is ended, and the relay connects to the station at once. The
+    /// renderer has to start the stream again (it asks the relay for it anew); until the buffer
+    /// holds its first seconds again, nothing is sent to it.
+    pub async fn resume(&self) {
+        if let Some(session) = self.session.lock().await.as_ref() {
+            // the connection of the renderer that was paused ends, so that no old audio goes on
+            session.takeover.send_modify(|generation| *generation += 1);
+            session.fifo.clear();
+        }
+        self.stats.resets.fetch_add(1, Ordering::SeqCst);
+        self.stats.empty();
+        self.paused.send_replace(false);
+    }
+
+    /// Whether the processing is paused.
+    pub fn is_paused(&self) -> bool {
+        *self.paused.borrow()
+    }
+
+    /// How full the buffer is now. It can be read from the moment the relay exists: the buffer
+    /// starts to fill then, and the status shows it filling.
+    pub fn status(&self) -> BufferStatus {
+        // paused: the audio is thrown away, and what was sent ahead to the renderer is of no use
+        // either, because the renderer starts the stream again when it is resumed
+        if *self.paused.borrow() {
+            return BufferStatus {
+                held: Duration::ZERO,
+                ahead: Duration::ZERO,
+                target: self.target,
+            };
+        }
+        let held = self.stats.held.load(Ordering::Relaxed);
+        let noted = self.stats.ahead.load(Ordering::Relaxed);
+        let age = self
+            .stats
+            .now()
+            .saturating_sub(self.stats.ahead_noted.load(Ordering::Relaxed));
+        BufferStatus {
+            held: Duration::from_millis(held),
+            // what was sent ahead is played away as time goes by
+            ahead: Duration::from_millis(noted.saturating_sub(age)),
+            target: self.target,
+        }
+    }
+
+    /// Waits until the buffer holds its first seconds again, and says whether it does. A station
+    /// that is too slow ends the wait after three times the start delay and ten seconds.
+    pub async fn wait_until_buffered(&self) -> bool {
+        let deadline = Instant::now() + self.target * 3 + Duration::from_secs(10);
+        loop {
+            if Duration::from_millis(self.stats.held.load(Ordering::Relaxed)) >= self.target {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+}
+
 /// A running relay. The server stops when this is dropped.
 #[derive(Debug)]
 pub struct Relay {
     url: String,
     task: JoinHandle<()>,
+    paused: Arc<watch::Sender<bool>>,
+    buffered: bool,
+    stats: Arc<Stats>,
+    target: Duration,
+    session: Arc<tokio::sync::Mutex<Option<Arc<Session>>>>,
+    starts: Arc<AtomicU64>,
+}
+
+/// What the tasks of a relay tell about the buffer, for [`Relay::buffer`].
+#[derive(Debug)]
+struct Stats {
+    /// The audio held back, in milliseconds.
+    held: AtomicU64,
+    /// The audio sent ahead of the renderer when it was noted, in milliseconds.
+    ahead: AtomicU64,
+    /// When that was noted, in milliseconds since the relay started.
+    ahead_noted: AtomicU64,
+    /// Connections accepted from the renderer.
+    connections: AtomicU64,
+    /// How many times the stream was started again (a resume): the task that reads the station
+    /// lets go of its connection and connects again when this changes.
+    resets: AtomicU64,
+    epoch: std::time::Instant,
+}
+
+impl Stats {
+    fn new() -> Stats {
+        Stats {
+            held: AtomicU64::new(0),
+            ahead: AtomicU64::new(0),
+            ahead_noted: AtomicU64::new(0),
+            connections: AtomicU64::new(0),
+            resets: AtomicU64::new(0),
+            epoch: std::time::Instant::now(),
+        }
+    }
+
+    fn millis(duration: Duration) -> u64 {
+        u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+    }
+
+    fn now(&self) -> u64 {
+        Stats::millis(self.epoch.elapsed())
+    }
 }
 
 impl Relay {
@@ -141,6 +329,10 @@ impl Relay {
         };
         let path = format!("/{}.{extension}", random_token());
         let url = format!("http://{local}:{port}{path}");
+        // kept alive here: a receiver whose sender is gone would report an end, not "not paused"
+        let (paused_sender, paused_receiver) = watch::channel(false);
+        let stats = Arc::new(Stats::new());
+        let session = Arc::new(tokio::sync::Mutex::new(None));
 
         let job = Job {
             source: source.to_string(),
@@ -149,7 +341,22 @@ impl Relay {
             path,
             client,
             buffer: buffer.filter(|_| conversion == Conversion::OggFlacToFlac),
+            paused: paused_receiver,
+            stats: Arc::clone(&stats),
+            session: Arc::clone(&session),
         };
+        let buffered = job.buffer.is_some();
+        // A buffered stream starts to fill now, not when the renderer first asks for it: the
+        // renderer takes a moment to start, and the buffer is filling meanwhile. If the station
+        // cannot be reached now, the renderer's first request tries again and reports it.
+        if let Some(buffer) = job.buffer {
+            let early = job.clone();
+            tokio::spawn(async move {
+                if let Err(error) = session_for(&early, buffer).await {
+                    tracing::debug!(%error, "relay: the station could not be reached yet");
+                }
+            });
+        }
         let task = tokio::spawn(async move {
             // the connections end with this task: dropping the set aborts them
             let mut connections = JoinSet::new();
@@ -162,15 +369,60 @@ impl Relay {
                     continue;
                 }
                 let job = job.clone();
+                let number = job.stats.connections.fetch_add(1, Ordering::Relaxed) + 1;
+                tracing::debug!(number, %peer, "relay: the renderer connected");
                 connections.spawn(async move {
-                    if let Err(error) = serve(socket, &job).await {
-                        tracing::debug!(%error, "relay: connection ended");
+                    let result = serve(socket, &job).await;
+                    match result {
+                        Ok(()) => tracing::debug!(number, "relay: the connection ended"),
+                        Err(error) => {
+                            tracing::debug!(number, %error, "relay: the connection ended")
+                        }
                     }
                 });
                 while connections.try_join_next().is_some() {}
             }
         });
-        Ok(Relay { url, task })
+        Ok(Relay {
+            url,
+            task,
+            paused: Arc::new(paused_sender),
+            buffered,
+            stats,
+            target: buffer.map_or(Duration::ZERO, |b| b.prefill),
+            session,
+            starts: Arc::new(AtomicU64::new(0)),
+        })
+    }
+
+    /// The control to pause and resume the processing of the stream. `None` for a relay without a
+    /// buffer, which has nothing to pause: it passes the data on as it arrives.
+    pub fn control(&self) -> Option<RelayControl> {
+        self.buffered.then(|| RelayControl {
+            paused: Arc::clone(&self.paused),
+            session: Arc::clone(&self.session),
+            stats: Arc::clone(&self.stats),
+            target: self.target,
+            url: self.url.clone(),
+            starts: Arc::clone(&self.starts),
+        })
+    }
+
+    /// How much audio the relay holds back at the moment, for the renderer that was served last.
+    /// Zero for a relay without a buffer.
+    pub fn buffered(&self) -> Duration {
+        Duration::from_millis(self.stats.held.load(Ordering::Relaxed))
+    }
+
+    /// How full the buffer is. `None` for a relay without a buffer.
+    pub fn buffer(&self) -> Option<BufferStatus> {
+        self.control().map(|control| control.status())
+    }
+
+    /// How many times the renderer has connected to the relay. A renderer that asks again after
+    /// a pause shows up here.
+    pub fn connections(&self) -> u64 {
+        self.stats.connections.load(Ordering::Relaxed)
     }
 
     /// The address to give the renderer.
@@ -185,6 +437,44 @@ impl Drop for Relay {
     }
 }
 
+impl Stats {
+    /// Nothing is buffered and nothing was sent ahead.
+    fn empty(&self) {
+        self.held.store(0, Ordering::Relaxed);
+        self.ahead.store(0, Ordering::Relaxed);
+        self.ahead_noted.store(self.now(), Ordering::Relaxed);
+    }
+
+    fn set_level(&self, fifo: &Fifo) {
+        self.held
+            .store(Stats::millis(fifo.buffered()), Ordering::Relaxed);
+    }
+
+    /// Notes how far ahead of playback the renderer has been sent audio.
+    fn set_ahead(&self, ahead: Duration) {
+        self.ahead.store(Stats::millis(ahead), Ordering::Relaxed);
+        self.ahead_noted.store(self.now(), Ordering::Relaxed);
+    }
+}
+
+/// The stream a relay buffers: one connection to the station and one FIFO, shared by every
+/// connection the renderer makes. A renderer that connects again (after it was restarted, or
+/// after a pause) is served from what is already buffered, at once, and the station is not
+/// asked again.
+#[derive(Debug)]
+struct Session {
+    fifo: Arc<Fifo>,
+    /// The plain FLAC header, which every connection of the renderer starts with.
+    header: watch::Receiver<Option<Vec<u8>>>,
+    /// Held by the connection that is sending to the renderer. A connection that comes later
+    /// takes over: it tells the earlier one (`takeover`) to stop and take back what it had not
+    /// sent on, and waits for it, so that the audio stays in order.
+    writer: tokio::sync::Mutex<()>,
+    takeover: watch::Sender<u64>,
+    /// The task that reads the station; it ends with the session.
+    _pump: StopOnDrop,
+}
+
 #[derive(Clone)]
 struct Job {
     source: String,
@@ -193,6 +483,10 @@ struct Job {
     path: String,
     client: StreamClient,
     buffer: Option<BufferConfig>,
+    paused: watch::Receiver<bool>,
+    stats: Arc<Stats>,
+    /// The buffered stream that all connections of the renderer share.
+    session: Arc<tokio::sync::Mutex<Option<Arc<Session>>>>,
 }
 
 /// The address of this machine that the renderer can reach (found by asking the operating
@@ -230,7 +524,9 @@ async fn serve(mut socket: TcpStream, job: &Job) -> Result<(), StreamError> {
         .await
         .map_err(|_| StreamError::Timeout)??;
     let mut words = request.lines().next().unwrap_or("").split_whitespace();
-    let (method, path) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+    let (method, target) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+    // a query (`?start=2`) only makes the address new to the renderer: it is not part of the path
+    let path = target.split('?').next().unwrap_or("");
     if path != job.path {
         socket
             .write_all(b"HTTP/1.0 404 Not Found\r\nConnection: close\r\n\r\n")
@@ -242,9 +538,24 @@ async fn serve(mut socket: TcpStream, job: &Job) -> Result<(), StreamError> {
         "HTTP/1.0 200 OK\r\nContent-Type: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
         job.content_type
     );
+    tracing::debug!(method, "relay: a request from the renderer");
     match method {
         "HEAD" => socket.write_all(headers.as_bytes()).await.map_err(io),
         "GET" => {
+            if let Some(buffer) = job.buffer {
+                // a buffered stream: the first connection starts the session, later ones share it
+                let (session, created) = match session_for(job, buffer).await {
+                    Ok(found) => found,
+                    Err(error) => {
+                        let _ = socket
+                            .write_all(b"HTTP/1.0 502 Bad Gateway\r\nConnection: close\r\n\r\n")
+                            .await;
+                        return Err(error);
+                    }
+                };
+                socket.write_all(headers.as_bytes()).await.map_err(io)?;
+                return serve_buffered(&mut socket, job, &session, created, buffer).await;
+            }
             let mut upstream = match job.client.get(&job.source).await {
                 Ok(upstream) => upstream,
                 Err(error) => {
@@ -255,9 +566,6 @@ async fn serve(mut socket: TcpStream, job: &Job) -> Result<(), StreamError> {
                 }
             };
             socket.write_all(headers.as_bytes()).await.map_err(io)?;
-            if let Some(buffer) = job.buffer {
-                return serve_buffered(&mut socket, job, upstream, buffer).await;
-            }
             let mut converter = Converter::new(job.conversion);
             while let Some(chunk) = upstream.chunk().await? {
                 let out = converter.convert(&chunk)?;
@@ -275,7 +583,65 @@ async fn serve(mut socket: TcpStream, job: &Job) -> Result<(), StreamError> {
     }
 }
 
+/// Lets audio go to the renderer at the speed it plays, with a lead.
+///
+/// A renderer takes data as fast as it is given. Without this, everything the relay holds would
+/// be sent at once and the relay would never keep a cushion. The pacer tracks how much audio has
+/// been sent and how far playback is believed to have got, and makes the writer wait until the
+/// next piece is no more than `lead` ahead of that.
+struct Pacer {
+    lead: Duration,
+    /// The moment at which playback is believed to have been at its start.
+    started: Instant,
+    /// How much audio has been sent.
+    sent: Duration,
+}
+
+impl Pacer {
+    fn new(lead: Duration) -> Pacer {
+        Pacer {
+            lead,
+            started: Instant::now(),
+            sent: Duration::ZERO,
+        }
+    }
+
+    /// Waits until the next piece may be sent.
+    async fn wait(&self) {
+        tokio::time::sleep_until(self.started + self.sent.saturating_sub(self.lead)).await;
+    }
+
+    /// How far ahead of playback the audio sent so far reaches.
+    fn ahead(&self) -> Duration {
+        let played = Instant::now().saturating_duration_since(self.started);
+        self.sent.saturating_sub(played)
+    }
+
+    /// Notes that a piece that plays for `duration` was sent.
+    fn sent(&mut self, duration: Duration) {
+        self.sent += duration;
+    }
+
+    /// After a pause the renderer has still got what was sent ahead (the lead), and has played
+    /// the rest: from here playback runs on from there.
+    fn resumed(&mut self) {
+        self.set_position(self.sent.saturating_sub(self.lead));
+    }
+
+    /// After the relay ran out of audio the renderer has played all that was sent: playback is
+    /// at the end of it.
+    fn starved(&mut self) {
+        self.set_position(self.sent);
+    }
+
+    fn set_position(&mut self, played: Duration) {
+        let now = Instant::now();
+        self.started = now.checked_sub(played).unwrap_or(now);
+    }
+}
+
 /// Stops a task when it goes out of scope.
+#[derive(Debug)]
 struct StopOnDrop(JoinHandle<()>);
 
 impl Drop for StopOnDrop {
@@ -284,106 +650,307 @@ impl Drop for StopOnDrop {
     }
 }
 
-/// Serves a converted stream through a FIFO: one task reads the station (and reconnects when it
-/// drops), this one waits for the first seconds of audio and then sends the stream on.
+/// The session of the relay: the one that is running, or a new one when there is none or it
+/// has ended (the station stayed away). The second value says whether it is new.
+async fn session_for(job: &Job, buffer: BufferConfig) -> Result<(Arc<Session>, bool), StreamError> {
+    let mut slot = job.session.lock().await;
+    if let Some(session) = slot.as_ref()
+        && !session.fifo.is_closed()
+    {
+        return Ok((Arc::clone(session), false));
+    }
+    // the first connection of the renderer: this is where an unreachable station shows up
+    let first = job.client.get(&job.source).await?;
+    let fifo = Fifo::new();
+    let (header_sender, header) = watch::channel(None);
+    let pump = StopOnDrop(tokio::spawn(pump(
+        Upstream {
+            client: job.client.clone(),
+            source: job.source.clone(),
+            paused: job.paused.clone(),
+            stats: Arc::clone(&job.stats),
+        },
+        first,
+        Arc::clone(&fifo),
+        header_sender,
+        buffer,
+    )));
+    let session = Arc::new(Session {
+        fifo,
+        header,
+        writer: tokio::sync::Mutex::new(()),
+        takeover: watch::channel(0).0,
+        _pump: pump,
+    });
+    *slot = Some(Arc::clone(&session));
+    Ok((session, true))
+}
+
+/// Sends the buffered stream to the renderer: its header, and then the audio from the FIFO at
+/// the speed it plays, with a lead. Every connection waits until the buffer holds the first
+/// seconds of audio: a live stream is not resumed from where it was, it is started again from
+/// what is there.
 async fn serve_buffered(
     socket: &mut TcpStream,
     job: &Job,
-    upstream: super::client::StreamResponse,
+    session: &Session,
+    created: bool,
     buffer: BufferConfig,
 ) -> Result<(), StreamError> {
     let io = |e: std::io::Error| StreamError::Io(e.kind().to_string());
-    let fifo = Fifo::new();
-    let _pump = StopOnDrop(tokio::spawn(pump(
-        job.clone(),
-        upstream,
-        Arc::clone(&fifo),
-        buffer,
-    )));
+    let fifo = &session.fifo;
+
+    // an earlier connection of the renderer is told to stop and give back what it did not send
+    // on; this one starts when it has
+    let mut takeover = session.takeover.subscribe();
+    session.takeover.send_modify(|generation| *generation += 1);
+    takeover.borrow_and_update();
+    let _writer = tokio::time::timeout(Duration::from_secs(2), session.writer.lock())
+        .await
+        .map_err(|_| tracing::debug!("relay: the earlier connection did not let go"))
+        .ok();
 
     // the renderer waits for the first seconds, with a limit in case the station is too slow
     let limit = buffer.prefill * 3 + Duration::from_secs(10);
     let _ = tokio::time::timeout(limit, fifo.wait_for(buffer.prefill)).await;
-    tracing::debug!(buffered = ?fifo.buffered(), "relay: sending the stream");
+    let mut header = session.header.clone();
+    let header_bytes = tokio::time::timeout(limit, header.wait_for(|h| h.is_some()))
+        .await
+        .map_err(|_| StreamError::Timeout)?
+        .map_err(|_| StreamError::Protocol("the stream has no header".into()))?
+        .clone()
+        .unwrap_or_default();
+    tracing::debug!(
+        buffered = ?fifo.buffered(),
+        new_session = created,
+        "relay: sending the stream to the renderer"
+    );
+    socket.write_all(&header_bytes).await.map_err(io)?;
 
-    while let Some(chunk) = fifo.pop().await {
+    send_audio(socket, job, session, &mut takeover, Pacer::new(buffer.lead)).await
+}
+
+/// The loop of [`serve_buffered`]: until the renderer goes away, the stream ends, or another
+/// connection of the renderer takes over.
+async fn send_audio(
+    socket: &mut TcpStream,
+    job: &Job,
+    session: &Session,
+    takeover: &mut watch::Receiver<u64>,
+    mut pacer: Pacer,
+) -> Result<(), StreamError> {
+    let io = |e: std::io::Error| StreamError::Io(e.kind().to_string());
+    let fifo = &session.fifo;
+    let mut paused = job.paused.clone();
+    let mut reported = Instant::now();
+    let mut sent_bytes = 0usize;
+    loop {
+        // while paused nothing is sent: what is buffered stays buffered for the resume
+        if *paused.borrow() {
+            tokio::select! {
+                _ = takeover.changed() => return Ok(()),
+                resumed = paused.wait_for(|paused| !*paused) => {
+                    if resumed.is_err() {
+                        return Ok(());
+                    }
+                }
+            }
+            pacer.resumed();
+            tracing::debug!(held = ?fifo.buffered(), "relay: sending again after the pause");
+        }
+        let starving = fifo.is_empty();
+        let chunk = tokio::select! {
+            biased;
+            _ = takeover.changed() => return Ok(()),
+            chunk = fifo.pop() => match chunk {
+                Some(chunk) => chunk,
+                None => return Ok(()),
+            },
+        };
+        if starving {
+            tracing::debug!("relay: the buffer ran empty: the renderer is waiting for audio");
+            pacer.starved();
+        }
+        job.stats.set_level(fifo);
+        pacer.wait().await;
         // an error here means the renderer went away
-        socket.write_all(&chunk.bytes).await.map_err(io)?;
+        let started = Instant::now();
+        // a renderer that has stopped reading (paused) would keep this write for ever; another
+        // connection taking over ends it
+        let written = tokio::select! {
+            biased;
+            _ = takeover.changed() => return Ok(()),
+            written = socket.write_all(&chunk.bytes) => written.map_err(io),
+        };
+        let took = started.elapsed();
+        if took > Duration::from_millis(150) {
+            // the renderer does not take data: it is busy, or its own buffer is full, or paused
+            tracing::debug!(
+                ?took,
+                bytes = chunk.bytes.len(),
+                "relay: the renderer was slow to take data"
+            );
+        }
+        written?;
+        sent_bytes += chunk.bytes.len();
+        pacer.sent(chunk.duration);
+        job.stats.set_ahead(pacer.ahead());
+        if reported.elapsed() >= Duration::from_secs(2) {
+            tracing::debug!(
+                held = ?fifo.buffered(),
+                ahead = ?pacer.ahead(),
+                sent_kb = sent_bytes / 1000,
+                "relay: the state of the buffer"
+            );
+            reported = Instant::now();
+            sent_bytes = 0;
+        }
     }
-    Ok(())
+}
+
+/// What the task that reads the station needs to know. It is not the whole `Job`: the session
+/// holds this task, and the job holds the session.
+struct Upstream {
+    client: StreamClient,
+    source: String,
+    paused: watch::Receiver<bool>,
+    stats: Arc<Stats>,
 }
 
 /// Reads the station into the FIFO, converting on the way. When the station ends or fails, it
 /// connects again, waiting a little longer each time, until it has been silent for
-/// `buffer.give_up`: the renderer meanwhile plays what is buffered.
+/// `buffer.give_up`: the renderer meanwhile plays what is buffered. While the relay is paused it
+/// reads nothing and has no connection to the station. The plain FLAC header is not put into the
+/// FIFO but handed to the session, because every connection of the renderer starts with it.
 async fn pump(
-    job: Job,
-    mut upstream: super::client::StreamResponse,
+    upstream_info: Upstream,
+    first: super::client::StreamResponse,
     fifo: Arc<Fifo>,
+    header_sender: watch::Sender<Option<Vec<u8>>>,
     buffer: BufferConfig,
 ) {
+    let Upstream {
+        client,
+        source,
+        mut paused,
+        stats,
+    } = upstream_info;
+    let mut upstream = Some(first);
     let mut rewrapper = FlacRewrapper::new();
     let mut last_data = Instant::now();
+    // how long to wait before connecting again; zero right after a resume
     let mut wait = Duration::from_secs(1);
+    let mut resets_seen = stats.resets.load(Ordering::SeqCst);
     loop {
-        // read until the station goes away
-        loop {
-            let chunk = match upstream.chunk().await {
-                Ok(Some(chunk)) => chunk,
-                Ok(None) => {
-                    tracing::debug!("relay: the station ended the stream");
-                    break;
-                }
-                Err(error) => {
-                    tracing::debug!(%error, "relay: reading the station failed");
-                    break;
-                }
-            };
+        // the stream was started again: whatever was read before is old. The connection is
+        // dropped, what was buffered is thrown away, and the station is asked again at once
+        let resets = stats.resets.load(Ordering::SeqCst);
+        if resets != resets_seen {
+            resets_seen = resets;
+            upstream = None;
+            fifo.clear();
+            stats.empty();
+            rewrapper.restart();
             last_data = Instant::now();
-            wait = Duration::from_secs(1);
-            let segments = match rewrapper.push_frames(&chunk) {
-                Ok(segments) => segments,
-                Err(error) => {
-                    tracing::debug!(%error, "relay: the stream cannot be converted");
-                    fifo.close();
-                    return;
-                }
-            };
-            let rate = rewrapper.info().map_or(0, |i| i.sample_rate);
-            for segment in segments {
-                let duration = if rate == 0 {
-                    Duration::ZERO
-                } else {
-                    Duration::from_secs_f64(f64::from(segment.samples) / f64::from(rate))
-                };
-                let chunk = Chunk {
-                    bytes: segment.bytes,
-                    duration,
-                };
-                if !fifo.push(chunk, buffer.capacity).await {
-                    return;
-                }
-            }
+            wait = Duration::ZERO;
+            tracing::debug!("relay: started again from the live stream");
         }
-
-        // connect again
-        loop {
+        // no connection: make one (after a pause at once, after a failure with growing waits)
+        let Some(mut connection) = upstream.take() else {
             if last_data.elapsed() >= buffer.give_up {
                 tracing::debug!("relay: the station stayed away, ending the stream");
                 fifo.close();
                 return;
             }
             tokio::time::sleep(wait).await;
-            wait = (wait * 2).min(Duration::from_secs(8));
-            match job.client.get(&job.source).await {
+            match client.get(&source).await {
                 Ok(next) => {
-                    tracing::debug!("relay: connected to the station again");
-                    upstream = next;
+                    tracing::debug!("relay: connected to the station");
+                    upstream = Some(next);
                     rewrapper.restart();
-                    break;
                 }
-                Err(error) => tracing::debug!(%error, "relay: connecting again failed"),
+                Err(error) => {
+                    tracing::debug!(%error, "relay: connecting failed");
+                    wait = (wait * 2).clamp(Duration::from_secs(1), Duration::from_secs(8));
+                }
             }
+            continue;
+        };
+
+        // one piece of the stream, unless the relay is paused meanwhile
+        let next = tokio::select! {
+            biased;
+            _ = paused.wait_for(|paused| *paused) => None,
+            next = connection.chunk() => Some(next),
+        };
+        let chunk = match next {
+            None => {
+                // paused: close the connection, do nothing until resumed, then connect at once.
+                // A piece that was on its way into the buffer when the pause came is old too
+                drop(connection);
+                fifo.clear();
+                stats.empty();
+                tracing::debug!("relay: paused, the buffer is empty");
+                if paused.wait_for(|paused| !*paused).await.is_err() {
+                    return;
+                }
+                tracing::debug!("relay: resumed");
+                last_data = Instant::now();
+                wait = Duration::ZERO;
+                continue;
+            }
+            Some(Ok(Some(chunk))) => {
+                upstream = Some(connection);
+                chunk
+            }
+            Some(Ok(None)) => {
+                tracing::debug!("relay: the station ended the stream");
+                wait = Duration::from_secs(1);
+                continue;
+            }
+            Some(Err(error)) => {
+                tracing::debug!(%error, "relay: reading the station failed");
+                wait = Duration::from_secs(1);
+                continue;
+            }
+        };
+
+        last_data = Instant::now();
+        wait = Duration::from_secs(1);
+        let segments = match rewrapper.push_frames(&chunk) {
+            Ok(segments) => segments,
+            Err(error) => {
+                tracing::debug!(%error, "relay: the stream cannot be converted");
+                fifo.close();
+                return;
+            }
+        };
+        let rate = rewrapper.info().map_or(0, |i| i.sample_rate);
+        for segment in segments {
+            if segment.bytes.starts_with(b"fLaC") {
+                // the header: kept by the session, and only the first one is needed
+                header_sender.send_if_modified(|header| {
+                    let new = header.is_none();
+                    if new {
+                        *header = Some(segment.bytes.clone());
+                    }
+                    new
+                });
+                continue;
+            }
+            let duration = if rate == 0 {
+                Duration::ZERO
+            } else {
+                Duration::from_secs_f64(f64::from(segment.samples) / f64::from(rate))
+            };
+            let chunk = Chunk {
+                bytes: segment.bytes,
+                duration,
+            };
+            if !fifo.push(chunk, buffer.capacity).await {
+                return;
+            }
+            stats.set_level(&fifo);
         }
     }
 }
@@ -405,4 +972,133 @@ async fn read_request(socket: &mut TcpStream) -> Result<String, StreamError> {
         data.extend_from_slice(&buffer[..n]);
     }
     Ok(String::from_utf8_lossy(&data).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECOND: Duration = Duration::from_secs(1);
+
+    fn status(held: u64, ahead: u64, target: u64) -> BufferStatus {
+        BufferStatus {
+            held: Duration::from_millis(held),
+            ahead: Duration::from_millis(ahead),
+            target: Duration::from_millis(target),
+        }
+    }
+
+    #[test]
+    fn the_percentage_is_a_multiple_of_five_at_every_level_and_never_goes_down_as_it_fills() {
+        let mut last = 0;
+        for held in 0..=6000 {
+            let percent = status(held, 0, 5000).percent();
+            assert_eq!(percent % 5, 0, "{held} ms reads {percent}");
+            assert!(percent <= 100);
+            assert!(percent >= last, "{held} ms reads {percent}, after {last}");
+            last = percent;
+        }
+        assert_eq!(last, 100);
+    }
+
+    #[test]
+    fn the_buffer_is_a_percentage_of_what_is_wanted() {
+        // the cushion is what the relay holds plus what the renderer was sent ahead
+        assert_eq!(status(3000, 2000, 5000).percent(), 100);
+        assert_eq!(status(1500, 1000, 5000).percent(), 50);
+        assert_eq!(status(0, 0, 5000).percent(), 0);
+        assert_eq!(status(1000, 0, 5000).percent(), 20);
+        // always a multiple of 5, rounded up: 91 to 95 read 95, 96 and more read 100
+        for held in 91..=95 {
+            assert_eq!(status(held, 0, 100).percent(), 95, "{held}%");
+        }
+        for held in 96..=100 {
+            assert_eq!(status(held, 0, 100).percent(), 100, "{held}%");
+        }
+        assert_eq!(status(86, 0, 100).percent(), 90);
+        assert_eq!(status(2850, 0, 5000).percent(), 60, "57% reads 60");
+        assert_eq!(status(2900, 0, 5000).percent(), 60, "58% reads 60");
+        assert_eq!(status(4750, 0, 5000).percent(), 95, "exactly 95% stays 95");
+        assert_eq!(status(4760, 0, 5000).percent(), 100);
+        // anything at all reads at least 5, and only nothing reads 0
+        assert_eq!(status(10, 0, 5000).percent(), 5);
+        assert_eq!(status(0, 1, 5000).percent(), 5);
+        assert_eq!(status(500, 0, 5000).percent(), 10, "exactly 10% stays 10");
+        assert_eq!(status(510, 0, 5000).percent(), 15);
+        // more than wanted is full, not more
+        assert_eq!(status(20_000, 2000, 5000).percent(), 100);
+        // nothing wanted: nothing to be short of
+        assert_eq!(status(0, 0, 0).percent(), 100);
+        assert_eq!(
+            status(1500, 1000, 5000).total(),
+            Duration::from_millis(2500)
+        );
+    }
+
+    /// The seconds, from the start, at which each of `count` pieces of one second may be sent.
+    async fn send_times(pacer: &mut Pacer, count: usize, start: Instant) -> Vec<u64> {
+        let mut times = Vec::new();
+        for _ in 0..count {
+            pacer.wait().await;
+            times.push(start.elapsed().as_secs());
+            pacer.sent(SECOND);
+        }
+        times
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_lead_goes_at_once_and_then_audio_goes_at_the_speed_it_plays() {
+        let start = Instant::now();
+        let mut pacer = Pacer::new(2 * SECOND);
+        // seconds 0, 1 and 2 are the lead; after that one second of audio per second
+        assert_eq!(send_times(&mut pacer, 6, start).await, [0, 0, 0, 1, 2, 3]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn after_a_pause_the_audio_goes_on_at_the_speed_it_plays() {
+        let start = Instant::now();
+        let mut pacer = Pacer::new(2 * SECOND);
+        send_times(&mut pacer, 6, start).await; // 6 seconds sent, at 3 seconds in
+        // paused for a minute: playback did not move
+        tokio::time::advance(60 * SECOND).await;
+        pacer.resumed();
+        let resumed = Instant::now();
+        // the renderer still has the 2 seconds of lead: no burst, the pace goes on at once
+        assert_eq!(send_times(&mut pacer, 3, resumed).await, [0, 1, 2]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn without_the_pause_being_noticed_the_time_would_be_taken_for_playing() {
+        // the reason for `resumed`: the clock ran on during the pause
+        let start = Instant::now();
+        let mut pacer = Pacer::new(2 * SECOND);
+        send_times(&mut pacer, 6, start).await;
+        tokio::time::advance(60 * SECOND).await;
+        // without resumed(): everything is "late", so a flood of audio would be sent at once
+        let flood = Instant::now();
+        assert_eq!(send_times(&mut pacer, 3, flood).await, [0, 0, 0]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn after_running_out_of_audio_a_new_lead_is_sent_and_then_the_pace_goes_on() {
+        let start = Instant::now();
+        let mut pacer = Pacer::new(2 * SECOND);
+        send_times(&mut pacer, 6, start).await;
+        // nothing to send for 10 seconds: the renderer played all of it and waited
+        tokio::time::advance(10 * SECOND).await;
+        pacer.starved();
+        let again = Instant::now();
+        assert_eq!(send_times(&mut pacer, 5, again).await, [0, 0, 0, 1, 2]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_header_without_audio_never_waits() {
+        let mut pacer = Pacer::new(SECOND);
+        let start = Instant::now();
+        for _ in 0..5 {
+            pacer.wait().await;
+            pacer.sent(Duration::ZERO);
+        }
+        assert_eq!(start.elapsed(), Duration::ZERO);
+    }
 }
