@@ -2,6 +2,7 @@
 //! all of it can be tested.
 
 use crate::glyphs::Glyphs;
+use streamer_core::config::{SavedRenderer, SavedStation};
 use streamer_core::playlist::Station;
 use streamer_core::renderer::{Playback, Renderer};
 use streamer_core::stream::{BufferStatus, RelayControl, TrackInfo};
@@ -17,6 +18,8 @@ pub const VOLUME_STEP: i16 = 1;
 pub enum Command {
     /// Search for renderers.
     Scan,
+    /// Find the renderer that was used last at the address saved for it, without searching.
+    Connect(SavedRenderer),
     /// Load a station and play it.
     Play(Station),
     /// Pause.
@@ -41,6 +44,8 @@ pub enum Command {
 pub enum Msg {
     /// The renderers found.
     Scanned(Result<Vec<Renderer>, String>),
+    /// The renderer that was used last, found at its saved address; or why it was not.
+    Connected(Result<Box<Renderer>, String>),
     /// The state of the renderer with this uuid.
     Status {
         uuid: String,
@@ -197,6 +202,17 @@ pub struct App {
     pub glyphs: Glyphs,
     /// A renderer the user asked for on the command line (name or uuid).
     device_hint: Option<String>,
+    /// The renderer that the configuration file holds (the one that was used last).
+    saved: Option<SavedRenderer>,
+    /// The saved renderer that is being looked for at its saved address, before any search.
+    pub connecting: Option<String>,
+    /// The station that the configuration file holds (the one started last).
+    saved_station: Option<SavedStation>,
+    /// The address of the station to start when the renderer's state is first known, if it is
+    /// not playing anything then: the one that was started last.
+    autostart: Option<String>,
+    /// The address of the station that was started last from here.
+    last_started: Option<String>,
 }
 
 impl App {
@@ -227,7 +243,80 @@ impl App {
             relay: None,
             glyphs: Glyphs::UNICODE,
             device_hint,
+            saved: None,
+            connecting: None,
+            saved_station: None,
+            autostart: None,
+            last_started: None,
         }
+    }
+
+    /// Tells the app about the station that was started last (from the configuration file).
+    /// With `start` it is started again, once the renderer's state is first known and shows that
+    /// it is not playing something else.
+    pub fn with_saved_station(mut self, saved: Option<SavedStation>, start: bool) -> App {
+        if start {
+            self.autostart = saved.as_ref().map(|s| s.url.clone());
+        }
+        self.saved_station = saved;
+        self
+    }
+
+    /// The station to write into the configuration file: the one that was started last, when
+    /// the file does not say so. Asking again gives `None` until another station is started.
+    pub fn station_to_save(&mut self) -> Option<SavedStation> {
+        let url = self.last_started.as_ref()?;
+        if self.saved_station.as_ref().is_some_and(|s| &s.url == url) {
+            return None;
+        }
+        let name = self
+            .stations
+            .iter()
+            .find(|s| &s.url == url)
+            .map_or_else(|| url.clone(), |s| s.name.clone());
+        let saved = SavedStation {
+            name,
+            url: url.clone(),
+        };
+        self.saved_station = Some(saved.clone());
+        Some(saved)
+    }
+
+    /// Tells the app about the renderer that was used last (from the configuration file). Unless
+    /// a renderer was asked for on the command line, it is looked for at its saved address
+    /// first, which takes a moment where a search takes seconds.
+    pub fn with_saved_renderer(mut self, saved: Option<SavedRenderer>) -> App {
+        if self.device_hint.is_none()
+            && let Some(saved) = &saved
+        {
+            self.connecting = Some(saved.name.clone());
+        }
+        self.saved = saved;
+        self
+    }
+
+    /// What to do first: find the saved renderer, or else search.
+    pub fn first_command(&self) -> Command {
+        match (&self.connecting, &self.saved) {
+            (Some(_), Some(saved)) => Command::Connect(saved.clone()),
+            _ => Command::Scan,
+        }
+    }
+
+    /// The renderer to write into the configuration file, when the one in use is not what the
+    /// file says. Asking again gives `None` until the renderer changes.
+    pub fn renderer_to_save(&mut self) -> Option<SavedRenderer> {
+        let active = self.active_renderer()?;
+        let now = SavedRenderer {
+            name: active.name.clone(),
+            uuid: active.uuid.clone(),
+            location: active.location.clone(),
+        };
+        if self.saved.as_ref() == Some(&now) {
+            return None;
+        }
+        self.saved = Some(now.clone());
+        Some(now)
     }
 
     /// Indices into `stations` of the stations that match the filter.
@@ -326,7 +415,7 @@ impl App {
         });
     }
 
-    fn error(&mut self, text: impl Into<String>) {
+    pub fn error(&mut self, text: impl Into<String>) {
         self.notice = Some(Notice {
             text: text.into(),
             error: true,
@@ -385,17 +474,7 @@ impl App {
                     }
                     app.selected_station()
                         .cloned()
-                        .map(|station| {
-                            // from now on until it plays, the top block says it is loading
-                            app.starting = Some(station.name.clone());
-                            app.spinner_frame = 0;
-                            // the buffer of the old station is of no interest now; the new
-                            // station has one only if it needs one, and tells when it has
-                            app.relay_control = None;
-                            app.buffer = None;
-                            app.track = None;
-                            Command::Play(station)
-                        })
+                        .map(|station| app.start(station))
                         .into_iter()
                         .collect()
                 });
@@ -465,6 +544,40 @@ impl App {
     }
 
     /// Runs `commands` only when a renderer is chosen; otherwise says what to do.
+    /// Starts a station: from now on until it plays, the top block says it is loading.
+    fn start(&mut self, station: Station) -> Command {
+        self.starting = Some(station.name.clone());
+        self.spinner_frame = 0;
+        // the buffer of the old station is of no interest now; the new station has one only if
+        // it needs one, and tells when it has
+        self.relay_control = None;
+        self.buffer = None;
+        self.track = None;
+        Command::Play(station)
+    }
+
+    /// Starts the station that was started last, now that the renderer's state is known: unless
+    /// the renderer is playing (it is not interrupted), or the station is not in the playlist
+    /// any more.
+    fn autostart(&mut self, url: &str, playing: &Playing) -> Vec<Command> {
+        let busy = matches!(playing.state.as_str(), "PLAYING" | "TRANSITIONING");
+        let Some(index) = self.stations.iter().position(|s| s.url == url) else {
+            return Vec::new();
+        };
+        let station = self.stations[index].clone();
+        if busy || self.starting.is_some() {
+            self.info(format!(
+                "Not starting {}: the renderer is playing something",
+                station.name
+            ));
+            return Vec::new();
+        }
+        // the list shows it, and the filter must not hide it
+        self.filter.clear();
+        self.selected = index;
+        vec![self.start(station)]
+    }
+
     fn with_renderer(&mut self, commands: impl FnOnce(&mut App) -> Vec<Command>) -> Vec<Command> {
         if self.active_renderer().is_none() {
             if self.scanning {
@@ -571,6 +684,20 @@ impl App {
                     None => self.open_picker(),
                 }
             }
+            Msg::Connected(Ok(renderer)) => {
+                self.connecting = None;
+                self.scanning = false;
+                self.renderers = vec![*renderer];
+                self.active = Some(0);
+                return vec![Command::Refresh];
+            }
+            Msg::Connected(Err(error)) => {
+                // not there (it is off, or has another address): search for it like for any
+                let name = self.connecting.take().unwrap_or_default();
+                tracing::debug!(%error, "the saved renderer was not found at its address");
+                self.info(format!("{name} was not at its saved address: searching..."));
+                return vec![Command::Scan];
+            }
             Msg::Scanned(Err(error)) => {
                 self.scanning = false;
                 self.error(format!("Search failed: {error}"));
@@ -579,7 +706,16 @@ impl App {
                 // an answer from a renderer that is no longer active is dropped
                 if self.active_renderer().is_some_and(|r| r.uuid == uuid) {
                     match result {
-                        Ok(playing) => self.playing = Some(playing),
+                        Ok(playing) => {
+                            // the first time the renderer is heard from: start the station that
+                            // was started last
+                            let first = self.autostart.take();
+                            let commands = first
+                                .map(|url| self.autostart(&url, &playing))
+                                .unwrap_or_default();
+                            self.playing = Some(playing);
+                            return commands;
+                        }
                         Err(error) => self.error(error),
                     }
                 }
@@ -625,6 +761,7 @@ impl App {
             } => {
                 self.starting = None;
                 self.resuming = false;
+                self.last_started = Some(station_url.clone());
                 self.relay_control = playback.control();
                 // the old playback, and its relay, end here
                 self.relay = playback
@@ -701,6 +838,7 @@ mod tests {
             model: None,
             uuid: uuid.to_string(),
             address: "192.0.2.5".to_string(),
+            location: "http://192.0.2.5/desc.xml".to_string(),
             transport: streamer_core::upnp::AvTransport::new(&service, "192.0.2.5").unwrap(),
             volume: None,
             connection: None,
@@ -739,6 +877,227 @@ mod tests {
         assert_eq!(app.active, Some(1));
         assert!(!app.picking);
         assert_eq!(next, [Command::Refresh]);
+    }
+
+    fn last_station(name: &str) -> SavedStation {
+        SavedStation {
+            name: name.to_string(),
+            url: station(name).url,
+        }
+    }
+
+    /// An app with a renderer, which was told to start `name` when the renderer is first heard.
+    fn app_that_starts(name: &str) -> App {
+        let mut app = App::new(
+            vec![station("Jazz"), station("Rock"), station("Jazz Live")],
+            None,
+        )
+        .with_saved_station(Some(last_station(name)), true);
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+        app
+    }
+
+    fn status(state: &str) -> Msg {
+        Msg::Status {
+            uuid: "u1".to_string(),
+            result: Ok(Playing {
+                state: state.to_string(),
+                ..Playing::default()
+            }),
+        }
+    }
+
+    #[test]
+    fn the_station_that_was_started_last_starts_when_the_renderer_is_first_heard_from() {
+        let mut app = app_that_starts("Rock");
+        let commands = app.on_msg(status("STOPPED"));
+        assert_eq!(commands, [Command::Play(station("Rock"))]);
+        // the top block says it loads, and the list has it selected
+        assert_eq!(app.starting.as_deref(), Some("Rock"));
+        assert_eq!(app.selected, 1);
+        // only once: the next state does not start it again
+        assert!(app.on_msg(status("STOPPED")).is_empty());
+    }
+
+    #[test]
+    fn nothing_is_started_when_the_renderer_is_playing_something() {
+        for state in ["PLAYING", "TRANSITIONING"] {
+            let mut app = app_that_starts("Rock");
+            assert!(app.on_msg(status(state)).is_empty(), "{state}");
+            assert!(app.starting.is_none());
+            let notice = app.notice.as_ref().unwrap();
+            assert!(notice.text.contains("Not starting Rock"), "{}", notice.text);
+        }
+        // and not later either, when it stops: the chance was at the start
+        let mut app = app_that_starts("Rock");
+        app.on_msg(status("PLAYING"));
+        assert!(app.on_msg(status("STOPPED")).is_empty());
+    }
+
+    #[test]
+    fn a_station_that_is_not_in_the_playlist_any_more_is_not_started() {
+        let mut app = App::new(vec![station("Jazz")], None)
+            .with_saved_station(Some(last_station("Gone")), true);
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+        assert!(app.on_msg(status("STOPPED")).is_empty());
+        assert!(app.starting.is_none());
+    }
+
+    #[test]
+    fn without_autoplay_the_last_station_is_not_started() {
+        let mut app = App::new(vec![station("Jazz"), station("Rock")], None)
+            .with_saved_station(Some(last_station("Rock")), false);
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+        assert!(app.on_msg(status("STOPPED")).is_empty());
+    }
+
+    #[test]
+    fn the_filter_does_not_hide_the_station_that_starts() {
+        let mut app = App::new(vec![station("Jazz"), station("Rock")], None)
+            .with_saved_station(Some(last_station("Rock")), true);
+        app.filter = "jazz".to_string();
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+        app.on_msg(status("STOPPED"));
+        assert_eq!(app.filter, "");
+        assert_eq!(
+            app.selected_station().map(|s| s.name.as_str()),
+            Some("Rock")
+        );
+    }
+
+    #[test]
+    fn a_status_of_another_renderer_does_not_start_the_station() {
+        let mut app = app_that_starts("Rock");
+        let other = Msg::Status {
+            uuid: "someone-else".to_string(),
+            result: Ok(Playing::default()),
+        };
+        assert!(app.on_msg(other).is_empty());
+        // still waiting for the real renderer
+        assert_eq!(
+            app.on_msg(status("STOPPED")),
+            [Command::Play(station("Rock"))]
+        );
+    }
+
+    #[test]
+    fn a_station_that_started_is_to_be_saved_once() {
+        let mut app = app_with_renderer();
+        assert_eq!(app.station_to_save(), None, "nothing started yet");
+        app.last_started = Some(station("Rock").url);
+        let saved = app.station_to_save().expect("the station that started");
+        assert_eq!(
+            (saved.name.as_str(), saved.url.as_str()),
+            ("Rock", "http://example.org/Rock")
+        );
+        assert_eq!(app.station_to_save(), None, "saved: nothing more to do");
+        // another one replaces it
+        app.last_started = Some(station("Jazz").url);
+        assert_eq!(app.station_to_save().unwrap().name, "Jazz");
+    }
+
+    #[test]
+    fn the_station_the_file_already_says_is_not_written_again() {
+        let mut app = App::new(vec![station("Rock")], None)
+            .with_saved_station(Some(last_station("Rock")), true);
+        app.last_started = Some(station("Rock").url);
+        assert_eq!(app.station_to_save(), None);
+    }
+
+    fn saved(name: &str, uuid: &str) -> SavedRenderer {
+        SavedRenderer {
+            name: name.to_string(),
+            uuid: uuid.to_string(),
+            location: "http://192.0.2.5/desc.xml".to_string(),
+        }
+    }
+
+    #[test]
+    fn a_saved_renderer_is_looked_for_at_its_address_before_any_search() {
+        let app = App::new(vec![station("A")], None)
+            .with_saved_renderer(Some(saved("Living Room", "u1")));
+        assert_eq!(app.connecting.as_deref(), Some("Living Room"));
+        assert_eq!(
+            app.first_command(),
+            Command::Connect(saved("Living Room", "u1"))
+        );
+        // nothing saved: search, as before
+        let app = App::new(vec![station("A")], None).with_saved_renderer(None);
+        assert_eq!(app.first_command(), Command::Scan);
+    }
+
+    #[test]
+    fn a_renderer_asked_for_on_the_command_line_wins_over_the_saved_one() {
+        let app = App::new(vec![station("A")], Some("wiim".to_string()))
+            .with_saved_renderer(Some(saved("Living Room", "u1")));
+        assert_eq!(app.connecting, None);
+        assert_eq!(app.first_command(), Command::Scan);
+    }
+
+    #[test]
+    fn the_saved_renderer_that_is_found_is_used_without_a_search_or_a_question() {
+        let mut app = App::new(vec![station("A")], None)
+            .with_saved_renderer(Some(saved("Living Room", "u1")));
+        let next = app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
+        assert_eq!(next, [Command::Refresh]);
+        assert_eq!(app.active, Some(0));
+        assert!(!app.picking && !app.scanning);
+        assert_eq!(app.connecting, None);
+        assert_eq!(app.active_renderer().unwrap().name, "Living Room");
+    }
+
+    #[test]
+    fn a_saved_renderer_that_is_not_found_leads_to_a_search() {
+        let mut app = App::new(vec![station("A")], None)
+            .with_saved_renderer(Some(saved("Living Room", "u1")));
+        let next = app.on_msg(Msg::Connected(Err(
+            "the renderer did not answer".to_string()
+        )));
+        assert_eq!(next, [Command::Scan]);
+        assert!(app.scanning, "still searching");
+        assert_eq!(app.connecting, None);
+        let notice = app.notice.as_ref().unwrap();
+        assert!(notice.text.contains("Living Room") && notice.text.contains("searching"));
+        // and the search then goes as it always did
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("Living Room", "u1")])));
+        assert_eq!(app.active, Some(0));
+    }
+
+    #[test]
+    fn the_renderer_in_use_is_to_be_saved_once_and_again_when_it_changes() {
+        let mut app = App::new(vec![station("A")], None);
+        assert_eq!(app.renderer_to_save(), None, "no renderer yet");
+        app.on_msg(Msg::Scanned(Ok(vec![
+            renderer("A", "u1"),
+            renderer("B", "u2"),
+        ])));
+        assert_eq!(
+            app.renderer_to_save(),
+            None,
+            "none chosen yet: the picker is open"
+        );
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        let now = app.renderer_to_save().expect("the chosen renderer");
+        assert_eq!((now.name.as_str(), now.uuid.as_str()), ("B", "u2"));
+        assert_eq!(now.location, "http://192.0.2.5/desc.xml");
+        assert_eq!(app.renderer_to_save(), None, "saved: nothing more to do");
+
+        // the same device at another address (a search finds it again): saved again
+        let mut moved = renderer("B", "u2");
+        moved.location = "http://192.0.2.77/desc.xml".to_string();
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("A", "u1"), moved])));
+        let now = app.renderer_to_save().expect("the new address");
+        assert_eq!(now.location, "http://192.0.2.77/desc.xml");
+        assert_eq!(app.renderer_to_save(), None);
+    }
+
+    #[test]
+    fn what_the_file_already_says_is_not_written_again() {
+        let mut app =
+            App::new(vec![station("A")], None).with_saved_renderer(Some(saved("A", "u1")));
+        app.on_msg(Msg::Connected(Ok(Box::new(renderer("A", "u1")))));
+        assert_eq!(app.renderer_to_save(), None);
     }
 
     #[test]

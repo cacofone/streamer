@@ -28,6 +28,9 @@ pub struct Renderer {
     pub uuid: String,
     /// The IPv4 address.
     pub address: String,
+    /// The address of the device description, from which the renderer can be found again later
+    /// without searching for it (see [`fetch_renderer`]).
+    pub location: String,
     /// Playback control.
     pub transport: AvTransport,
     /// Volume control; `None` if the renderer has no `RenderingControl` service.
@@ -352,6 +355,86 @@ async fn hand_over_songs(
     }
 }
 
+/// The renderers that the description at `location` tells about (a box may hold several).
+/// Empty when the description cannot be fetched.
+async fn renderers_of(client: &DescriptionClient, location: &str, address: &str) -> Vec<Renderer> {
+    let Ok(description) = client.fetch(location, address).await else {
+        return Vec::new();
+    };
+    let mut renderers = Vec::new();
+    for node in description.nodes() {
+        let Some(service) = node.service(ServiceKind::AVTransport) else {
+            continue;
+        };
+        let Ok(transport) = AvTransport::new(service, address) else {
+            continue;
+        };
+        let volume = node
+            .service(ServiceKind::RenderingControl)
+            .and_then(|s| RenderingControl::new(s, address).ok());
+        let connection = node
+            .service(ServiceKind::ConnectionManager)
+            .and_then(|s| ConnectionManager::new(s, address).ok());
+        renderers.push(Renderer {
+            connection,
+            name: node.friendly_name.clone(),
+            model: node.model_name.clone(),
+            uuid: node.uuid.clone(),
+            address: address.to_string(),
+            location: location.to_string(),
+            transport,
+            volume,
+        });
+    }
+    renderers
+}
+
+/// Why a renderer could not be fetched from its description address.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FetchRendererError {
+    /// The address is not a usable description address.
+    #[error("not a usable address: {0}")]
+    BadAddress(String),
+    /// Nothing answered, or what answered was not a description.
+    #[error("the renderer did not answer")]
+    Unreachable,
+    /// The device answered, but it has no renderer with this uuid: another device has this
+    /// address now.
+    #[error("another device is at this address now")]
+    Other,
+}
+
+/// Finds the renderer with `uuid` by asking the device description at `location`, without
+/// searching the network: it takes a moment where a search takes seconds. This is how a renderer
+/// that was used before is found again; when it fails (the device has another address now, or
+/// is off), search for it with [`discover_renderers`].
+pub async fn fetch_renderer(
+    location: &str,
+    uuid: &str,
+    timeout: Duration,
+) -> Result<Renderer, FetchRendererError> {
+    let url =
+        url::Url::parse(location).map_err(|e| FetchRendererError::BadAddress(e.to_string()))?;
+    let address = match url.host() {
+        Some(url::Host::Ipv4(address)) => address.to_string(),
+        _ => return Err(FetchRendererError::BadAddress(location.to_string())),
+    };
+    let client = DescriptionClient::new(FetchConfig {
+        total_timeout: timeout,
+        connect_timeout: timeout.min(Duration::from_secs(2)),
+        ..FetchConfig::default()
+    })
+    .map_err(|_| FetchRendererError::Unreachable)?;
+    let renderers = renderers_of(&client, location, &address).await;
+    if renderers.is_empty() {
+        return Err(FetchRendererError::Unreachable);
+    }
+    renderers
+        .into_iter()
+        .find(|r| r.uuid == uuid)
+        .ok_or(FetchRendererError::Other)
+}
+
 /// Searches for renderers for `timeout` and returns them ordered by name.
 ///
 /// `interfaces` limits the search to these network interfaces (name or IPv4 address); `None`
@@ -389,31 +472,7 @@ pub async fn discover_renderers(
         seen.push(key);
         let client = client.clone();
         tasks.spawn(async move {
-            let description = client.fetch(&device.location, &device.address).await.ok()?;
-            let mut renderers = Vec::new();
-            for node in description.nodes() {
-                let Some(service) = node.service(ServiceKind::AVTransport) else {
-                    continue;
-                };
-                let Ok(transport) = AvTransport::new(service, &device.address) else {
-                    continue;
-                };
-                let volume = node
-                    .service(ServiceKind::RenderingControl)
-                    .and_then(|s| RenderingControl::new(s, &device.address).ok());
-                let connection = node
-                    .service(ServiceKind::ConnectionManager)
-                    .and_then(|s| ConnectionManager::new(s, &device.address).ok());
-                renderers.push(Renderer {
-                    connection,
-                    name: node.friendly_name.clone(),
-                    model: node.model_name.clone(),
-                    uuid: node.uuid.clone(),
-                    address: device.address.clone(),
-                    transport,
-                    volume,
-                });
-            }
+            let renderers = renderers_of(&client, &device.location, &device.address).await;
             Some(renderers)
         });
     }

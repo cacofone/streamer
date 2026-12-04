@@ -73,6 +73,36 @@ Ogg FLAC stations tell what song is playing: artist, title, album, year and genr
 
 More about how discovery works, troubleshooting and the manual test checklist: [docs/discovery.md](docs/discovery.md).
 
+## Configuration
+
+The terminal UI keeps the renderer and the station that you used last in a configuration file, so
+that the next start finds the renderer at once instead of searching the network for a few seconds,
+and plays the station again. The file is TOML, in
+the folder where each system keeps the settings of a user:
+
+| System | File |
+|---|---|
+| Linux and other Unix | `$XDG_CONFIG_HOME/cacofone/streamer/config.toml`, or `~/.config/cacofone/streamer/config.toml` |
+| macOS | `~/Library/Application Support/cacofone/streamer/config.toml` |
+| Windows | `%APPDATA%\cacofone\streamer\config.toml` |
+
+```toml
+[renderer]
+name = "Living Room"
+uuid = "b11196d2-cbb8-18d1-0080-000678f85ec2"
+location = "http://192.168.0.9:60006/upnp/desc/aios_device/aios_device.xml"
+
+[station]
+name = "Radio Paradise Main Mix"
+url = "https://stream.radioparadise.com/flacm"
+```
+
+- **What is saved:** the renderer in use, whenever it is chosen (by the picker, by `--device`, or because it is the only one found). If it is found again at another address, the address is saved again.
+- **The station:** the station that was last started (it is saved when it plays, not when it is chosen) is started again when the program starts, as soon as the renderer's state is known. A renderer that is playing, or loading something, is left alone, and the status line says that the station was not started; one that is stopped or paused is started. A station that is no longer in the playlist is not started. `--no-autoplay` turns this off.
+- **Starting:** the saved renderer is asked for its description at the saved address, which takes a moment ("Connecting to Living Room..."). If it does not answer, or another device has the address now, the UI says so and searches as before. `--device` always searches, and `r` searches again; use `d` after it to pick another renderer.
+- **Your file is yours:** keys that the program does not know are kept when it saves, but comments are not. A file that is not valid TOML is never overwritten: the UI says it is ignoring it, and does not save until it is fixed. To forget the renderer, delete the `[renderer]` table or the file.
+- **Another place:** `streamer-tui --config <FILE>` uses that file instead.
+
 ## Terminal UI
 
 ```sh

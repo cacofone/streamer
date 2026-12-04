@@ -415,6 +415,12 @@ const STREAM_ROW: usize = 2;
 fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     let title = match app.active_renderer() {
         Some(r) => format!(" {} ({}) ", r.name, r.address),
+        None if app.connecting.is_some() => {
+            format!(
+                " Connecting to {}... ",
+                app.connecting.as_deref().unwrap_or_default()
+            )
+        }
         None if app.scanning => " Searching for renderers... ".to_string(),
         None => " No renderer ".to_string(),
     };
@@ -1542,6 +1548,19 @@ mod tests {
             "{}",
             line_of(&narrow, 0)
         );
+    }
+
+    #[test]
+    fn the_title_says_which_saved_renderer_is_being_connected_to() {
+        let mut app = app();
+        app.renderers.clear();
+        app.active = None;
+        app.connecting = Some("Living Room".to_string());
+        let screen = render(&mut app, 100, 14);
+        assert!(screen.contains("Connecting to Living Room..."), "{screen}");
+        app.connecting = None;
+        app.scanning = true;
+        assert!(render(&mut app, 100, 14).contains("Searching for renderers..."));
     }
 
     #[test]

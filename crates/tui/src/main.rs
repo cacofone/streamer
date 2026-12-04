@@ -25,6 +25,9 @@ use app::{App, Command, Msg, Playing};
 const SCAN_TIME: Duration = Duration::from_secs(4);
 /// How long a frame of the spinner stays.
 const SPINNER_EVERY: Duration = Duration::from_millis(100);
+/// How long the saved renderer is waited for at its saved address, before searching for it.
+const CONNECT_TIME: Duration = Duration::from_secs(3);
+
 /// How often the state of the renderer is read.
 const REFRESH_EVERY: Duration = Duration::from_secs(2);
 
@@ -43,6 +46,15 @@ struct Args {
     /// Use this renderer without asking: its name (or part of it) or its UUID
     #[arg(long, short, value_name = "NAME_OR_UUID")]
     device: Option<String>,
+
+    /// The configuration file, which keeps the renderer that was used last so that the next start
+    /// does not have to search for it (default: the user's configuration folder of the system)
+    #[arg(long, value_name = "FILE")]
+    config: Option<PathBuf>,
+
+    /// Do not start the station that was started last when the program starts
+    #[arg(long)]
+    no_autoplay: bool,
 
     /// Write what the program does (and what the relay does) to this file, for finding problems
     #[arg(long, value_name = "FILE")]
@@ -103,13 +115,37 @@ async fn main() -> ExitCode {
         tracing::debug!(version = env!("CARGO_PKG_VERSION"), "streamer-tui starts");
     }
     let mut terminal = ratatui::init();
+    let config_path = args
+        .config
+        .clone()
+        .or_else(streamer_core::config::default_config_path);
     let mut app = App::new(stations, args.device);
+    if let Some(path) = &config_path {
+        match streamer_core::config::Config::load(path) {
+            Ok(config) => {
+                app = app
+                    .with_saved_renderer(config.renderer)
+                    .with_saved_station(config.station, !args.no_autoplay);
+            }
+            Err(error) => {
+                tracing::debug!(%error, "the configuration could not be read");
+                app.error(format!("Ignoring the configuration: {error}"));
+            }
+        }
+    }
     if args.ascii {
         app.glyphs = glyphs::Glyphs::ASCII;
     }
     let options =
         PlayOptions::with_buffer_seconds(args.buffer).with_song_handoff(!args.no_song_handoff);
-    let result = run(&mut terminal, app, &args.playlist, options).await;
+    let result = run(
+        &mut terminal,
+        app,
+        &args.playlist,
+        config_path.as_deref(),
+        options,
+    )
+    .await;
     ratatui::restore();
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -124,6 +160,7 @@ async fn run(
     terminal: &mut DefaultTerminal,
     mut app: App,
     playlist: &std::path::Path,
+    config: Option<&std::path::Path>,
     options: PlayOptions,
 ) -> std::io::Result<()> {
     let (msg_tx, mut msg_rx) = unbounded_channel::<Msg>();
@@ -155,7 +192,7 @@ async fn run(
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut spinner = tokio::time::interval(SPINNER_EVERY);
     spinner.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut pending = vec![Command::Scan];
+    let mut pending = vec![app.first_command()];
 
     loop {
         for command in pending.drain(..) {
@@ -166,6 +203,22 @@ async fn run(
                 refreshing = true;
             }
             spawn(command, &app, &stations, playlist, options, &msg_tx);
+        }
+        // the renderer in use is kept in the configuration file, so that the next start finds it
+        // without a search
+        if let Some(saved) = app.renderer_to_save()
+            && let Some(path) = config
+            && let Err(error) = streamer_core::config::save_renderer(path, &saved)
+        {
+            tracing::debug!(%error, "the configuration could not be written");
+            app.error(format!("Could not save the renderer: {error}"));
+        }
+        if let Some(saved) = app.station_to_save()
+            && let Some(path) = config
+            && let Err(error) = streamer_core::config::save_station(path, &saved)
+        {
+            tracing::debug!(%error, "the configuration could not be written");
+            app.error(format!("Could not save the station: {error}"));
         }
         // the buffer fills and drains all the time: its state is read again for every draw
         app.buffer = app.relay_control.as_ref().map(RelayControl::status);
@@ -216,6 +269,16 @@ fn spawn(
         let playlist = playlist.to_path_buf();
         tokio::spawn(async move {
             let _ = tx.send(run_check(selected, &playlist, &CheckOptions::default(), &tx).await);
+        });
+        return;
+    }
+    if let Command::Connect(saved) = command {
+        tokio::spawn(async move {
+            let result = renderer::fetch_renderer(&saved.location, &saved.uuid, CONNECT_TIME)
+                .await
+                .map(Box::new)
+                .map_err(|e| e.to_string());
+            let _ = tx.send(Msg::Connected(result));
         });
         return;
     }
@@ -443,7 +506,9 @@ async fn execute(
             }
         }
         // handled by `spawn`
-        Command::Scan | Command::Check(_) => Msg::Failed("unexpected command".to_string()),
+        Command::Scan | Command::Connect(_) | Command::Check(_) => {
+            Msg::Failed("unexpected command".to_string())
+        }
     }
 }
 
@@ -669,6 +734,7 @@ mod tests {
             model: None,
             uuid: "fake".to_string(),
             address: "127.0.0.1".to_string(),
+            location: "http://127.0.0.1/desc.xml".to_string(),
             transport: streamer_core::upnp::AvTransport::new(&service, "127.0.0.1").unwrap(),
             volume: None,
             connection: streamer_core::upnp::ConnectionManager::new(
