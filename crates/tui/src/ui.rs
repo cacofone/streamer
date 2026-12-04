@@ -408,6 +408,10 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
+/// The rows of the top block that hold the Quality and the Stream lines.
+const QUALITY_ROW: usize = 1;
+const STREAM_ROW: usize = 2;
+
 fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     let title = match app.active_renderer() {
         Some(r) => format!(" {} ({}) ", r.name, r.address),
@@ -417,34 +421,48 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     // the three columns on the left are part of each line (the state line puts the spinner in
     // the middle one), so the block itself has no padding
     let mut block = Block::bordered().title(title);
-    if let Some(volume) = app.playing.as_ref().and_then(|p| p.volume) {
-        let muted = app.playing.as_ref().and_then(|p| p.muted) == Some(true);
-        let parts = volume_parts(volume, muted, &app.glyphs);
-        block = block.title(Line::from(meter_text(&parts)).right_aligned());
-    }
     let inner = block.inner(area);
-    frame.render_widget(block, area);
     let lines = now_playing_lines(app, header_text_width(area.width));
-    // the buffer meter is right below the volume, on the first row of the block, at the same place
-    // and of the same size; it is left out when the state line would run into it
+    // The meters are at the right end of their rows: the volume on the Quality row and the buffer
+    // on the Stream row, of the same size and ending at the same place. A meter is left out when
+    // the text of its row would run into it; the volume then goes on the border of the block.
+    let fits = |row: usize, width: usize| {
+        usize::from(inner.height) > row
+            && lines.get(row).map_or(0, Line::width) + width < usize::from(inner.width)
+    };
+    let mut meters: Vec<(usize, Line)> = Vec::new();
     if let Some(status) = &app.buffer {
         let (label, bar, value) = buffer_parts(status, &app.glyphs);
         let width = label.chars().count() + bar.chars().count() + value.chars().count();
-        let used = lines.first().map_or(0, Line::width);
-        if inner.height >= 1 && used + width < usize::from(inner.width) {
-            let row = Rect { height: 1, ..inner };
+        if fits(STREAM_ROW, width) {
             let meter = Line::from(vec![
                 Span::raw(label),
                 Span::styled(bar, Style::new().fg(buffer_colour(status))),
                 Span::raw(value),
-            ])
-            .right_aligned();
-            frame.render_widget(Paragraph::new(lines.clone()), inner);
-            frame.render_widget(Paragraph::new(meter), row);
-            return;
+            ]);
+            meters.push((STREAM_ROW, meter.right_aligned()));
         }
     }
-    frame.render_widget(Paragraph::new(lines), inner);
+    if let Some(volume) = app.playing.as_ref().and_then(|p| p.volume) {
+        let muted = app.playing.as_ref().and_then(|p| p.muted) == Some(true);
+        let parts = volume_parts(volume, muted, &app.glyphs);
+        let text = meter_text(&parts);
+        if fits(QUALITY_ROW, text.chars().count()) {
+            meters.push((QUALITY_ROW, Line::from(text).right_aligned()));
+        } else {
+            block = block.title(Line::from(text).right_aligned());
+        }
+    }
+    frame.render_widget(block, area);
+    frame.render_widget(Paragraph::new(lines.clone()), inner);
+    for (row, meter) in meters {
+        let area = Rect {
+            y: inner.y + u16::try_from(row).unwrap_or(0),
+            height: 1,
+            ..inner
+        };
+        frame.render_widget(Paragraph::new(meter), area);
+    }
 }
 
 /// The word for a transport state of a renderer, or `None` for one that is not known.
@@ -1402,19 +1420,19 @@ mod tests {
     fn the_buffer_meter_shows_how_full_the_buffer_is() {
         // 3 s held back and 2 s sent ahead of 5 s wanted: full
         let mut app = with_meters(35, status(3000, 2000));
-        let line = line_of(&render_cells(&mut app, 100, 14), 1);
+        let line = line_of(&render_cells(&mut app, 100, 14), 3);
         assert!(line.contains("Buffer ██████████ 100% "), "{line:?}");
         // half
         let mut app = with_meters(35, status(1500, 1000));
-        let line = line_of(&render_cells(&mut app, 100, 14), 1);
+        let line = line_of(&render_cells(&mut app, 100, 14), 3);
         assert!(line.contains("Buffer █████░░░░░  50% "), "{line:?}");
         // empty
         let mut app = with_meters(35, status(0, 0));
-        let line = line_of(&render_cells(&mut app, 100, 14), 1);
+        let line = line_of(&render_cells(&mut app, 100, 14), 3);
         assert!(line.contains("Buffer ░░░░░░░░░░   0% "), "{line:?}");
         // more than wanted still reads as full
         let mut app = with_meters(35, status(9000, 2000));
-        assert!(line_of(&render_cells(&mut app, 100, 14), 1).contains("100%"));
+        assert!(line_of(&render_cells(&mut app, 100, 14), 3).contains("100%"));
     }
 
     #[test]
@@ -1434,7 +1452,7 @@ mod tests {
             (9000, "100%"),
         ] {
             let mut app = with_meters(35, status(held, 0));
-            let line = line_of(&render_cells(&mut app, 100, 14), 1);
+            let line = line_of(&render_cells(&mut app, 100, 14), 3);
             assert!(line.contains(&format!("{shown} ")), "{held} ms: {line:?}");
             let digits: String = shown.chars().filter(char::is_ascii_digit).collect();
             assert_eq!(digits.parse::<u32>().unwrap() % 5, 0, "{shown}");
@@ -1442,11 +1460,12 @@ mod tests {
     }
 
     #[test]
-    fn the_buffer_meter_is_right_below_the_volume_and_the_same_size() {
+    fn the_volume_ends_the_quality_row_and_the_buffer_the_stream_row_in_the_same_size() {
         let mut app = with_meters(35, status(1500, 1000));
         let cells = render_cells(&mut app, 100, 14);
-        let volume = line_of(&cells, 0);
-        let buffer = line_of(&cells, 1);
+        // the border is row 0 of the screen: Quality is the third row, Stream the fourth
+        let volume = line_of(&cells, 2);
+        let buffer = line_of(&cells, 3);
         let at = |line: &str, text: &str| {
             line.chars()
                 .take_while(|_| true)
@@ -1485,8 +1504,8 @@ mod tests {
             let cells = render_cells(&mut app, 100, 14);
             let at = |line: String, text: &str| line.find(text).map(|b| line[..b].chars().count());
             assert_eq!(
-                at(line_of(&cells, 0), "Volume"),
-                at(line_of(&cells, 1), "Buffer"),
+                at(line_of(&cells, 2), "Volume"),
+                at(line_of(&cells, 3), "Buffer"),
                 "volume {volume}, buffer held {held} ms"
             );
         }
@@ -1496,11 +1515,32 @@ mod tests {
             p.muted = Some(true);
         }
         let cells = render_cells(&mut app, 100, 14);
-        assert!(line_of(&cells, 0).contains("Volume ██████████ mute "));
+        assert!(line_of(&cells, 2).contains("Volume ██████████ mute "));
         let at = |line: String, text: &str| line.find(text).map(|b| line[..b].chars().count());
         assert_eq!(
-            at(line_of(&cells, 0), "Volume"),
-            at(line_of(&cells, 1), "Buffer")
+            at(line_of(&cells, 2), "Volume"),
+            at(line_of(&cells, 3), "Buffer")
+        );
+    }
+
+    #[test]
+    fn the_volume_goes_on_the_border_when_the_quality_row_has_no_room_for_it() {
+        let mut app = with_meters(35, status(1500, 1000));
+        // wide: on the Quality row, and nothing on the border
+        let wide = render_cells(&mut app, 100, 14);
+        assert!(line_of(&wide, 2).contains("Volume"));
+        assert!(!line_of(&wide, 0).contains("Volume"));
+        // narrow: the Quality line takes the row, so the volume is on the border instead
+        let narrow = render_cells(&mut app, 52, 14);
+        assert!(
+            !line_of(&narrow, 2).contains("Volume"),
+            "{}",
+            line_of(&narrow, 2)
+        );
+        assert!(
+            line_of(&narrow, 0).contains("Volume ████░░░░░░   35"),
+            "{}",
+            line_of(&narrow, 0)
         );
     }
 
@@ -1515,9 +1555,9 @@ mod tests {
             let mut app = with_meters(35, status(held, 0));
             let cells = render_cells(&mut app, 100, 14);
             // the first cell of the bar: filled when anything is there, else the empty one
-            let line = line_of(&cells, 1);
+            let line = line_of(&cells, 3);
             let x = line.chars().position(|c| c == '█' || c == '░').unwrap();
-            assert_eq!(cells[(x as u16, 1)].fg, colour, "held {held} ms");
+            assert_eq!(cells[(x as u16, 3)].fg, colour, "held {held} ms");
         }
     }
 
@@ -1548,12 +1588,14 @@ mod tests {
         // pressing Enter: the relay exists and its buffer is filling, before anything plays
         let mut app = starting("Jazz FM");
         app.buffer = Some(status(1000, 0));
-        let line = line_of(&render_cells(&mut app, 100, 14), 1);
-        assert!(line.contains("Loading  Jazz FM"), "{line:?}");
+        let cells = render_cells(&mut app, 100, 14);
+        let state = line_of(&cells, 1);
+        assert!(state.contains("Loading  Jazz FM"), "{state:?}");
+        let line = line_of(&cells, 3);
         assert!(line.contains("Buffer ██░░░░░░░░  20%"), "{line:?}");
         // and it fills, as time goes by
         app.buffer = Some(status(4000, 0));
-        let line = line_of(&render_cells(&mut app, 100, 14), 1);
+        let line = line_of(&render_cells(&mut app, 100, 14), 3);
         assert!(line.contains("Buffer ████████░░  80%"), "{line:?}");
     }
 
@@ -1571,7 +1613,7 @@ mod tests {
         // the buffer is what matters most just after a resume
         let mut app = with_meters(35, status(2500, 1500));
         app.resuming = true;
-        let line = line_of(&render_cells(&mut app, 100, 14), 1);
+        let line = line_of(&render_cells(&mut app, 100, 14), 3);
         assert!(line.contains("Buffer ████████░░  80%"), "{line:?}");
     }
 
