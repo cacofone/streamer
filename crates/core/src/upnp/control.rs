@@ -24,6 +24,12 @@ pub enum ControlError {
     /// The service is not an `AVTransport` service.
     #[error("the service is not an AVTransport service")]
     NotAvTransport,
+    /// The service is not a `RenderingControl` service.
+    #[error("the service is not a RenderingControl service")]
+    NotRenderingControl,
+    /// The device answered, but without the value that was asked for.
+    #[error("the answer of the device is not understood")]
+    BadAnswer,
     /// The request could not be sent or the answer not read.
     #[error(transparent)]
     Transport(#[from] DescriptionError),
@@ -48,69 +54,32 @@ fn describe(description: &str) -> String {
     }
 }
 
-/// A renderer's `AVTransport` service.
+/// The SOAP connection to one service: shared by [`AvTransport`] and [`RenderingControl`].
 #[derive(Debug, Clone)]
-pub struct AvTransport {
+struct Soap {
     http: HttpClient,
     url: Url,
     service_type: String,
     timeout: Duration,
 }
 
-impl AvTransport {
-    /// Prepares control of `service`, which belongs to the device at `device_address`.
-    pub fn new(service: &Service, device_address: &str) -> Result<AvTransport, ControlError> {
-        if service.kind != ServiceKind::AVTransport {
-            return Err(ControlError::NotAvTransport);
+impl Soap {
+    fn new(
+        service: &Service,
+        wanted: ServiceKind,
+        error: ControlError,
+        device_address: &str,
+    ) -> Result<Soap, ControlError> {
+        if service.kind != wanted {
+            return Err(error);
         }
         let url = check_location(&service.control_url, device_address, false)?;
-        Ok(AvTransport {
+        Ok(Soap {
             http: HttpClient::new(Duration::from_secs(3)),
             url,
             service_type: service.service_type.clone(),
             timeout: Duration::from_secs(10),
         })
-    }
-
-    /// Tells the renderer what to play. `title` and `logo` are shown on the device.
-    pub async fn set_stream(
-        &self,
-        stream_url: &str,
-        title: &str,
-        logo: Option<&str>,
-    ) -> Result<(), ControlError> {
-        let metadata = didl_for_radio(stream_url, title, logo);
-        let arguments = format!(
-            "<InstanceID>0</InstanceID><CurrentURI>{}</CurrentURI><CurrentURIMetaData>{}</CurrentURIMetaData>",
-            escape(stream_url),
-            escape(&metadata)
-        );
-        self.action("SetAVTransportURI", &arguments).await.map(drop)
-    }
-
-    /// Starts playing.
-    pub async fn play(&self) -> Result<(), ControlError> {
-        self.action("Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
-            .await
-            .map(drop)
-    }
-
-    /// Stops playing.
-    pub async fn stop(&self) -> Result<(), ControlError> {
-        self.action("Stop", "<InstanceID>0</InstanceID>")
-            .await
-            .map(drop)
-    }
-
-    /// What the renderer is doing and what it is playing.
-    pub async fn status(&self) -> Result<PlaybackStatus, ControlError> {
-        let info = self
-            .action("GetTransportInfo", "<InstanceID>0</InstanceID>")
-            .await?;
-        let position = self
-            .action("GetPositionInfo", "<InstanceID>0</InstanceID>")
-            .await?;
-        Ok(parse_status(&info, &position))
     }
 
     async fn action(&self, name: &str, arguments: &str) -> Result<Vec<u8>, ControlError> {
@@ -145,6 +114,175 @@ impl AvTransport {
     }
 }
 
+/// A renderer's `AVTransport` service.
+#[derive(Debug, Clone)]
+pub struct AvTransport {
+    soap: Soap,
+}
+
+impl AvTransport {
+    /// Prepares control of `service`, which belongs to the device at `device_address`.
+    pub fn new(service: &Service, device_address: &str) -> Result<AvTransport, ControlError> {
+        let soap = Soap::new(
+            service,
+            ServiceKind::AVTransport,
+            ControlError::NotAvTransport,
+            device_address,
+        )?;
+        Ok(AvTransport { soap })
+    }
+
+    /// Tells the renderer what to play. `title` and `logo` are shown on the device.
+    pub async fn set_stream(
+        &self,
+        stream_url: &str,
+        title: &str,
+        logo: Option<&str>,
+    ) -> Result<(), ControlError> {
+        let metadata = didl_for_radio(stream_url, title, logo);
+        let arguments = format!(
+            "<InstanceID>0</InstanceID><CurrentURI>{}</CurrentURI><CurrentURIMetaData>{}</CurrentURIMetaData>",
+            escape(stream_url),
+            escape(&metadata)
+        );
+        self.instance_action("SetAVTransportURI", &arguments).await
+    }
+
+    /// Starts playing, or resumes after a pause.
+    pub async fn play(&self) -> Result<(), ControlError> {
+        self.instance_action("Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
+            .await
+    }
+
+    /// Pauses playing.
+    pub async fn pause(&self) -> Result<(), ControlError> {
+        self.instance_action("Pause", "<InstanceID>0</InstanceID>")
+            .await
+    }
+
+    /// Stops playing.
+    pub async fn stop(&self) -> Result<(), ControlError> {
+        self.instance_action("Stop", "<InstanceID>0</InstanceID>")
+            .await
+    }
+
+    /// Skips to the next track of the renderer's queue.
+    pub async fn next(&self) -> Result<(), ControlError> {
+        self.instance_action("Next", "<InstanceID>0</InstanceID>")
+            .await
+    }
+
+    /// Goes back to the previous track of the renderer's queue.
+    pub async fn previous(&self) -> Result<(), ControlError> {
+        self.instance_action("Previous", "<InstanceID>0</InstanceID>")
+            .await
+    }
+
+    /// Jumps to a position in the current track, in seconds from its start.
+    pub async fn seek(&self, seconds: u32) -> Result<(), ControlError> {
+        let arguments = format!(
+            "<InstanceID>0</InstanceID><Unit>REL_TIME</Unit><Target>{}</Target>",
+            format_time(seconds)
+        );
+        self.instance_action("Seek", &arguments).await
+    }
+
+    /// What the renderer is doing and what it is playing.
+    pub async fn status(&self) -> Result<PlaybackStatus, ControlError> {
+        let info = self
+            .soap
+            .action("GetTransportInfo", "<InstanceID>0</InstanceID>")
+            .await?;
+        let position = self
+            .soap
+            .action("GetPositionInfo", "<InstanceID>0</InstanceID>")
+            .await?;
+        Ok(parse_status(&info, &position))
+    }
+
+    async fn instance_action(&self, name: &str, arguments: &str) -> Result<(), ControlError> {
+        self.soap.action(name, arguments).await.map(drop)
+    }
+}
+
+/// A renderer's `RenderingControl` service: volume and mute.
+#[derive(Debug, Clone)]
+pub struct RenderingControl {
+    soap: Soap,
+}
+
+impl RenderingControl {
+    /// Prepares control of `service`, which belongs to the device at `device_address`.
+    pub fn new(service: &Service, device_address: &str) -> Result<RenderingControl, ControlError> {
+        let soap = Soap::new(
+            service,
+            ServiceKind::RenderingControl,
+            ControlError::NotRenderingControl,
+            device_address,
+        )?;
+        Ok(RenderingControl { soap })
+    }
+
+    /// The volume, 0 to 100.
+    pub async fn volume(&self) -> Result<u8, ControlError> {
+        let body = self
+            .soap
+            .action(
+                "GetVolume",
+                "<InstanceID>0</InstanceID><Channel>Master</Channel>",
+            )
+            .await?;
+        field(&body, "CurrentVolume")
+            .and_then(|v| v.parse::<u32>().ok())
+            .map(|v| u8::try_from(v.min(100)).unwrap_or(100))
+            .ok_or(ControlError::BadAnswer)
+    }
+
+    /// Sets the volume; values above 100 are set to 100.
+    pub async fn set_volume(&self, volume: u8) -> Result<(), ControlError> {
+        let arguments = format!(
+            "<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>{}</DesiredVolume>",
+            volume.min(100)
+        );
+        self.soap.action("SetVolume", &arguments).await.map(drop)
+    }
+
+    /// Whether the renderer is muted.
+    pub async fn muted(&self) -> Result<bool, ControlError> {
+        let body = self
+            .soap
+            .action(
+                "GetMute",
+                "<InstanceID>0</InstanceID><Channel>Master</Channel>",
+            )
+            .await?;
+        match field(&body, "CurrentMute").as_deref() {
+            Some("1" | "true" | "True") => Ok(true),
+            Some("0" | "false" | "False") => Ok(false),
+            _ => Err(ControlError::BadAnswer),
+        }
+    }
+
+    /// Mutes or unmutes.
+    pub async fn set_muted(&self, muted: bool) -> Result<(), ControlError> {
+        let arguments = format!(
+            "<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredMute>{}</DesiredMute>",
+            u8::from(muted)
+        );
+        self.soap.action("SetMute", &arguments).await.map(drop)
+    }
+}
+
+/// `H:MM:SS`, the time format of `Seek`.
+pub fn format_time(seconds: u32) -> String {
+    format!(
+        "{}:{:02}:{:02}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
+    )
+}
+
 /// What a renderer reports about its playback.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlaybackStatus {
@@ -155,6 +293,10 @@ pub struct PlaybackStatus {
     pub uri: Option<String>,
     /// The title from the device's metadata, if any.
     pub title: Option<String>,
+    /// How far into the track, as `H:MM:SS`, if the device reports it.
+    pub position: Option<String>,
+    /// The length of the track, as `H:MM:SS`; `None` for a live stream or when unknown.
+    pub duration: Option<String>,
 }
 
 /// Reads the answers of `GetTransportInfo` and `GetPositionInfo`.
@@ -171,6 +313,8 @@ pub fn parse_status(transport_info: &[u8], position_info: &[u8]) -> PlaybackStat
             clean(node.text()?)
         });
     PlaybackStatus {
+        position: field(position_info, "RelTime").filter(|t| is_time(t)),
+        duration: field(position_info, "TrackDuration").filter(|t| is_time(t)),
         state: if state.is_empty() {
             "UNKNOWN".to_string()
         } else {
@@ -179,6 +323,14 @@ pub fn parse_status(transport_info: &[u8], position_info: &[u8]) -> PlaybackStat
         uri,
         title,
     }
+}
+
+/// A real time such as `0:03:21`; the placeholders `NOT_IMPLEMENTED` and `0:00:00` are not.
+fn is_time(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_ascii_digit() || c == ':' || c == '.')
+        && text.contains(':')
+        && !text.trim_start_matches(['0', ':', '.']).is_empty()
 }
 
 fn field(body: &[u8], name: &str) -> Option<String> {
@@ -302,6 +454,20 @@ mod tests {
         assert_eq!(status.state, "PLAYING");
         assert_eq!(status.uri.as_deref(), Some("http://x/s"));
         assert_eq!(status.title.as_deref(), Some("Jazz & Soul"));
+    }
+
+    #[test]
+    fn formats_seek_times() {
+        assert_eq!(format_time(0), "0:00:00");
+        assert_eq!(format_time(75), "0:01:15");
+        assert_eq!(format_time(3725), "1:02:05");
+    }
+
+    #[test]
+    fn placeholder_times_are_not_times() {
+        assert!(is_time("0:03:21"));
+        assert!(!is_time("0:00:00"));
+        assert!(!is_time("NOT_IMPLEMENTED"));
     }
 
     #[test]

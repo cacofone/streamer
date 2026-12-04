@@ -1,5 +1,6 @@
 //! Command line interface of Cacofone Streamer.
 
+mod control;
 mod discover;
 mod output;
 mod play;
@@ -38,6 +39,20 @@ enum Command {
     Stop(play::StopArgs),
     /// Show what a renderer is playing
     Status(play::StatusArgs),
+    /// Pause playback on a renderer
+    Pause(control::ControlArgs),
+    /// Skip to the next track on a renderer
+    Next(control::ControlArgs),
+    /// Go back to the previous track on a renderer
+    Previous(control::ControlArgs),
+    /// Jump to a position in the current track
+    Seek(control::SeekArgs),
+    /// Show or change the volume of a renderer
+    Volume(control::VolumeArgs),
+    /// Mute a renderer
+    Mute(control::ControlArgs),
+    /// Unmute a renderer
+    Unmute(control::ControlArgs),
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -65,6 +80,13 @@ async fn main() -> ExitCode {
         Command::Stations(args) => play::stations(&args, &mut io::stdout()),
         Command::Play(args) => play::play(&args, &mut io::stdout()).await,
         Command::Stop(args) => play::stop(&args, &mut io::stdout()).await,
+        Command::Pause(args) => control::pause(&args, &mut io::stdout()).await,
+        Command::Next(args) => control::next(&args, &mut io::stdout()).await,
+        Command::Previous(args) => control::previous(&args, &mut io::stdout()).await,
+        Command::Seek(args) => control::seek(&args, &mut io::stdout()).await,
+        Command::Volume(args) => control::volume(&args, &mut io::stdout()).await,
+        Command::Mute(args) => control::mute(&args, true, &mut io::stdout()).await,
+        Command::Unmute(args) => control::mute(&args, false, &mut io::stdout()).await,
         Command::Status(args) => play::status(&args, &mut io::stdout(), &mut io::stderr()).await,
     };
 

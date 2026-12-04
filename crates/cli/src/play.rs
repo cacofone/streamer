@@ -1,4 +1,5 @@
-//! The `stations`, `play` and `stop` commands.
+//! The `stations`, `play`, `stop` and `status` commands, and the search for a renderer that all
+//! commands share.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -8,7 +9,9 @@ use clap::Args;
 use streamer_core::playlist::{self, MAX_PLAYLIST_BYTES, Station};
 use streamer_core::ssdp::discovery::discover_once;
 use streamer_core::ssdp::{DeviceKind, DiscoveryConfig, SearchTarget};
-use streamer_core::upnp::{AvTransport, DescriptionClient, FetchConfig, ServiceKind};
+use streamer_core::upnp::{
+    AvTransport, DescriptionClient, FetchConfig, RenderingControl, ServiceKind,
+};
 
 use crate::discover::CliError;
 
@@ -64,7 +67,7 @@ pub struct StatusArgs {
     pub json: bool,
 }
 
-fn fail(message: impl Into<String>) -> CliError {
+pub fn fail(message: impl Into<String>) -> CliError {
     CliError::Message(message.into())
 }
 
@@ -107,7 +110,7 @@ pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError
         }
         None => None,
     };
-    let transport = find_transport(&args.device, out).await?;
+    let transport = find_renderer(&args.device, out).await?.transport;
     if let Some(station) = &station {
         transport
             .set_stream(&station.url, &station.name, station.logo.as_deref())
@@ -127,7 +130,7 @@ pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError
 
 /// Stops playback on a renderer.
 pub async fn stop<O: Write>(args: &StopArgs, out: &mut O) -> Result<(), CliError> {
-    let transport = find_transport(&args.device, out).await?;
+    let transport = find_renderer(&args.device, out).await?.transport;
     transport
         .stop()
         .await
@@ -143,12 +146,13 @@ pub async fn status<O: Write, E: Write>(
     err: &mut E,
 ) -> Result<(), CliError> {
     // with --json stdout carries only the JSON object
-    let transport = if args.json {
-        find_transport(&args.device, &mut std::io::sink()).await?
+    let renderer = if args.json {
+        find_renderer(&args.device, &mut std::io::sink()).await?
     } else {
-        find_transport(&args.device, err).await?
+        find_renderer(&args.device, err).await?
     };
-    let status = transport
+    let status = renderer
+        .transport
         .status()
         .await
         .map_err(|e| fail(format!("cannot read the status: {e}")))?;
@@ -157,8 +161,17 @@ pub async fn status<O: Write, E: Write>(
         let uri = status.uri.as_deref()?;
         stations.into_iter().find(|s| s.url == uri)
     });
+    // volume is optional: some renderers have no RenderingControl or refuse it
+    let (volume, muted) = match &renderer.volume {
+        Some(control) => (control.volume().await.ok(), control.muted().await.ok()),
+        None => (None, None),
+    };
     if args.json {
         let value = serde_json::json!({
+            "volume": volume,
+            "muted": muted,
+            "position": status.position,
+            "duration": status.duration,
             "state": status.state,
             "uri": status.uri,
             "title": status.title,
@@ -173,11 +186,27 @@ pub async fn status<O: Write, E: Write>(
         if let Some(uri) = &status.uri {
             writeln!(out, "Stream:  {uri}")?;
         }
+        if let Some(position) = &status.position {
+            match &status.duration {
+                Some(duration) => writeln!(out, "Time:    {position} / {duration}")?,
+                None => writeln!(out, "Time:    {position}")?,
+            }
+        }
+        if let Some(volume) = volume {
+            let mute = if muted == Some(true) { " (muted)" } else { "" };
+            writeln!(out, "Volume:  {volume}{mute}")?;
+        }
     }
     Ok(())
 }
 
-async fn find_transport<O: Write>(args: &DeviceArgs, out: &mut O) -> Result<AvTransport, CliError> {
+/// A renderer found on the network.
+pub struct Renderer {
+    pub transport: AvTransport,
+    pub volume: Option<RenderingControl>,
+}
+
+pub async fn find_renderer<O: Write>(args: &DeviceArgs, out: &mut O) -> Result<Renderer, CliError> {
     let config = DiscoveryConfig {
         targets: vec![SearchTarget::MediaRenderer],
         mx_secs: u8::try_from(args.timeout.clamp(1, 3)).unwrap_or(3),
@@ -205,8 +234,12 @@ async fn find_transport<O: Write>(args: &DeviceArgs, out: &mut O) -> Result<AvTr
                 || node.friendly_name.to_lowercase().contains(&wanted)
             {
                 writeln!(out, "Using {} ({})", node.friendly_name, device.address)?;
-                return AvTransport::new(service, &device.address)
-                    .map_err(|e| fail(format!("cannot control {}: {e}", node.friendly_name)));
+                let transport = AvTransport::new(service, &device.address)
+                    .map_err(|e| fail(format!("cannot control {}: {e}", node.friendly_name)))?;
+                let volume = node
+                    .service(ServiceKind::RenderingControl)
+                    .and_then(|service| RenderingControl::new(service, &device.address).ok());
+                return Ok(Renderer { transport, volume });
             }
         }
     }

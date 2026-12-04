@@ -35,7 +35,12 @@ streamer stations                          # list the stations of stations/wiim-
 streamer play 3 --device wiim              # play station 3 on the renderer whose name contains "wiim"
 streamer play "munich vinyl" -d <uuid>     # a station by name, a renderer by UUID
 streamer play --device wiim                 # no station: resume the stream already loaded
+streamer pause -d wiim                      # play (no station) resumes
 streamer stop --device wiim
+streamer next -d wiim                       # also: previous
+streamer seek 1:30 -d wiim                  # seconds, m:ss or h:mm:ss; not for live streams
+streamer volume -d wiim                     # show; `volume 40` sets, `volume +5` / `volume -5` steps
+streamer mute -d wiim                       # also: unmute
 streamer status --device wiim              # state, station and stream URL (--json for scripts)
 ```
 
