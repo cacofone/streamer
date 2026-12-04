@@ -186,6 +186,24 @@ impl AvTransport {
         self.instance_action("SetAVTransportURI", &arguments).await
     }
 
+    /// Tells the renderer what to play when the track that plays has ended: the address and what
+    /// to show about it (see [`StreamMeta`]). This is how a renderer that shows what it was told
+    /// learns the next song of a radio stream, without the stream being started again.
+    pub async fn set_next_stream_meta(
+        &self,
+        stream_url: &str,
+        meta: &StreamMeta<'_>,
+    ) -> Result<(), ControlError> {
+        let metadata = didl_for_stream(stream_url, meta);
+        let arguments = format!(
+            "<InstanceID>0</InstanceID><NextURI>{}</NextURI><NextURIMetaData>{}</NextURIMetaData>",
+            escape(stream_url),
+            escape(&metadata)
+        );
+        self.instance_action("SetNextAVTransportURI", &arguments)
+            .await
+    }
+
     /// Tells the renderer what to play. `title` and `logo` are shown on the device.
     pub async fn set_stream(
         &self,

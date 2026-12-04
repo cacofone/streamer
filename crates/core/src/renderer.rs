@@ -56,12 +56,17 @@ pub struct PlayOptions {
     /// How a converted stream is buffered; `None` passes it on as it arrives. The default is 5
     /// seconds before the start and 20 at most.
     pub buffer: Option<BufferConfig>,
+    /// Whether the renderer is told each new song of a converted stream, by ending the stream
+    /// at the change and giving it the address of the next (see
+    /// [`RelayControl::prepare_handoff`]). Without it, it shows the song it was started with.
+    pub song_handoff: bool,
 }
 
 impl Default for PlayOptions {
     fn default() -> PlayOptions {
         PlayOptions {
             buffer: Some(BufferConfig::default()),
+            song_handoff: true,
         }
     }
 }
@@ -72,7 +77,14 @@ impl PlayOptions {
     pub fn with_buffer_seconds(seconds: u64) -> PlayOptions {
         PlayOptions {
             buffer: (seconds > 0).then(|| BufferConfig::from_prefill_seconds(seconds)),
+            ..PlayOptions::default()
         }
+    }
+
+    /// The same options, with the song hand-off switched on or off.
+    pub fn with_song_handoff(mut self, on: bool) -> PlayOptions {
+        self.song_handoff = on;
+        self
     }
 }
 
@@ -231,7 +243,7 @@ impl Renderer {
             .address
             .parse()
             .map_err(|_| StreamError::Io("the renderer has no usable address".into()))?;
-        let relay =
+        let mut relay =
             Relay::start_with(&station.url, conversion, mime, address, options.buffer).await?;
         // from here on there is a buffer, and it is filling
         if let Some(control) = relay.control() {
@@ -261,6 +273,18 @@ impl Renderer {
         self.transport
             .play_stream_meta(relay.url(), &meta, timing)
             .await?;
+        if options.song_handoff
+            && conversion == crate::stream::Conversion::OggFlacToFlac
+            && let Some(control) = relay.control()
+        {
+            relay.attach(tokio::spawn(hand_over_songs(
+                self.transport.clone(),
+                control,
+                station.clone(),
+                mime,
+                track,
+            )));
+        }
         let note = match conversion {
             crate::stream::Conversion::OggFlacToFlac => {
                 "Ogg FLAC is converted to plain FLAC here, because the renderer cannot play Ogg"
@@ -280,6 +304,51 @@ impl Renderer {
         let query = query.trim().to_lowercase();
         !query.is_empty()
             && (self.uuid.to_lowercase() == query || self.name.to_lowercase().contains(&query))
+    }
+}
+
+/// Tells the renderer each new song of a relayed stream, for as long as the relay lives.
+///
+/// A renderer shows what it was told when the stream started, and takes no song titles from
+/// inside the stream. So when the station announces a song, the renderer is told it as the track
+/// to play next, and the relay ends the stream where the song starts (see
+/// [`RelayControl::prepare_handoff`]). If the renderer refuses, the relay keeps streaming and
+/// only the title is old.
+async fn hand_over_songs(
+    transport: AvTransport,
+    control: RelayControl,
+    station: Station,
+    mime: &'static str,
+    mut shown: Option<crate::stream::TrackInfo>,
+) {
+    loop {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        if control.is_paused() {
+            continue;
+        }
+        let Some(latest) = control.latest_track().filter(|t| !t.is_empty()) else {
+            continue;
+        };
+        if shown.as_ref() == Some(&latest) {
+            continue;
+        }
+        shown = Some(latest.clone());
+        let url = control.prepare_handoff(&latest);
+        let meta = StreamMeta {
+            station: &station.name,
+            logo: station.logo.as_deref(),
+            mime: Some(mime),
+            track: Some(&latest),
+        };
+        match transport.set_next_stream_meta(&url, &meta).await {
+            Ok(()) => {
+                tracing::debug!(song = ?latest.headline(), %url, "the renderer was told the next song")
+            }
+            Err(error) => {
+                tracing::debug!(%error, "the renderer would not take the next song");
+                control.cancel_handoff();
+            }
+        }
     }
 }
 

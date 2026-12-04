@@ -124,7 +124,11 @@ async fn connect(relay_url: &str, method: &str, path_override: Option<&str>) -> 
     let mut socket = TcpStream::connect((url.host_str().unwrap(), url.port().unwrap()))
         .await
         .unwrap();
-    let path = path_override.unwrap_or(url.path());
+    let with_query = match url.query() {
+        Some(query) => format!("{}?{query}", url.path()),
+        None => url.path().to_string(),
+    };
+    let path = path_override.unwrap_or(&with_query);
     socket
         .write_all(format!("{method} {path} HTTP/1.0\r\nHost: x\r\n\r\n").as_bytes())
         .await
@@ -1319,4 +1323,122 @@ async fn a_pause_and_a_resume_forget_the_song() {
     control.pause().await;
     assert_eq!(control.track(), None);
     assert_eq!(control.latest_track(), None);
+}
+
+/// A relay with the two songs of the fixture read in, and the second one announced.
+async fn relay_with_two_songs() -> (Relay, streamer_core::stream::RelayControl) {
+    let (source, _) = live_station(vec![SONGS]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(300, 200)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    wait_until("both songs to be announced", || {
+        control.latest_track().and_then(|t| t.headline()).as_deref()
+            == Some("Three Days Grace - Break")
+    })
+    .await;
+    (relay, control)
+}
+
+#[tokio::test]
+async fn the_stream_ends_where_the_next_song_starts_when_the_renderer_was_told() {
+    let (relay, control) = relay_with_two_songs().await;
+    let next = control.prepare_handoff(&control.latest_track().unwrap());
+
+    let first = Taker::connect(relay.url()).await;
+    wait_until("the stream to end at the song change", || first.ended()).await;
+    assert_eq!(control.handoffs_done(), 1);
+
+    // the address it was given carries on from that very place: a header, and the second song
+    let second = Taker::connect(&next).await;
+    let whole = whole_stream_of(SONGS);
+    wait_until("the second song", || {
+        first.body().len() + second.body().len() >= whole.len() + 42
+    })
+    .await;
+    let (before, after) = (first.close(), second.close());
+    assert_eq!(
+        &after[..4],
+        b"fLaC",
+        "the new connection starts with the header"
+    );
+    assert_eq!(
+        before.len() + after.len() - 42,
+        whole.len(),
+        "all the audio, nothing lost and nothing repeated"
+    );
+    assert_eq!(&before[..], &whole[..before.len()]);
+}
+
+#[tokio::test]
+async fn the_stream_is_not_cut_for_a_song_that_the_renderer_was_not_told() {
+    let (relay, _control) = relay_with_two_songs().await;
+    let client = Taker::connect(relay.url()).await;
+    let whole = whole_stream_of(SONGS);
+    wait_until("everything", || client.body().len() >= whole.len()).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(
+        !client.ended(),
+        "the relay goes on, and only the title is old"
+    );
+}
+
+#[tokio::test]
+async fn a_change_that_was_given_up_does_not_cut_the_stream() {
+    let (relay, control) = relay_with_two_songs().await;
+    control.prepare_handoff(&control.latest_track().unwrap());
+    control.cancel_handoff();
+    let client = Taker::connect(relay.url()).await;
+    let whole = whole_stream_of(SONGS);
+    wait_until("everything", || client.body().len() >= whole.len()).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!client.ended());
+    assert_eq!(control.handoffs_done(), 0);
+}
+
+#[tokio::test]
+async fn a_request_for_the_next_song_waits_for_the_stream_to_reach_it() {
+    let (relay, control) = relay_with_two_songs().await;
+    let next = control.prepare_handoff(&control.latest_track().unwrap());
+
+    // the renderer asks for the next song at once, as soon as it is told: nothing is sent, and
+    // the song that plays is not cut
+    let early = Taker::connect(&next).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(early.body().is_empty(), "it waits for its song");
+
+    let current = Taker::connect(relay.url()).await;
+    wait_until("the song to end", || current.ended()).await;
+    wait_until("the next song to start", || early.body().len() > 100).await;
+    assert_eq!(&early.body()[..4], b"fLaC");
+    let heard = current.close();
+    assert!(heard.len() > 42, "the first song was played to its end");
+}
+
+/// What the relay sends for a whole fixture: the header and every frame.
+fn whole_stream_of(ogg: &[u8]) -> Vec<u8> {
+    FlacRewrapper::new().push(ogg).unwrap()
+}
+
+#[tokio::test]
+async fn the_stream_is_cut_only_for_the_song_that_was_prepared() {
+    let (relay, control) = relay_with_two_songs().await;
+    // told about some other song than the one that comes
+    control.prepare_handoff(&streamer_core::stream::TrackInfo {
+        artist: Some("Someone Else".to_string()),
+        title: Some("Another Song".to_string()),
+        ..Default::default()
+    });
+    let client = Taker::connect(relay.url()).await;
+    let whole = whole_stream_of(SONGS);
+    wait_until("everything", || client.body().len() >= whole.len()).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!client.ended());
+    assert_eq!(control.handoffs_done(), 0);
 }

@@ -90,6 +90,17 @@ impl Fifo {
         }
     }
 
+    /// Puts a chunk back at the front, where it was taken from: for a connection that ends
+    /// before it sends the chunk, so that the next connection starts with it.
+    pub fn push_front(&self, chunk: Chunk) {
+        {
+            let mut state = self.lock();
+            state.buffered += chunk.duration;
+            state.queue.push_front(chunk);
+        }
+        self.data.notify_waiters();
+    }
+
     /// Throws away everything that is buffered. For a live stream that was paused: what is
     /// buffered is old, and there is nothing to resume it from.
     pub fn clear(&self) {

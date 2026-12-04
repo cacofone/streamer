@@ -56,6 +56,12 @@ struct Args {
     /// starting, and keep up to four times as much; 0 turns the buffer off
     #[arg(long, default_value_t = 5, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(0..=60))]
     buffer: u64,
+
+    /// Do not tell the renderer each new song of a converted stream. By default the stream is
+    /// ended at a song change and the renderer is given the next song as its next track, so
+    /// that it shows the song; a renderer that does not follow that stops at the change
+    #[arg(long)]
+    no_song_handoff: bool,
 }
 
 fn load_stations(path: &PathBuf) -> Result<Vec<Station>, String> {
@@ -101,7 +107,8 @@ async fn main() -> ExitCode {
     if args.ascii {
         app.glyphs = glyphs::Glyphs::ASCII;
     }
-    let options = PlayOptions::with_buffer_seconds(args.buffer);
+    let options =
+        PlayOptions::with_buffer_seconds(args.buffer).with_song_handoff(!args.no_song_handoff);
     let result = run(&mut terminal, app, &args.playlist, options).await;
     ratatui::restore();
     match result {

@@ -28,6 +28,7 @@ struct Sim {
     loading_polls: u32,
     plays: u32,
     set_uris: u32,
+    next_uris: u32,
 }
 
 async fn renderer(quirk: Quirk, loading_polls: u32) -> (AvTransport, Arc<Mutex<Sim>>) {
@@ -39,6 +40,7 @@ async fn renderer(quirk: Quirk, loading_polls: u32) -> (AvTransport, Arc<Mutex<S
         loading_polls,
         plays: 0,
         set_uris: 0,
+        next_uris: 0,
     }));
     let shared = Arc::clone(&sim);
     tokio::spawn(async move {
@@ -115,6 +117,14 @@ fn answer(sim: &Mutex<Sim>, action: &str) -> String {
             "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body>{inner}</s:Body></s:Envelope>"
         )
     };
+    if action.contains("SetNextAVTransportURI") {
+        // what plays goes on: only what comes after it is set
+        sim.next_uris += 1;
+        return http(
+            "200 OK",
+            &envelope("<u:SetNextAVTransportURIResponse xmlns:u=\"x\"/>"),
+        );
+    }
     if action.contains("SetAVTransportURI") {
         sim.set_uris += 1;
         sim.state = "TRANSITIONING".to_string();
@@ -229,4 +239,32 @@ async fn a_renderer_that_never_plays_is_an_error() {
     let (transport, sim) = renderer(Quirk::NeverPlays, 1).await;
     assert_eq!(play(&transport).await, Err(ControlError::DidNotStart));
     assert_eq!(sim.lock().unwrap().plays, 3, "Play was sent three times");
+}
+
+#[tokio::test]
+async fn the_next_track_is_set_without_touching_the_one_that_plays() {
+    use streamer_core::stream::TrackInfo;
+    use streamer_core::upnp::StreamMeta;
+    let (transport, sim) = renderer(Quirk::None, 0).await;
+    play(&transport).await.unwrap();
+    assert_eq!(sim.lock().unwrap().state, "PLAYING");
+    let track = TrackInfo {
+        artist: Some("Thompson Twins".to_string()),
+        title: Some("Hold Me Now".to_string()),
+        ..TrackInfo::default()
+    };
+    let meta = StreamMeta {
+        station: "Rock FM",
+        logo: None,
+        mime: Some("audio/flac"),
+        track: Some(&track),
+    };
+    transport
+        .set_next_stream_meta("http://192.168.0.2:1/a.flac?next=1", &meta)
+        .await
+        .unwrap();
+    let sim = sim.lock().unwrap();
+    assert_eq!(sim.next_uris, 1);
+    assert_eq!(sim.set_uris, 1, "the current track was not set again");
+    assert_eq!(sim.state, "PLAYING", "and it goes on playing");
 }

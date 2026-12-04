@@ -110,3 +110,12 @@ Licensed under either of
 at your option.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
+
+**Song titles on the speaker.** A speaker shows what it was told when the stream started, and
+reads no song titles from inside the stream (the Marantz does not send `Icy-MetaData`). So when
+the station announces a new song, the TUI tells the speaker the new title as the track to play
+next (`SetNextAVTransportURI`), and the relay ends the stream where the song starts. The speaker
+goes on with the address it was given, which the relay serves from that very place, and the app
+of the speaker (HEOS, for example) shows the new song. The stream is only ended for a song the
+speaker was told about: if it refuses, the stream goes on and only the title is old. A speaker
+that does not follow the change stops at it; `--no-song-handoff` turns this off.

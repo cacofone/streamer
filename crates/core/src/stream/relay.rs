@@ -184,7 +184,32 @@ impl RelayControl {
         }
         self.stats.resets.fetch_add(1, Ordering::SeqCst);
         self.stats.empty();
+        self.cancel_handoff();
         self.paused.send_replace(false);
+    }
+
+    /// Prepares the change from one song to the next, for a renderer that shows what it was told
+    /// about the track (it takes no song titles from inside the stream). Returns the address for
+    /// the renderer to play next, which it is to be told along with `next` (the new song).
+    ///
+    /// The stream is ended cleanly where `next` starts, which is the end of the track for the
+    /// renderer, and it goes on with the address given here, which the relay serves from that
+    /// very place. The stream is cut only for a song that was prepared this way: if the renderer
+    /// was not told (or refused), it goes on as it was, and only the title is old.
+    pub fn prepare_handoff(&self, next: &TrackInfo) -> String {
+        let number = self.stats.handoffs_prepared.fetch_add(1, Ordering::SeqCst) + 1;
+        *lock(&self.stats.handoff) = Some((number, next.clone()));
+        format!("{}?next={number}", self.url)
+    }
+
+    /// Gives up the change that was prepared: the stream is not cut.
+    pub fn cancel_handoff(&self) {
+        *lock(&self.stats.handoff) = None;
+    }
+
+    /// How many times the stream was cut for a change of song.
+    pub fn handoffs_done(&self) -> u64 {
+        *self.stats.handoffs_done.borrow()
     }
 
     /// Whether the processing is paused.
@@ -278,6 +303,8 @@ pub struct Relay {
     target: Duration,
     session: Arc<tokio::sync::Mutex<Option<Arc<Session>>>>,
     starts: Arc<AtomicU64>,
+    /// Tasks that belong to this relay and stop with it.
+    attached: Vec<StopOnDrop>,
 }
 
 /// What the tasks of a relay tell about the buffer, for [`Relay::buffer`].
@@ -300,6 +327,15 @@ struct Stats {
     /// How many times the stream was started again (a resume): the task that reads the station
     /// lets go of its connection and connects again when this changes.
     resets: AtomicU64,
+    /// The song that the renderer was told to play next, which the stream is cut for when its
+    /// first audio comes: see [`RelayControl::prepare_handoff`].
+    handoff: std::sync::Mutex<Option<(u64, TrackInfo)>>,
+    /// How many hand-offs were prepared, and how many are done (the stream was cut for them).
+    handoffs_prepared: AtomicU64,
+    handoffs_done: watch::Sender<u64>,
+    /// When the audio that was sent before the last hand-off has been played: the next song is
+    /// heard after that.
+    handoff_play_at: std::sync::Mutex<Option<Instant>>,
     epoch: std::time::Instant,
 }
 
@@ -314,6 +350,10 @@ impl Stats {
             heard_track: std::sync::Mutex::new(None),
             connections: AtomicU64::new(0),
             resets: AtomicU64::new(0),
+            handoff: std::sync::Mutex::new(None),
+            handoffs_prepared: AtomicU64::new(0),
+            handoffs_done: watch::channel(0).0,
+            handoff_play_at: std::sync::Mutex::new(None),
             epoch: std::time::Instant::now(),
         }
     }
@@ -436,7 +476,13 @@ impl Relay {
             target: buffer.map_or(Duration::ZERO, |b| b.prefill),
             session,
             starts: Arc::new(AtomicU64::new(0)),
+            attached: Vec::new(),
         })
+    }
+
+    /// Lets a task live as long as this relay does: it is stopped when the relay is dropped.
+    pub fn attach(&mut self, task: JoinHandle<()>) {
+        self.attached.push(StopOnDrop(task));
     }
 
     /// The control to pause and resume the processing of the stream. `None` for a relay without a
@@ -596,11 +642,31 @@ async fn serve(mut socket: TcpStream, job: &Job) -> Result<(), StreamError> {
         "HTTP/1.0 200 OK\r\nContent-Type: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
         job.content_type
     );
-    tracing::debug!(method, "relay: a request from the renderer");
+    // what the renderer asks for: whether it can take song titles inside the stream (the
+    // `Icy-MetaData` header of radio streams), and what it is
+    let asked = request.lines().skip(1).collect::<Vec<_>>().join(" | ");
+    tracing::debug!(method, headers = %asked, "relay: a request from the renderer");
     match method {
         "HEAD" => socket.write_all(headers.as_bytes()).await.map_err(io),
         "GET" => {
             if let Some(buffer) = job.buffer {
+                // the renderer asks for the next song as soon as it was told to, which may be
+                // well before the stream reaches it: it is answered when the stream does
+                if let Some(number) = query_number(target, "next") {
+                    let mut done = job.stats.handoffs_done.subscribe();
+                    let wait = done.wait_for(|done| *done >= number);
+                    if tokio::time::timeout(NEXT_SONG_WAIT, wait).await.is_err() {
+                        // serving it would cut the song that plays: the renderer is told no
+                        tracing::debug!(number, "relay: the next song did not come");
+                        socket
+                            .write_all(
+                                b"HTTP/1.0 503 Service Unavailable\r\nConnection: close\r\n\r\n",
+                            )
+                            .await
+                            .map_err(io)?;
+                        return Ok(());
+                    }
+                }
                 // a buffered stream: the first connection starts the session, later ones share it
                 let (session, created) = match session_for(job, buffer).await {
                     Ok(found) => found,
@@ -751,6 +817,18 @@ async fn session_for(job: &Job, buffer: BufferConfig) -> Result<(Arc<Session>, b
     Ok((session, true))
 }
 
+/// How long a request for the next song waits for the stream to reach it.
+const NEXT_SONG_WAIT: Duration = Duration::from_secs(40);
+
+/// The number in the query of a request target, such as `3` for `?next=3`.
+fn query_number(target: &str, name: &str) -> Option<u64> {
+    target
+        .split_once('?')?
+        .1
+        .split('&')
+        .find_map(|pair| pair.strip_prefix(name)?.strip_prefix('=')?.parse().ok())
+}
+
 /// How much audio a renderer that reconnects to a stream that plays waits for.
 const RECONNECT_FILL: Duration = Duration::from_secs(1);
 
@@ -824,6 +902,7 @@ async fn send_audio(
     let mut paused = job.paused.clone();
     let mut reported = Instant::now();
     let mut sent_bytes = 0usize;
+    let mut sent_any = false;
     loop {
         // while paused nothing is sent: what is buffered stays buffered for the resume
         if *paused.borrow() {
@@ -851,6 +930,30 @@ async fn send_audio(
             tracing::debug!("relay: the buffer ran empty: the renderer is waiting for audio");
             pacer.starved();
         }
+        // the first audio of a song that the renderer was told to play next: the stream ends
+        // here, and the renderer goes on with the address it was given for it
+        if let Some(track) = &chunk.track {
+            let prepared = {
+                let mut prepared = lock(&job.stats.handoff);
+                if prepared
+                    .as_ref()
+                    .is_some_and(|(_, next)| next == track.as_ref())
+                {
+                    prepared.take()
+                } else {
+                    None
+                }
+            };
+            if let Some((number, _)) = prepared
+                && sent_any
+            {
+                tracing::debug!(number, song = ?track.headline(), "relay: ending the stream for the next song");
+                *lock(&job.stats.handoff_play_at) = Some(Instant::now() + pacer.ahead());
+                fifo.push_front(chunk);
+                job.stats.handoffs_done.send_replace(number);
+                return Ok(());
+            }
+        }
         job.stats.set_level(fifo);
         pacer.wait().await;
         // an error here means the renderer went away
@@ -874,10 +977,15 @@ async fn send_audio(
         written?;
         if let Some(track) = &chunk.track {
             // the audio that was sent before this piece plays first: the song is heard after it
-            let due = Instant::now() + pacer.ahead_before_this_piece();
+            let mut due = Instant::now() + pacer.ahead_before_this_piece();
+            // after a hand-off the renderer is still playing the end of the song before
+            if let Some(play_at) = lock(&job.stats.handoff_play_at).take() {
+                due = due.max(play_at);
+            }
             lock(&job.stats.due_tracks).push_back((due, track.as_ref().clone()));
         }
         sent_bytes += chunk.bytes.len();
+        sent_any = true;
         pacer.sent(chunk.duration);
         job.stats.set_ahead(pacer.ahead());
         if reported.elapsed() >= Duration::from_secs(2) {
