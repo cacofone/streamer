@@ -22,6 +22,7 @@ use super::StreamError;
 use super::client::StreamClient;
 use super::fifo::{Chunk, Fifo};
 use super::flac::FlacRewrapper;
+use super::tags::TrackInfo;
 
 const MAX_REQUEST: usize = 8 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -77,14 +78,14 @@ pub enum Conversion {
 
 enum Converter {
     Pass,
-    Flac(FlacRewrapper),
+    Flac(Box<FlacRewrapper>),
 }
 
 impl Converter {
     fn new(conversion: Conversion) -> Converter {
         match conversion {
             Conversion::Passthrough => Converter::Pass,
-            Conversion::OggFlacToFlac => Converter::Flac(FlacRewrapper::new()),
+            Conversion::OggFlacToFlac => Converter::Flac(Box::default()),
         }
     }
 
@@ -190,6 +191,39 @@ impl RelayControl {
         *self.paused.borrow()
     }
 
+    /// The song that is being heard now, as far as the station says. A song is shown when the
+    /// audio that starts it is due to be played, which is a few seconds after it arrived, so
+    /// that what is shown is what is heard.
+    pub fn track(&self) -> Option<TrackInfo> {
+        let now = Instant::now();
+        let mut due = lock(&self.stats.due_tracks);
+        let mut heard = lock(&self.stats.heard_track);
+        while due.front().is_some_and(|(at, _)| *at <= now) {
+            *heard = due.pop_front().map(|(_, track)| track);
+        }
+        heard.clone()
+    }
+
+    /// The song the station announced last: the one at the live edge, which is heard when the
+    /// buffer has played out. For telling the renderer what is about to play.
+    pub fn latest_track(&self) -> Option<TrackInfo> {
+        lock(&self.stats.latest_track).clone()
+    }
+
+    /// Waits until the station has said what the song is, or `timeout` has passed.
+    pub async fn wait_for_track(&self, timeout: Duration) -> Option<TrackInfo> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(track) = self.latest_track() {
+                return Some(track);
+            }
+            if Instant::now() >= deadline {
+                return None;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
     /// How full the buffer is now. It can be read from the moment the relay exists: the buffer
     /// starts to fill then, and the status shows it filling.
     pub fn status(&self) -> BufferStatus {
@@ -254,6 +288,12 @@ struct Stats {
     ahead: AtomicU64,
     /// When that was noted, in milliseconds since the relay started.
     ahead_noted: AtomicU64,
+    /// The song the station announced last: the one at the live edge, not yet heard.
+    latest_track: std::sync::Mutex<Option<TrackInfo>>,
+    /// Songs that were sent to the renderer and are heard at the moment given.
+    due_tracks: std::sync::Mutex<std::collections::VecDeque<(Instant, TrackInfo)>>,
+    /// The song that is being heard now.
+    heard_track: std::sync::Mutex<Option<TrackInfo>>,
     /// Connections accepted from the renderer.
     connections: AtomicU64,
     /// How many times the stream was started again (a resume): the task that reads the station
@@ -268,6 +308,9 @@ impl Stats {
             held: AtomicU64::new(0),
             ahead: AtomicU64::new(0),
             ahead_noted: AtomicU64::new(0),
+            latest_track: std::sync::Mutex::new(None),
+            due_tracks: std::sync::Mutex::new(std::collections::VecDeque::new()),
+            heard_track: std::sync::Mutex::new(None),
             connections: AtomicU64::new(0),
             resets: AtomicU64::new(0),
             epoch: std::time::Instant::now(),
@@ -437,9 +480,19 @@ impl Drop for Relay {
     }
 }
 
+/// A lock that is taken even if a task panicked while it held it: the data is plain values.
+fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 impl Stats {
-    /// Nothing is buffered and nothing was sent ahead.
+    /// Nothing is buffered and nothing was sent ahead, and the song that was heard is over.
     fn empty(&self) {
+        lock(&self.due_tracks).clear();
+        *lock(&self.heard_track) = None;
+        *lock(&self.latest_track) = None;
         self.held.store(0, Ordering::Relaxed);
         self.ahead.store(0, Ordering::Relaxed);
         self.ahead_noted.store(self.now(), Ordering::Relaxed);
@@ -609,6 +662,12 @@ impl Pacer {
     /// Waits until the next piece may be sent.
     async fn wait(&self) {
         tokio::time::sleep_until(self.started + self.sent.saturating_sub(self.lead)).await;
+    }
+
+    /// How long until a piece that is sent now is heard: what was sent before it plays first.
+    /// (Called after the piece is written and before it is counted.)
+    fn ahead_before_this_piece(&self) -> Duration {
+        self.ahead()
     }
 
     /// How far ahead of playback the audio sent so far reaches.
@@ -792,6 +851,11 @@ async fn send_audio(
             );
         }
         written?;
+        if let Some(track) = &chunk.track {
+            // the audio that was sent before this piece plays first: the song is heard after it
+            let due = Instant::now() + pacer.ahead_before_this_piece();
+            lock(&job.stats.due_tracks).push_back((due, track.as_ref().clone()));
+        }
         sent_bytes += chunk.bytes.len();
         pacer.sent(chunk.duration);
         job.stats.set_ahead(pacer.ahead());
@@ -943,9 +1007,15 @@ async fn pump(
             } else {
                 Duration::from_secs_f64(f64::from(segment.samples) / f64::from(rate))
             };
+            let track = segment.track.map(Arc::new);
+            if let Some(track) = &track {
+                tracing::debug!(song = ?track.headline(), "relay: the station announced a song");
+                *lock(&stats.latest_track) = Some(track.as_ref().clone());
+            }
             let chunk = Chunk {
                 bytes: segment.bytes,
                 duration,
+                track,
             };
             if !fifo.push(chunk, buffer.capacity).await {
                 return;

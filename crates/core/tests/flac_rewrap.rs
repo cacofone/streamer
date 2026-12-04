@@ -160,3 +160,87 @@ fn frame_sizes_of_every_kind_of_header() {
     assert_eq!(frame_samples(&with_code(0)), None);
     assert_eq!(frame_samples(&[0xFF, 0xF8, 0x60]), None);
 }
+
+const SONG_1: &[u8] = include_bytes!("fixtures/flac/song1.oga");
+const SONG_2: &[u8] = include_bytes!("fixtures/flac/song2.oga");
+const SONGS: &[u8] = include_bytes!("fixtures/flac/songs.oga");
+
+/// The frames that carry a song, in order, with the song.
+fn songs(data: &[u8], piece: usize) -> Vec<(usize, streamer_core::stream::TrackInfo)> {
+    let mut rewrapper = FlacRewrapper::new();
+    let mut found = Vec::new();
+    let mut frame = 0;
+    for chunk in data.chunks(piece) {
+        for segment in rewrapper.push_frames(chunk).unwrap() {
+            if segment.samples > 0 {
+                if let Some(track) = segment.track {
+                    found.push((frame, track));
+                }
+                frame += 1;
+            } else {
+                assert!(segment.track.is_none(), "the header carries no song");
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn the_song_of_a_stream_comes_with_its_first_frame() {
+    let found = songs(SONG_1, SONG_1.len());
+    assert_eq!(found.len(), 1);
+    let (frame, track) = &found[0];
+    assert_eq!(*frame, 0, "with the very first frame of the song");
+    assert_eq!(track.artist.as_deref(), Some("Thompson Twins"));
+    assert_eq!(track.title.as_deref(), Some("Hold Me Now"));
+    assert_eq!(track.album.as_deref(), Some("Greatest Hits"));
+    assert_eq!(track.date.as_deref(), Some("1996"));
+    assert_eq!(track.genre.as_deref(), Some("Pop Rock"));
+    assert_eq!(
+        track.headline().as_deref(),
+        Some("Thompson Twins – Hold Me Now")
+    );
+}
+
+#[test]
+fn every_song_of_a_chained_stream_is_announced_at_its_own_first_frame() {
+    let found = songs(SONGS, SONGS.len());
+    assert_eq!(found.len(), 2, "two songs, two announcements: {found:?}");
+    let first_song_frames = songs_frame_count(SONG_1);
+    assert_eq!(found[0].0, 0);
+    // the second song starts right after the last frame of the first
+    assert_eq!(found[1].0, first_song_frames);
+    assert_eq!(
+        found[1].1.headline().as_deref(),
+        Some("Three Days Grace - Break")
+    );
+    assert_eq!(
+        found[1].1.artist, None,
+        "this station puts it all in the title"
+    );
+}
+
+fn songs_frame_count(data: &[u8]) -> usize {
+    let mut rewrapper = FlacRewrapper::new();
+    rewrapper
+        .push_frames(data)
+        .unwrap()
+        .iter()
+        .filter(|s| s.samples > 0)
+        .count()
+}
+
+#[test]
+fn how_the_data_arrives_does_not_change_which_frame_a_song_starts_with() {
+    let whole = songs(SONGS, SONGS.len());
+    for piece in [1, 7, 100, 1000] {
+        assert_eq!(songs(SONGS, piece), whole, "piece size {piece}");
+    }
+}
+
+#[test]
+fn a_stream_without_a_song_has_none() {
+    // the fixtures of the earlier tests have only an encoder tag
+    assert!(songs(OGG_440, OGG_440.len()).is_empty());
+    let _ = (SONG_2,);
+}

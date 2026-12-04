@@ -9,6 +9,7 @@
 
 use super::StreamError;
 use super::ogg::{PacketReader, Page, PageReader};
+use super::tags::{TrackInfo, parse_vorbis_comment};
 
 /// The data a FLAC `STREAMINFO` block carries about the audio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +50,10 @@ pub struct Segment {
     pub bytes: Vec<u8>,
     /// How many samples (per channel) of audio the bytes hold; 0 for the header.
     pub samples: u32,
+    /// The song that starts with this frame, when the stream says a new one begins here. The
+    /// station sends what it says about a song just before the song, and this is the frame that
+    /// the song starts with, so a display can change when the song is heard.
+    pub track: Option<TrackInfo>,
 }
 
 /// How many samples a FLAC frame holds, from its header. `None` if the header is not valid.
@@ -102,6 +107,10 @@ pub struct FlacRewrapper {
     /// Set when a later logical stream has another audio format than the first.
     format_changed: bool,
     received: usize,
+    /// What the stream said about the song that comes next, until its first frame goes out.
+    pending_track: Option<TrackInfo>,
+    /// The song that the stream announced last, whether or not its first frame has come.
+    last_track: Option<TrackInfo>,
 }
 
 impl FlacRewrapper {
@@ -113,6 +122,12 @@ impl FlacRewrapper {
     /// The audio format, once the header has been seen.
     pub fn info(&self) -> Option<FlacStreamInfo> {
         self.info
+    }
+
+    /// The song that the stream announced last, as soon as its tags have been read: before any
+    /// audio of it, so that the start of a stream is enough to tell whether it names its songs.
+    pub fn announced_track(&self) -> Option<&TrackInfo> {
+        self.last_track.as_ref()
     }
 
     /// Whether a later track had another audio format than the first. Decoders may not cope.
@@ -192,6 +207,7 @@ impl FlacRewrapper {
                 out.push(Segment {
                     bytes: header,
                     samples: 0,
+                    track: None,
                 });
                 self.header_written = true;
             }
@@ -206,9 +222,19 @@ impl FlacRewrapper {
             out.push(Segment {
                 bytes: packet.to_vec(),
                 samples: frame_samples(packet).unwrap_or(0),
+                track: self.pending_track.take(),
             });
+        } else if !is_frame && packet.len() > 4 && packet[0] & 0x7F == 4 {
+            // a Vorbis comment block (type 4): what the station says about the song that follows
+            if let Some(comments) = parse_vorbis_comment(&packet[4..]) {
+                let track = TrackInfo::from_comments(&comments);
+                if !track.is_empty() {
+                    self.last_track = Some(track.clone());
+                    self.pending_track = Some(track);
+                }
+            }
         }
-        // anything else is a metadata block (comments, seek table, ...): not needed
+        // any other metadata block (seek table, padding, ...) is not needed
         Ok(())
     }
 }

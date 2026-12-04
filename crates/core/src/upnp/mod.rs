@@ -23,6 +23,7 @@ pub mod url;
 
 pub use control::{
     AvTransport, ConnectionManager, ControlError, PlayTiming, PlaybackStatus, RenderingControl,
+    StreamMeta,
 };
 pub use error::DescriptionError;
 pub use fetch::{DescriptionClient, FetchConfig};

@@ -162,6 +162,7 @@ async fn run(
         }
         // the buffer fills and drains all the time: its state is read again for every draw
         app.buffer = app.relay_control.as_ref().map(RelayControl::status);
+        app.track = app.relay_control.as_ref().and_then(RelayControl::track);
         terminal.draw(|frame| ui::draw(frame, &mut app))?;
         if app.should_quit {
             return Ok(());
@@ -261,6 +262,11 @@ async fn run_check(
     };
     let ok = checked.iter().filter(|c| c.result.is_ok()).count();
     let failed = checked.len() - ok;
+    // a single station: the answer in words, for the status line
+    let detail = match checked.as_slice() {
+        [only] => Some(describe_check(only)),
+        _ => None,
+    };
     let date = today();
     let updates: Vec<(String, Vec<(String, String)>)> = checked
         .iter()
@@ -288,7 +294,39 @@ async fn run_check(
         updates,
         ok,
         failed,
+        detail,
         saved,
+    }
+}
+
+/// What a check of one station found, as a line: `Jazz FM: 24-bit/96 kHz, Ogg FLAC, song
+/// information: yes (Thompson Twins – Hold Me Now)`.
+fn describe_check(checked: &streamer_core::check::Checked) -> String {
+    let name = &checked.station.name;
+    match &checked.result {
+        Err(error) => format!("{name}: {}", streamer_core::check::describe(error)),
+        Ok(info) => {
+            let mut parts = Vec::new();
+            let quality = streamer_core::check::quality(info);
+            if !quality.is_empty() {
+                parts.push(quality);
+            }
+            parts.push(info.container.label().to_string());
+            match info.names_songs() {
+                Some(true) => {
+                    let song = info
+                        .track
+                        .as_ref()
+                        .and_then(streamer_core::stream::TrackInfo::headline)
+                        .unwrap_or_default();
+                    parts.push(format!("song information: yes ({song})"));
+                }
+                Some(false) => parts.push("song information: none".to_string()),
+                // a kind of stream that is not looked at
+                None => parts.push("song information: not checked for this kind".to_string()),
+            }
+            format!("{name}: {}", parts.join(", "))
+        }
     }
 }
 
@@ -421,12 +459,36 @@ async fn read_state(
         .uri
         .as_deref()
         .and_then(|uri| app::resolve_station(uri, relay, stations));
+    // What the renderer says it plays. When it has learned no song from the stream, it says the
+    // name of the station, as it was told: that is no song, and is left out. It is compared with
+    // the name of every station of the playlist, because the station that is playing may not be
+    // known yet (a moment after the start the renderer already says it).
+    let is_a_station_name = |text: &str| {
+        let text = text.trim();
+        stations
+            .iter()
+            .any(|s| s.name.trim().eq_ignore_ascii_case(text))
+    };
+    let reported = streamer_core::stream::TrackInfo {
+        artist: status.artist.clone().filter(|a| !is_a_station_name(a)),
+        title: status.title.clone().filter(|t| !is_a_station_name(t)),
+        album: status.album.clone().filter(|a| !is_a_station_name(a)),
+        ..Default::default()
+    }
+    // a renderer may report quotation marks for what it does not know
+    .cleaned();
     Ok(Playing {
         state: status.state,
-        title: known.map(|s| s.name.clone()).or(status.title),
+        // the name of the station, or what the renderer says it plays (without the quotation
+        // marks that a renderer may report for what it does not know)
+        title: known.map(|s| s.name.clone()).or(status
+            .title
+            .as_deref()
+            .and_then(streamer_core::stream::clean_value)),
         quality: known.and_then(|s| s.description.clone()),
         container: known.and_then(|s| s.container.clone()),
         station_url: known.map(|s| s.url.clone()),
+        track: Some(reported).filter(|t| !t.is_empty()),
         uri: status.uri,
         position: status.position,
         duration: status.duration,
@@ -457,6 +519,11 @@ mod tests {
 
     /// A station that answers every request with an Ogg FLAC stream (16-bit/44.1 kHz).
     async fn station() -> String {
+        station_serving(OGG_FLAC).await
+    }
+
+    /// A station that answers every request with this body.
+    async fn station_serving(body: &'static [u8]) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
@@ -467,7 +534,7 @@ mod tests {
                     let _ = socket
                         .write_all(b"HTTP/1.0 200 OK\r\nContent-Type: audio/flac\r\n\r\n")
                         .await;
-                    let _ = socket.write_all(OGG_FLAC).await;
+                    let _ = socket.write_all(body).await;
                 });
             }
         });
@@ -483,6 +550,14 @@ mod tests {
     /// Like [`renderer_playing`], and also the names of the actions it was asked to do.
     async fn fake_renderer(
         reported: &'static str,
+    ) -> (Renderer, Arc<std::sync::Mutex<Vec<String>>>) {
+        fake_renderer_saying(reported, "").await
+    }
+
+    /// A fake renderer that reports this metadata (DIDL-Lite) as what it plays.
+    async fn fake_renderer_saying(
+        reported: &'static str,
+        playing_metadata: &'static str,
     ) -> (Renderer, Arc<std::sync::Mutex<Vec<String>>>) {
         let actions = Arc::new(std::sync::Mutex::new(Vec::new()));
         let recorded = Arc::clone(&actions);
@@ -524,6 +599,20 @@ mod tests {
                         .map(|a| a.trim().trim_end_matches('"').to_string())
                         .unwrap_or_default();
                     recorded.lock().unwrap().push(action);
+                    // the metadata that it was given with the address, as text
+                    if let (Some(a), Some(b)) = (
+                        request.find("<CurrentURIMetaData>"),
+                        request.find("</CurrentURIMetaData>"),
+                    ) {
+                        let text = &request[a + "<CurrentURIMetaData>".len()..b];
+                        let text = text
+                            .replace("&lt;", "<")
+                            .replace("&gt;", ">")
+                            .replace("&quot;", "\"")
+                            .replace("&apos;", "'")
+                            .replace("&amp;", "&");
+                        recorded.lock().unwrap().push(format!("meta={text}"));
+                    }
                     if let Some(start) = request.find("<CurrentURI>") {
                         let rest = &request[start + "<CurrentURI>".len()..];
                         if let Some(end) = rest.find("</CurrentURI>") {
@@ -540,7 +629,7 @@ mod tests {
                         "<CurrentTransportState>PLAYING</CurrentTransportState>".to_string()
                     } else {
                         format!(
-                            "<TrackURI>{reported}</TrackURI><TrackMetaData></TrackMetaData><RelTime>0:00:10</RelTime><TrackDuration>NOT_IMPLEMENTED</TrackDuration>"
+                            "<TrackURI>{reported}</TrackURI><TrackMetaData>{playing_metadata}</TrackMetaData><RelTime>0:00:10</RelTime><TrackDuration>NOT_IMPLEMENTED</TrackDuration>"
                         )
                     };
                     let body = format!(
@@ -803,6 +892,196 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_renderer_is_told_the_song_along_with_the_station_when_a_stream_starts() {
+        // a station that says what the song is, and a renderer that needs the stream converted
+        let songs: &'static [u8] = include_bytes!("../../core/tests/fixtures/flac/songs.oga");
+        let url = station_serving(songs).await;
+        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
+        let (events, _received) = tokio::sync::mpsc::unbounded_channel();
+        let station = Station {
+            name: "Radio Calico".to_string(),
+            url,
+            container: Some("Ogg FLAC".to_string()),
+            ..Station::default()
+        };
+        let msg = super::execute(
+            Command::Play(station),
+            renderer,
+            &[],
+            Control {
+                relay: None,
+                pause: None,
+            },
+            PlayOptions::with_buffer_seconds(1),
+            &events,
+        )
+        .await;
+        assert!(matches!(msg, Msg::Playing { .. }), "{msg:?}");
+        let actions = actions.lock().unwrap();
+        let meta = actions
+            .iter()
+            .find_map(|a| a.strip_prefix("meta="))
+            .expect("metadata was sent");
+        // the song that the station announced, and the station
+        let doc = roxmltree::Document::parse(meta).expect("well formed");
+        let text = |name: &str| {
+            doc.descendants()
+                .find(|n| n.is_element() && n.tag_name().name() == name)
+                .and_then(|n| n.text())
+                .map(str::to_string)
+        };
+        // the relay had both songs at once; the first is what plays first, but the one the
+        // station announced last is the live edge: either way it is a real song, not the station
+        let title = text("title").unwrap();
+        assert!(
+            title == "Hold Me Now" || title == "Three Days Grace - Break",
+            "title was {title:?}"
+        );
+        assert_ne!(title, "Radio Calico");
+    }
+
+    #[tokio::test]
+    async fn a_stream_that_says_nothing_about_its_songs_is_told_as_the_station() {
+        let url = station().await; // only an encoder tag
+        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
+        let (events, _received) = tokio::sync::mpsc::unbounded_channel();
+        let station = Station {
+            name: "Radio Calico".to_string(),
+            url,
+            container: Some("Ogg FLAC".to_string()),
+            ..Station::default()
+        };
+        let started = std::time::Instant::now();
+        super::execute(
+            Command::Play(station),
+            renderer,
+            &[],
+            Control {
+                relay: None,
+                pause: None,
+            },
+            PlayOptions::with_buffer_seconds(1),
+            &events,
+        )
+        .await;
+        // the wait for a song is short: it does not hold the start back for long
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(4),
+            "{:?}",
+            started.elapsed()
+        );
+        let actions = actions.lock().unwrap();
+        let meta = actions
+            .iter()
+            .find_map(|a| a.strip_prefix("meta="))
+            .unwrap();
+        assert!(meta.contains("<dc:title>Radio Calico</dc:title>"), "{meta}");
+        assert!(!meta.contains("upnp:artist"));
+    }
+
+    #[tokio::test]
+    async fn the_song_that_a_renderer_reports_for_a_direct_stream_is_picked_up() {
+        // the renderer read the song from the stream itself and reports it
+        let didl = "&lt;DIDL-Lite xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot;&gt;&lt;item id=&quot;0&quot; parentID=&quot;-1&quot; restricted=&quot;1&quot;&gt;&lt;dc:title&gt;Hold Me Now&lt;/dc:title&gt;&lt;upnp:artist&gt;Thompson Twins&lt;/upnp:artist&gt;&lt;upnp:album&gt;Greatest Hits&lt;/upnp:album&gt;&lt;upnp:class&gt;object.item.audioItem&lt;/upnp:class&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
+        let (renderer, _) = fake_renderer_saying("http://example.org/jazz", didl).await;
+        let playing = read_state(&renderer, &playlist_stations(), None)
+            .await
+            .unwrap();
+        let track = playing.track.expect("the reported song");
+        assert_eq!(
+            track.headline().as_deref(),
+            Some("Thompson Twins – Hold Me Now")
+        );
+        assert_eq!(track.album.as_deref(), Some("Greatest Hits"));
+    }
+
+    #[tokio::test]
+    async fn quotation_marks_that_a_renderer_reports_for_what_it_does_not_know_are_nothing() {
+        // empty tags sent as "" by a station, and passed on by the renderer
+        let didl = "&lt;DIDL-Lite xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot;&gt;&lt;item id=&quot;0&quot; parentID=&quot;-1&quot; restricted=&quot;1&quot;&gt;&lt;dc:title&gt;&quot;&quot;&lt;/dc:title&gt;&lt;upnp:artist&gt;&quot;&quot;&lt;/upnp:artist&gt;&lt;upnp:album&gt;&quot;&quot;&lt;/upnp:album&gt;&lt;upnp:class&gt;object.item.audioItem&lt;/upnp:class&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
+        // a station the playlist does not know, so that the title would be the renderer's
+        let (renderer, _) = fake_renderer_saying("http://elsewhere.example/x", didl).await;
+        let playing = read_state(&renderer, &playlist_stations(), None)
+            .await
+            .unwrap();
+        assert_eq!(
+            playing.track, None,
+            "no song, not a song of two quotation marks"
+        );
+        assert_eq!(playing.title, None, "and no title of two quotation marks");
+    }
+
+    /// DIDL-Lite, escaped for the answer of the fake renderer, with these fields.
+    fn didl_saying(fields: &str) -> &'static str {
+        let didl = format!(
+            "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\">{fields}<upnp:class>object.item.audioItem</upnp:class></item></DIDL-Lite>"
+        );
+        let escaped = didl
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;");
+        Box::leak(escaped.into_boxed_str())
+    }
+
+    #[tokio::test]
+    async fn the_station_name_echoed_by_the_renderer_is_no_song_even_before_the_station_is_known() {
+        // the moment after a start: the renderer says the name of the station it was told, and
+        // the address it plays is not matched to a station yet, so nothing says which one it is
+        let didl = didl_saying("<dc:title>Rock FM</dc:title>");
+        let (renderer, _) =
+            fake_renderer_saying("http://192.168.0.121:1/not-matched-yet.flac", didl).await;
+        let playing = read_state(&renderer, &playlist_stations(), None)
+            .await
+            .unwrap();
+        assert_eq!(playing.station_url, None, "not matched");
+        assert_eq!(playing.track, None, "and still not shown as a song");
+    }
+
+    #[tokio::test]
+    async fn the_name_of_any_station_is_left_out_whatever_its_case_and_spaces() {
+        for echoed in ["Rock FM", "rock fm", "  ROCK FM ", "Jazz FM"] {
+            let didl = didl_saying(&format!(
+                "<dc:title>{echoed}</dc:title><upnp:album>{echoed}</upnp:album>"
+            ));
+            let (renderer, _) = fake_renderer_saying("http://elsewhere.example/x", didl).await;
+            let playing = read_state(&renderer, &playlist_stations(), None)
+                .await
+                .unwrap();
+            assert_eq!(playing.track, None, "{echoed:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_real_song_keeps_its_title_and_artist_and_loses_the_station_name_as_album() {
+        // we told the renderer the station as the album, because the station gave no album
+        let didl = didl_saying(
+            "<dc:title>Hold Me Now</dc:title><upnp:artist>Thompson Twins</upnp:artist><upnp:album>Rock FM</upnp:album>",
+        );
+        let (renderer, _) = fake_renderer_saying("http://elsewhere.example/x", didl).await;
+        let playing = read_state(&renderer, &playlist_stations(), None)
+            .await
+            .unwrap();
+        let track = playing.track.expect("the song");
+        assert_eq!(
+            track.headline().as_deref(),
+            Some("Thompson Twins – Hold Me Now")
+        );
+        assert_eq!(track.album, None, "the station's name is not an album");
+        assert_eq!(track.details(), None);
+    }
+
+    #[tokio::test]
+    async fn the_name_of_the_station_that_a_renderer_reports_is_not_taken_for_a_song() {
+        // we told the renderer the station's name as the title: that is no song
+        let didl = "&lt;DIDL-Lite xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot;&gt;&lt;item id=&quot;0&quot; parentID=&quot;-1&quot; restricted=&quot;1&quot;&gt;&lt;dc:title&gt;Jazz FM&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.audioItem&lt;/upnp:class&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
+        let (renderer, _) = fake_renderer_saying("http://example.org/jazz", didl).await;
+        let playing = read_state(&renderer, &playlist_stations(), None)
+            .await
+            .unwrap();
+        assert_eq!(playing.track, None);
+    }
+
+    #[tokio::test]
     async fn a_station_sent_directly_has_no_buffer_to_announce() {
         // plain FLAC goes straight to a renderer that plays plain FLAC
         let (renderer, _) = fake_renderer("http://127.0.0.1:1/x.flac").await;
@@ -1014,11 +1293,16 @@ mod tests {
             ok,
             failed,
             saved,
+            detail,
         } = msg
         else {
             panic!("expected a result");
         };
         assert_eq!((ok, failed, saved), (1, 0, Ok(true)));
+        // a single station: the answer in words (this fixture has an encoder tag only)
+        let detail = detail.expect("one station: a detail");
+        assert!(detail.contains("16-bit/44.1 kHz, Ogg FLAC"), "{detail}");
+        assert!(detail.contains("song information: none"), "{detail}");
         assert_eq!(updates.len(), 1);
 
         let written = std::fs::read_to_string(&path).unwrap();
@@ -1043,6 +1327,63 @@ mod tests {
         };
         assert_eq!(saved, Ok(false));
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Checks one station of a playlist file, and returns the answer and the file afterwards.
+    async fn check_one(body: &'static [u8]) -> (Msg, String) {
+        let url = station_serving(body).await;
+        let original = format!("#EXTM3U\n#EXTINF:-1,Test Radio\n{url}\n");
+        let path = temporary_playlist(&original);
+        let station = playlist::parse_m3u(&original).unwrap().remove(0);
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let options = CheckOptions {
+            measure: None,
+            jobs: 1,
+        };
+        let msg = run_check(vec![(1, station)], &path, &options, &tx).await;
+        let written = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        (msg, written)
+    }
+
+    fn detail_of(msg: Msg) -> String {
+        match msg {
+            Msg::Checked { detail, .. } => detail.expect("a detail"),
+            other => panic!("expected a result, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_check_says_whether_the_stream_names_its_songs_and_what_one_is() {
+        let songs: &'static [u8] = include_bytes!("../../core/tests/fixtures/flac/songs.oga");
+        let (msg, written) = check_one(songs).await;
+        let detail = detail_of(msg);
+        assert!(
+            detail.contains("song information: yes (Three Days Grace - Break)"),
+            "{detail}"
+        );
+        assert!(detail.starts_with("Test Radio: "));
+        // and the playlist keeps the answer, a plain yes
+        assert!(written.contains("x-track-info=\"yes\""), "{written}");
+        assert!(
+            !written.contains("Three Days Grace"),
+            "an example would be out of date soon"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_check_of_a_stream_without_songs_says_none_and_records_no() {
+        let (msg, written) = check_one(OGG_FLAC).await;
+        assert!(detail_of(msg).contains("song information: none"));
+        assert!(written.contains("x-track-info=\"no\""), "{written}");
+    }
+
+    #[tokio::test]
+    async fn a_kind_of_stream_that_is_not_looked_at_records_nothing_about_songs() {
+        let plain: &'static [u8] = include_bytes!("../../core/tests/fixtures/flac/tone440.flac");
+        let (msg, written) = check_one(plain).await;
+        assert!(detail_of(msg).contains("not checked for this kind"));
+        assert!(!written.contains("x-track-info"), "{written}");
     }
 
     #[tokio::test]

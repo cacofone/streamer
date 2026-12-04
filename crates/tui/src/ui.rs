@@ -51,6 +51,29 @@ fn container_text(station: &streamer_core::playlist::Station) -> String {
     }
 }
 
+/// What the song-information column of a station says: `Track Info` when the stream names its
+/// songs, a dash when it does not, and nothing when that is not known (not checked, or a kind of
+/// stream that is not looked at).
+fn songs_text(station: &streamer_core::playlist::Station) -> &'static str {
+    match station.track_info.as_deref() {
+        Some("yes") => "Track Info",
+        // a dash, in the middle of the column: there is no song information to show
+        Some("no") => "-",
+        _ => "",
+    }
+}
+
+/// `text` in a column of `width`: a dash is in the middle of it, anything else is at the left.
+fn in_column(text: &str, width: usize) -> String {
+    if text == "-" {
+        let left = width.saturating_sub(1) / 2;
+        let right = width.saturating_sub(1) - left;
+        format!("{}-{}", " ".repeat(left), " ".repeat(right))
+    } else {
+        format!("{text:<width$}")
+    }
+}
+
 /// Cuts `text` to `width` characters, ending in `…` when something was cut.
 fn truncate(text: &str, width: usize) -> String {
     if text.chars().count() <= width {
@@ -81,7 +104,7 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     }
 
     // the columns are as wide as their widest entry; the name takes what is left over
-    let rows: Vec<(usize, &str, &str, &str, String)> = visible
+    let rows: Vec<(usize, &str, &str, &str, String, &str)> = visible
         .iter()
         .map(|&i| {
             let station = &app.stations[i];
@@ -92,15 +115,27 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
                 format,
                 rate,
                 container_text(station),
+                songs_text(station),
             )
         })
         .collect();
     let container_width = rows.iter().map(|r| r.4.chars().count()).max().unwrap_or(0);
+    let songs_width = rows.iter().map(|r| r.5.chars().count()).max().unwrap_or(0);
     let format_width = rows.iter().map(|r| r.2.chars().count()).max().unwrap_or(0);
     let rate_width = rows.iter().map(|r| r.3.chars().count()).max().unwrap_or(0);
     let number_width = app.stations.len().to_string().len();
     // borders (2), highlight symbol (2), the number and the spaces between columns
-    let fixed = 4 + number_width + 2 + 2 + container_width + 2 + format_width + 2 + rate_width;
+    let fixed = 4
+        + number_width
+        + 2
+        + 2
+        + container_width
+        + 2
+        + songs_width
+        + 2
+        + format_width
+        + 2
+        + rate_width;
     let name_width = usize::from(area.width).saturating_sub(fixed).max(10);
 
     let glyphs = app.glyphs;
@@ -114,7 +149,7 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     let items: Vec<ListItem> = rows
         .iter()
         .enumerate()
-        .map(|(row, (i, name, format, rate, container))| {
+        .map(|(row, (i, name, format, rate, container, songs))| {
             let (i, name, format, rate) = (*i, *name, *format, *rate);
             let station = &app.stations[i];
             let playing = current == Some(station.url.as_str());
@@ -148,6 +183,7 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
                     format!("{:<name_width$}", truncate(name, name_width)),
                     name_style,
                 ),
+                Span::styled(format!("  {}", in_column(songs, songs_width)), column_style),
                 Span::styled(format!("  {container:<container_width$}"), column_style),
                 Span::styled(format!("  {format:<format_width$}"), column_style),
                 Span::styled(format!("  {rate:>rate_width$}"), column_style),
@@ -184,8 +220,9 @@ fn draw_selected(frame: &mut Frame, app: &App, area: Rect) {
 /// Columns between the left border of the top block and its text: blank, then a column that
 /// holds the spinner while a station loads, then blank.
 const HEADER_PADDING: u16 = 3;
-/// The top block is never lower than this: a state line, the quality and the stream, in a frame.
-const HEADER_MIN_HEIGHT: u16 = 5;
+/// The top block is never lower than this: a state line, the quality, the stream and the song,
+/// in a frame.
+const HEADER_MIN_HEIGHT: u16 = 6;
 /// The width of the labels (`Quality`, `Stream`) in front of the values of the top block.
 const LABEL_WIDTH: usize = 9;
 
@@ -206,6 +243,20 @@ fn header_height(app: &App, screen_width: u16) -> u16 {
 
 /// The lines of the top block. A stream URL that does not fit is cut into pieces under each
 /// other, with the label only on the first, so that it can be read in full.
+/// The address of the stream as it is shown. A stream that goes through the relay is played
+/// from the relay's address, with a new query at each start (`?start=2`): the query is a detail
+/// of the starting, and not shown, so that the address does not seem to change at every resume.
+fn shown_address(app: &App, uri: &str) -> String {
+    match &app.relay {
+        Some((relay_url, _))
+            if crate::app::without_query(relay_url) == crate::app::without_query(uri) =>
+        {
+            crate::app::without_query(uri).to_string()
+        }
+        _ => uri.to_string(),
+    }
+}
+
 fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     let label = |name: &str| {
         Span::styled(
@@ -248,7 +299,10 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
         let station = app.stations.iter().find(|s| &s.name == name);
         quality = station.and_then(|s| s.description.clone());
         container = station.and_then(|s| s.container.clone());
-        stream = station.map(|s| s.url.clone());
+        // The address of the station is not shown: a stream that has to be converted is not
+        // played from there, the renderer is given the relay's address instead, and showing one
+        // and then the other is only a distraction. The stream shows when the renderer has it.
+        stream = None;
     } else if let Some(p) = &app.playing {
         // the state is a coloured word, with no symbol
         let state = state_word(&p.state).unwrap_or(p.state.as_str());
@@ -291,7 +345,7 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
         first = line;
         quality = p.quality.clone();
         container = p.container.clone();
-        stream = p.uri.clone();
+        stream = p.uri.as_deref().map(|uri| shown_address(app, uri));
     } else if app.active_renderer().is_some() {
         first = vec![margin(), Span::raw("Reading the state of the renderer...")];
         (quality, container, stream) = (None, None, None);
@@ -334,6 +388,23 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
             ]));
         }
     }
+
+    // Track: the song that is heard, and what else the station says about it. While a station
+    // starts, the song of the old one is not shown.
+    let mut spans = vec![margin(), label("Track")];
+    let track = app.current_track().filter(|_| app.starting.is_none());
+    if let Some(track) = track {
+        if let Some(headline) = track.headline() {
+            spans.push(Span::styled(
+                headline,
+                Style::new().add_modifier(Modifier::BOLD),
+            ));
+        }
+        if let Some(details) = track.details() {
+            spans.push(Span::styled(format!("  {details}"), dim));
+        }
+    }
+    lines.push(Line::from(spans));
     lines
 }
 
@@ -727,7 +798,7 @@ mod tests {
         let (fg, bg, _) = style_of(&cells, "›", 6).unwrap();
         assert_eq!((fg, bg), (Color::Black, Color::White));
         // and the bar reaches the right edge of the list (inside the border at column 98)
-        assert_eq!(cells[(98, 6)].bg, Color::White);
+        assert_eq!(cells[(98, 7)].bg, Color::White);
         // a row that is not highlighted keeps its columns dim
         let (fg, bg, _) = style_of(&cells, "Rock FM", 6).unwrap();
         assert_eq!(fg, Color::White);
@@ -1047,25 +1118,25 @@ mod tests {
     }
 
     #[test]
-    fn the_top_block_is_five_rows_high_with_no_blank_row_at_the_end() {
+    fn the_top_block_is_six_rows_high_with_no_blank_row_at_the_end() {
         let mut app = app();
         let mut playing = playing_jazz();
         playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
         app.playing = Some(playing);
         let cells = render_cells(&mut app, 100, 14);
-        // rows 0 to 4: border, state, quality, stream, border; the list begins right below
+        // rows 0 to 5: border, state, quality, stream, track, border; the list begins right below
         assert!(
-            line_of(&cells, 4).starts_with('└'),
-            "{}",
-            line_of(&cells, 4)
-        );
-        assert!(
-            line_of(&cells, 5).contains("Stations"),
+            line_of(&cells, 5).starts_with('└'),
             "{}",
             line_of(&cells, 5)
         );
-        // the last row of the block is the stream: not an empty one
-        assert!(line_of(&cells, 3).contains("Stream"));
+        assert!(
+            line_of(&cells, 6).contains("Stations"),
+            "{}",
+            line_of(&cells, 6)
+        );
+        // the last row of the block is the song's line: not an empty one
+        assert!(line_of(&cells, 4).contains("Track"));
     }
 
     #[test]
@@ -1082,7 +1153,8 @@ mod tests {
         // the URL is under the label, then under itself (indented to the same column), in full
         let mut found = String::new();
         let mut y = 3;
-        while !line_of(&cells, y).starts_with('└') {
+        // the lines of the stream, up to the song's line
+        while !line_of(&cells, y).starts_with("│   Track") {
             let line = line_of(&cells, y);
             let text = line.trim_start_matches('│').trim().to_string();
             found.push_str(
@@ -1093,15 +1165,19 @@ mod tests {
             y += 1;
         }
         assert_eq!(found.replace(['│', ' '], ""), url);
-        assert!(y > 5, "more rows than the usual block, which ends at row 4");
+        assert!(
+            y > 4,
+            "more rows than the usual block, whose song's line is row 4"
+        );
         // the continuation lines are indented to the column of the value
         let second = line_of(&cells, 4);
         assert!(
             second.starts_with(&format!("│   {}", " ".repeat(9))),
             "{second:?}"
         );
-        // and the list is still right below the block
-        assert!(line_of(&cells, y + 1).contains("Stations"));
+        // and the list is still right below the block, after the song's line and the border
+        assert!(line_of(&cells, y + 1).starts_with('└'));
+        assert!(line_of(&cells, y + 2).contains("Stations"));
     }
 
     #[test]
@@ -1191,7 +1267,7 @@ mod tests {
         );
         // the block keeps its height, so that the list below does not jump
         let cells = render_cells(&mut app, 100, 14);
-        assert!(line_of(&cells, 5).contains("Stations"));
+        assert!(line_of(&cells, 6).contains("Stations"));
     }
 
     /// An app showing Jazz FM with all its details, in this state.
@@ -1566,10 +1642,12 @@ mod tests {
             let cells = render_cells(&mut app, 100, 14);
             let quality = line_of(&cells, 2);
             let stream = line_of(&cells, 3);
+            let track = line_of(&cells, 4);
             assert!(quality.starts_with("│   Quality"), "{name}: {quality:?}");
             assert!(stream.starts_with("│   Stream"), "{name}: {stream:?}");
+            assert!(track.starts_with("│   Track"), "{name}: {track:?}");
             // the block is always as high as that
-            assert!(line_of(&cells, 4).starts_with('└'), "{name}");
+            assert!(line_of(&cells, 5).starts_with('└'), "{name}");
         }
     }
 
@@ -1623,13 +1701,16 @@ mod tests {
     }
 
     #[test]
-    fn a_station_that_is_starting_shows_what_the_playlist_knows_about_it() {
+    fn a_station_that_is_starting_shows_what_the_playlist_knows_about_it_except_the_address() {
         let mut app = app();
         app.stations[0].container = Some("Ogg FLAC".to_string());
         app.starting = Some("Jazz FM".to_string());
         let (quality, stream) = quality_and_stream(&mut app);
         assert_eq!(quality, "24-bit/96 kHz | ~320 kbps  Ogg FLAC");
-        assert_eq!(stream, "http://example.org/jazz");
+        assert_eq!(
+            stream, "",
+            "the station's own address is not shown while it starts"
+        );
         // a station the playlist does not have: the labels, with nothing in them
         app.starting = Some("Somewhere Else".to_string());
         assert_eq!(quality_and_stream(&mut app), (String::new(), String::new()));
@@ -1645,11 +1726,332 @@ mod tests {
         ] {
             let cells = render_cells(&mut app, 100, 14);
             assert!(
-                line_of(&cells, 5).contains("Stations"),
+                line_of(&cells, 6).contains("Stations"),
                 "{}",
-                line_of(&cells, 5)
+                line_of(&cells, 6)
             );
         }
+    }
+
+    fn a_song() -> streamer_core::stream::TrackInfo {
+        streamer_core::stream::TrackInfo {
+            artist: Some("Thompson Twins".to_string()),
+            title: Some("Hold Me Now".to_string()),
+            album: Some("Greatest Hits".to_string()),
+            date: Some("1996".to_string()),
+            genre: Some("Pop Rock".to_string()),
+        }
+    }
+
+    /// The text after the Track label.
+    fn track_line(app: &mut App) -> String {
+        let line = line_of(&render_cells(app, 110, 14), 4);
+        let at = line.find("Track").expect("the Track label");
+        line[at + "Track".len()..]
+            .trim_end_matches('│')
+            .trim()
+            .to_string()
+    }
+
+    #[test]
+    fn the_song_is_shown_with_its_artist_and_what_else_the_station_says() {
+        let mut app = showing("PLAYING");
+        app.track = Some(a_song());
+        assert_eq!(
+            track_line(&mut app),
+            "Thompson Twins – Hold Me Now  Greatest Hits (1996) · Pop Rock"
+        );
+        // the song is in bold and the rest is dim, so that the song stands out
+        let cells = render_cells(&mut app, 110, 14);
+        let line = line_of(&cells, 4);
+        let at = line.chars().position(|c| c == 'T').unwrap_or(0);
+        let song_at = line
+            .find("Thompson")
+            .map(|b| line[..b].chars().count())
+            .unwrap();
+        let album_at = line
+            .find("Greatest")
+            .map(|b| line[..b].chars().count())
+            .unwrap();
+        assert!(
+            cells[(song_at as u16, 4)]
+                .modifier
+                .contains(ratatui::style::Modifier::BOLD)
+        );
+        assert_eq!(cells[(album_at as u16, 4)].fg, Color::DarkGray);
+        let _ = at;
+    }
+
+    #[test]
+    fn a_station_that_puts_everything_in_the_title_is_shown_as_it_says() {
+        let mut app = showing("PLAYING");
+        app.track = Some(streamer_core::stream::TrackInfo {
+            title: Some("Three Days Grace - Break".to_string()),
+            ..Default::default()
+        });
+        assert_eq!(track_line(&mut app), "Three Days Grace - Break");
+    }
+
+    #[test]
+    fn the_song_that_a_renderer_reports_is_shown_when_the_relay_has_none() {
+        // a stream that goes straight to the renderer: the renderer read the song itself
+        let mut app = showing("PLAYING");
+        if let Some(p) = app.playing.as_mut() {
+            p.track = Some(a_song());
+        }
+        app.track = None;
+        assert!(track_line(&mut app).starts_with("Thompson Twins – Hold Me Now"));
+        // and when both have one, the relay's, which is timed with the audio, is the one
+        app.track = Some(streamer_core::stream::TrackInfo {
+            artist: Some("Someone Else".to_string()),
+            title: Some("Another Song".to_string()),
+            ..Default::default()
+        });
+        assert!(track_line(&mut app).starts_with("Someone Else – Another Song"));
+    }
+
+    #[test]
+    fn the_track_label_is_always_there_and_the_song_only_when_there_is_one() {
+        let mut app = showing("PLAYING");
+        app.track = None;
+        assert_eq!(track_line(&mut app), "");
+        // an empty song is no song
+        app.track = Some(streamer_core::stream::TrackInfo::default());
+        assert_eq!(track_line(&mut app), "");
+        // nothing but the album: no headline, the details alone
+        app.track = Some(streamer_core::stream::TrackInfo {
+            album: Some("Only An Album".to_string()),
+            ..Default::default()
+        });
+        assert_eq!(track_line(&mut app), "Only An Album");
+    }
+
+    #[test]
+    fn a_station_that_sends_empty_tags_as_quotation_marks_shows_a_blank_track_line() {
+        // as the relay reads them: ARTIST="" and TITLE=""
+        let comments = vec![
+            ("artist".to_string(), "\"\"".to_string()),
+            ("title".to_string(), "\"\"".to_string()),
+            ("album".to_string(), "\"\"".to_string()),
+        ];
+        let mut app = showing("PLAYING");
+        app.track = Some(streamer_core::stream::TrackInfo::from_comments(&comments));
+        assert_eq!(track_line(&mut app), "");
+        assert!(
+            !render(&mut app, 110, 14).contains("\"\""),
+            "no bare quotation marks"
+        );
+    }
+
+    /// An app that plays Jazz FM through the relay, which the renderer reports as `reported`.
+    fn relayed(reported: &str) -> App {
+        let mut app = showing("PLAYING");
+        app.relay = Some((
+            "http://192.168.0.121:44575/token.flac".to_string(),
+            "http://example.org/jazz".to_string(),
+        ));
+        if let Some(p) = app.playing.as_mut() {
+            p.uri = Some(reported.to_string());
+        }
+        app
+    }
+
+    #[test]
+    fn a_converted_stream_shows_the_local_address_and_never_the_source() {
+        let mut app = relayed("http://192.168.0.121:44575/token.flac?start=1");
+        let (_, stream) = quality_and_stream(&mut app);
+        assert_eq!(stream, "http://192.168.0.121:44575/token.flac");
+        // the top block: the rows above the station list
+        let cells = render_cells(&mut app, 110, 14);
+        let block: String = (0..6)
+            .map(|y| line_of(&cells, y))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !block.contains("example.org"),
+            "the source address is a distraction: {block}"
+        );
+        assert!(
+            !block.contains("?start"),
+            "and so is the number of the start"
+        );
+        // (the line under the list shows the address of the highlighted station, on purpose)
+        assert!(line_of(&cells, 11).contains("http://example.org/jazz"));
+    }
+
+    #[test]
+    fn the_address_does_not_seem_to_change_at_every_resume() {
+        let shown: Vec<String> = [
+            "http://192.168.0.121:44575/token.flac",
+            "http://192.168.0.121:44575/token.flac?start=1",
+            "http://192.168.0.121:44575/token.flac?start=2",
+            "http://192.168.0.121:44575/token.flac?start=17",
+        ]
+        .iter()
+        .map(|reported| quality_and_stream(&mut relayed(reported)).1)
+        .collect();
+        assert!(shown.iter().all(|s| s == &shown[0]), "{shown:?}");
+    }
+
+    #[test]
+    fn while_a_station_starts_and_when_the_renderer_has_not_reported_yet_the_stream_is_blank() {
+        // pressing Enter on a station: blank, whatever the renderer said about the old one
+        let mut app = relayed("http://192.168.0.121:44575/token.flac?start=1");
+        app.starting = Some("Jazz FM".to_string());
+        assert_eq!(quality_and_stream(&mut app).1, "");
+        // nothing known about the stream yet: blank as well
+        let mut app = showing("PLAYING");
+        if let Some(p) = app.playing.as_mut() {
+            p.uri = None;
+        }
+        assert_eq!(quality_and_stream(&mut app).1, "");
+    }
+
+    #[test]
+    fn a_stream_that_goes_straight_to_the_renderer_shows_the_address_of_the_station() {
+        // no relay: the renderer plays the station's own address, and that is the stream
+        let mut app = showing("PLAYING");
+        if let Some(p) = app.playing.as_mut() {
+            p.uri = Some("http://example.org/jazz?token=abc".to_string());
+        }
+        assert_eq!(
+            quality_and_stream(&mut app).1,
+            "http://example.org/jazz?token=abc",
+            "its own query is part of it"
+        );
+    }
+
+    #[test]
+    fn another_address_than_the_relays_is_shown_as_it_is() {
+        // the renderer plays something else, though a relay exists
+        let mut app = relayed("http://elsewhere.example/x.flac?start=1");
+        assert_eq!(
+            quality_and_stream(&mut app).1,
+            "http://elsewhere.example/x.flac?start=1"
+        );
+    }
+
+    #[test]
+    fn the_song_of_the_old_station_is_not_shown_while_a_new_one_starts() {
+        let mut app = showing("PLAYING");
+        app.track = Some(a_song());
+        app.starting = Some("Rock FM".to_string());
+        assert_eq!(track_line(&mut app), "");
+        assert!(!render(&mut app, 110, 14).contains("Hold Me Now"));
+    }
+
+    #[test]
+    fn a_very_long_song_does_not_break_the_screen() {
+        let mut app = showing("PLAYING");
+        app.track = Some(streamer_core::stream::TrackInfo {
+            artist: Some("A".repeat(300)),
+            title: Some("T".repeat(300)),
+            ..Default::default()
+        });
+        let cells = render_cells(&mut app, 80, 14);
+        // it is cut at the border, and the border is whole
+        assert!(line_of(&cells, 4).ends_with('│'));
+        assert!(line_of(&cells, 6).contains("Stations"));
+    }
+
+    #[test]
+    fn the_list_says_which_stations_name_their_songs() {
+        let mut app = app();
+        app.stations[0].track_info = Some("yes".to_string());
+        app.stations[1].track_info = Some("no".to_string());
+        let screen = render(&mut app, 110, 14);
+        let jazz = screen.lines().find(|l| l.contains("Jazz FM")).unwrap();
+        let rock = screen.lines().find(|l| l.contains("Rock FM")).unwrap();
+        assert!(jazz.contains("Track Info"), "{jazz}");
+        assert!(
+            !rock.contains("Track Info") && rock.contains(" - "),
+            "{rock}"
+        );
+        // not the old words
+        assert!(!screen.contains("tags"));
+    }
+
+    /// The column where `text` starts on the line, in characters.
+    fn column(line: &str, text: &str) -> Option<usize> {
+        line.find(text).map(|b| line[..b].chars().count())
+    }
+
+    #[test]
+    fn the_dash_is_in_the_middle_of_the_column() {
+        // a column as wide as "Track Info" (10): the dash is the 5th of 10 cells
+        let mut app = app();
+        app.stations[0].track_info = Some("yes".to_string());
+        app.stations[1].track_info = Some("no".to_string());
+        let screen = render(&mut app, 110, 14);
+        let jazz = screen.lines().find(|l| l.contains("Jazz FM")).unwrap();
+        let rock = screen.lines().find(|l| l.contains("Rock FM")).unwrap();
+        let start = column(jazz, "Track Info").unwrap();
+        // the dash: the first one after the name, in the column of the first row
+        let dash = rock.chars().skip(start).position(|c| c == '-').unwrap();
+        assert_eq!(dash, 4, "centred in 10 cells: {rock:?}");
+    }
+
+    #[test]
+    fn the_columns_are_song_information_then_the_container_then_the_quality_then_the_bitrate() {
+        let mut app = app();
+        app.stations[0].track_info = Some("yes".to_string());
+        app.stations[0].container = Some("Ogg FLAC".to_string());
+        let screen = render(&mut app, 120, 14);
+        let jazz = screen.lines().find(|l| l.contains("Jazz FM")).unwrap();
+        let track = column(jazz, "Track Info").unwrap();
+        let container = column(jazz, "Ogg FLAC").unwrap();
+        let quality = column(jazz, "24-bit/96 kHz").unwrap();
+        let bitrate = column(jazz, "~320 kbps").unwrap();
+        assert!(
+            track < container && container < quality && quality < bitrate,
+            "{jazz}"
+        );
+    }
+
+    #[test]
+    fn the_column_is_one_cell_wide_when_no_station_has_song_information() {
+        // only dashes: the column is as wide as a dash
+        let mut app = app();
+        app.stations[0].track_info = Some("no".to_string());
+        app.stations[1].track_info = Some("no".to_string());
+        let screen = render(&mut app, 110, 14);
+        assert!(!screen.contains("Track Info"));
+        let jazz = screen.lines().find(|l| l.contains("Jazz FM")).unwrap();
+        assert!(jazz.contains(" - "), "{jazz}");
+    }
+
+    #[test]
+    fn a_station_that_was_not_checked_has_a_blank_where_the_others_have_a_dash() {
+        let mut app = app();
+        app.stations[0].track_info = Some("yes".to_string());
+        // the second station: not checked
+        let screen = render(&mut app, 110, 14);
+        let rock = screen.lines().find(|l| l.contains("Rock FM")).unwrap();
+        assert!(
+            !rock.contains("Track Info") && !rock.contains(" - "),
+            "{rock}"
+        );
+    }
+
+    #[test]
+    fn a_station_that_was_not_checked_says_nothing_about_songs() {
+        let mut app = app();
+        let screen = render(&mut app, 110, 14);
+        assert!(!screen.contains("Track Info"));
+    }
+
+    #[test]
+    fn the_columns_stay_aligned_with_and_without_the_song_column() {
+        let mut app = app();
+        app.stations[0].track_info = Some("yes".to_string());
+        app.stations[0].container = Some("Ogg FLAC".to_string());
+        app.stations[1].container = Some("Ogg FLAC".to_string());
+        let screen = render(&mut app, 110, 14);
+        let jazz = screen.lines().find(|l| l.contains("Jazz FM")).unwrap();
+        let rock = screen.lines().find(|l| l.contains("Rock FM")).unwrap();
+        let column = |line: &str, text: &str| line.find(text).map(|b| line[..b].chars().count());
+        // the container is at the same place in both rows, whether or not the row has the song column
+        assert_eq!(column(jazz, "Ogg FLAC"), column(rock, "Ogg FLAC"));
     }
 
     #[test]

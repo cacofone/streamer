@@ -28,6 +28,9 @@ pub struct Station {
     pub container: Option<String>,
     /// How the last check went, from `x-status` (`ok`, `unreachable`, ...), if it was checked.
     pub status: Option<String>,
+    /// Whether the stream names its songs (an artist or a title), from `x-track-info`: `yes` or
+    /// `no`. Unknown when the stream was not checked, or is a kind that is not looked at.
+    pub track_info: Option<String>,
     /// The date of the last check (`2026-12-04`), from `x-checked`.
     pub checked: Option<String>,
 }
@@ -80,6 +83,7 @@ pub fn parse_m3u(text: &str) -> Result<Vec<Station>, PlaylistError> {
             description: info.description,
             container: info.container,
             status: info.status,
+            track_info: info.track_info,
             checked: info.checked,
         });
         if stations.len() >= MAX_STATIONS {
@@ -196,6 +200,7 @@ struct ExtInf {
     description: Option<String>,
     container: Option<String>,
     status: Option<String>,
+    track_info: Option<String>,
     checked: Option<String>,
 }
 
@@ -225,6 +230,7 @@ fn parse_extinf(info: &str) -> ExtInf {
         description: attribute(attrs, "tvg-desc"),
         container: attribute(attrs, "x-container"),
         status: attribute(attrs, "x-status"),
+        track_info: attribute(attrs, "x-track-info"),
         checked: attribute(attrs, "x-checked"),
     }
 }
@@ -312,6 +318,15 @@ http://example.org/noinfo\n";
             None,
             "ambiguous part picks none"
         );
+    }
+
+    #[test]
+    fn whether_a_stream_names_its_songs_is_read() {
+        let text = "#EXTM3U\n#EXTINF:-1 x-track-info=\"yes\",A\nhttp://example.org/a\n#EXTINF:-1 x-track-info=\"no\",B\nhttp://example.org/b\n#EXTINF:-1,C\nhttp://example.org/c\n";
+        let stations = parse_m3u(text).unwrap();
+        assert_eq!(stations[0].track_info.as_deref(), Some("yes"));
+        assert_eq!(stations[1].track_info.as_deref(), Some("no"));
+        assert_eq!(stations[2].track_info, None, "not checked: not known");
     }
 
     #[test]

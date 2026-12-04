@@ -11,6 +11,8 @@ use std::time::Duration;
 
 use tokio::sync::Notify;
 
+use super::tags::TrackInfo;
+
 /// A piece of the stream and the audio it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chunk {
@@ -18,6 +20,8 @@ pub struct Chunk {
     pub bytes: Vec<u8>,
     /// How long the audio in the bytes plays; zero for a header.
     pub duration: Duration,
+    /// The song that starts with this piece, when it is the first piece of one.
+    pub track: Option<Arc<TrackInfo>>,
 }
 
 #[derive(Debug, Default)]
@@ -149,6 +153,7 @@ mod tests {
         Chunk {
             bytes: vec![tag],
             duration: Duration::from_secs(seconds),
+            track: None,
         }
     }
 

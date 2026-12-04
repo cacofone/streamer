@@ -12,6 +12,9 @@ homepage.workspace = true
 name = "streamer-tui"
 path = "src/main.rs"
 
+[dev-dependencies]
+roxmltree = "0.21.2"
+
 [dependencies]
 cacofone-streamer-core.workspace = true
 clap = { version = "4.6.9", features = ["derive"] }

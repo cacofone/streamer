@@ -17,6 +17,7 @@ use super::http::{HttpClient, RequestOptions};
 use super::types::{Service, ServiceKind};
 use super::url::check_location;
 use crate::ssdp::message::default_user_agent;
+use crate::stream::TrackInfo;
 
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 
@@ -170,6 +171,21 @@ impl AvTransport {
         Ok(AvTransport { soap })
     }
 
+    /// Tells the renderer what to play, and what to show about it: see [`StreamMeta`].
+    pub async fn set_stream_meta(
+        &self,
+        stream_url: &str,
+        meta: &StreamMeta<'_>,
+    ) -> Result<(), ControlError> {
+        let metadata = didl_for_stream(stream_url, meta);
+        let arguments = format!(
+            "<InstanceID>0</InstanceID><CurrentURI>{}</CurrentURI><CurrentURIMetaData>{}</CurrentURIMetaData>",
+            escape(stream_url),
+            escape(&metadata)
+        );
+        self.instance_action("SetAVTransportURI", &arguments).await
+    }
+
     /// Tells the renderer what to play. `title` and `logo` are shown on the device.
     pub async fn set_stream(
         &self,
@@ -188,13 +204,13 @@ impl AvTransport {
         logo: Option<&str>,
         mime: Option<&str>,
     ) -> Result<(), ControlError> {
-        let metadata = didl_for_radio_typed(stream_url, title, logo, mime);
-        let arguments = format!(
-            "<InstanceID>0</InstanceID><CurrentURI>{}</CurrentURI><CurrentURIMetaData>{}</CurrentURIMetaData>",
-            escape(stream_url),
-            escape(&metadata)
-        );
-        self.instance_action("SetAVTransportURI", &arguments).await
+        let meta = StreamMeta {
+            station: title,
+            logo,
+            mime,
+            track: None,
+        };
+        self.set_stream_meta(stream_url, &meta).await
     }
 
     /// Loads a stream and plays it, and makes sure that it really plays.
@@ -236,7 +252,24 @@ impl AvTransport {
         mime: Option<&str>,
         timing: PlayTiming,
     ) -> Result<(), ControlError> {
-        self.set_stream_typed(stream_url, title, logo, mime).await?;
+        let meta = StreamMeta {
+            station: title,
+            logo,
+            mime,
+            track: None,
+        };
+        self.play_stream_meta(stream_url, &meta, timing).await
+    }
+
+    /// Like [`play_stream_typed`](Self::play_stream_typed), telling the renderer what to show
+    /// about the stream, the song included (see [`StreamMeta`]).
+    pub async fn play_stream_meta(
+        &self,
+        stream_url: &str,
+        meta: &StreamMeta<'_>,
+        timing: PlayTiming,
+    ) -> Result<(), ControlError> {
+        self.set_stream_meta(stream_url, meta).await?;
         // wait until the renderer has taken the new address
         let deadline = Instant::now() + timing.load_timeout;
         while Instant::now() < deadline {
@@ -487,6 +520,10 @@ pub struct PlaybackStatus {
     pub uri: Option<String>,
     /// The title from the device's metadata, if any.
     pub title: Option<String>,
+    /// The artist from the device's metadata, if any.
+    pub artist: Option<String>,
+    /// The album from the device's metadata, if any.
+    pub album: Option<String>,
     /// How far into the track, as `H:MM:SS`, if the device reports it.
     pub position: Option<String>,
     /// The length of the track, as `H:MM:SS`; `None` for a live stream or when unknown.
@@ -497,15 +534,18 @@ pub struct PlaybackStatus {
 pub fn parse_status(transport_info: &[u8], position_info: &[u8]) -> PlaybackStatus {
     let state = field(transport_info, "CurrentTransportState").unwrap_or_default();
     let uri = field(position_info, "TrackURI").filter(|u| u != "NOT_IMPLEMENTED");
-    let title = field(position_info, "TrackMetaData")
-        .filter(|m| m != "NOT_IMPLEMENTED")
-        .and_then(|didl| {
-            let doc = Document::parse(&didl).ok()?;
-            let node = doc
-                .descendants()
-                .find(|n| n.is_element() && n.tag_name().name() == "title")?;
-            clean(node.text()?)
-        });
+    // what the renderer says it plays: from the metadata it was given, or from the stream itself
+    // the metadata is longer than the other fields: a song with its album and genre does not fit
+    // in 500 characters, and a document that is cut is not a document
+    let didl = field_unlimited(position_info, "TrackMetaData").filter(|m| m != "NOT_IMPLEMENTED");
+    let in_didl = |name: &str| {
+        let doc = Document::parse(didl.as_deref()?).ok()?;
+        let node = doc
+            .descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == name)?;
+        clean(node.text()?)
+    };
+    let (title, artist, album) = (in_didl("title"), in_didl("artist"), in_didl("album"));
     PlaybackStatus {
         position: field(position_info, "RelTime").filter(|t| is_time(t)),
         duration: field(position_info, "TrackDuration").filter(|t| is_time(t)),
@@ -516,6 +556,8 @@ pub fn parse_status(transport_info: &[u8], position_info: &[u8]) -> PlaybackStat
         },
         uri,
         title,
+        artist,
+        album,
     }
 }
 
@@ -600,6 +642,80 @@ xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\
         escape(title),
         escape(stream_url)
     )
+}
+
+/// What a renderer is told to show about a stream.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StreamMeta<'a> {
+    /// The name of the station.
+    pub station: &'a str,
+    /// The address of the station's logo.
+    pub logo: Option<&'a str>,
+    /// The MIME type of the stream, when it is known.
+    pub mime: Option<&'a str>,
+    /// The song that plays, when the station said what it is. The renderer shows the song's
+    /// title and artist; the album falls back to the name of the station, so that this still
+    /// says where the song is from.
+    pub track: Option<&'a TrackInfo>,
+}
+
+/// DIDL-Lite metadata for a stream: the station, and the song when it is known.
+pub fn didl_for_stream(stream_url: &str, meta: &StreamMeta<'_>) -> String {
+    let mime = meta.mime.map_or_else(|| "*".to_string(), escape);
+    let element = |name: &str, value: &str| format!("<{name}>{}</{name}>", escape(value));
+    let track = meta.track.filter(|t| !t.is_empty());
+    let mut fields = String::new();
+    // the title is the song's title; when the station gives none, the station's own name
+    let title = track
+        .and_then(|t| t.title.as_deref())
+        .unwrap_or(meta.station);
+    fields.push_str(&element("dc:title", title));
+    if let Some(track) = track {
+        if let Some(artist) = &track.artist {
+            fields.push_str(&element("upnp:artist", artist));
+            fields.push_str(&element("dc:creator", artist));
+        }
+        // the album, or else the station: it stays visible what the song is played on
+        let album = track.album.as_deref().unwrap_or(meta.station);
+        fields.push_str(&element("upnp:album", album));
+        if let Some(date) = track.date.as_deref().and_then(didl_date) {
+            fields.push_str(&element("dc:date", &date));
+        }
+        if let Some(genre) = &track.genre {
+            fields.push_str(&element("upnp:genre", genre));
+        }
+    }
+    if let Some(logo) = meta.logo {
+        fields.push_str(&element("upnp:albumArtURI", logo));
+    }
+    format!(
+        "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" \
+xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
+xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\
+<item id=\"0\" parentID=\"-1\" restricted=\"1\">{fields}\
+<upnp:class>object.item.audioItem.audioBroadcast</upnp:class>\
+<res protocolInfo=\"http-get:*:{mime}:*\">{}</res></item></DIDL-Lite>",
+        escape(stream_url)
+    )
+}
+
+/// A date for DIDL-Lite, which wants `YYYY-MM-DD`: a year alone is the first of January, and
+/// what is not a date at all is left out.
+fn didl_date(date: &str) -> Option<String> {
+    let date = date.trim();
+    let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
+    match date.len() {
+        4 if digits(date) => Some(format!("{date}-01-01")),
+        10 if date.as_bytes()[4] == b'-'
+            && date.as_bytes()[7] == b'-'
+            && digits(&date[..4])
+            && digits(&date[5..7])
+            && digits(&date[8..]) =>
+        {
+            Some(date.to_string())
+        }
+        _ => None,
+    }
 }
 
 /// Escapes text for use in XML content or attribute values.
@@ -698,6 +814,146 @@ http-get:*:audio/FLAC:*,http-get:*:audio/flac:*,junk";
         // a hostile type cannot break out of the attribute
         let evil = didl_for_radio_typed("http://x/s", "T", None, Some("\"><x/>"));
         assert!(Document::parse(&evil).is_ok());
+    }
+
+    fn song() -> TrackInfo {
+        TrackInfo {
+            artist: Some("Thompson Twins".to_string()),
+            title: Some("Hold Me Now".to_string()),
+            album: Some("Greatest Hits".to_string()),
+            date: Some("1996".to_string()),
+            genre: Some("Pop Rock".to_string()),
+        }
+    }
+
+    fn element<'a>(doc: &'a Document, name: &str) -> Option<&'a str> {
+        doc.descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == name)
+            .and_then(|n| n.text())
+    }
+
+    #[test]
+    fn the_song_is_told_to_the_renderer_with_the_station() {
+        let track = song();
+        let meta = StreamMeta {
+            station: "Radio Calico",
+            logo: Some("http://example.org/logo.png"),
+            mime: Some("audio/flac"),
+            track: Some(&track),
+        };
+        let didl = didl_for_stream("http://x/s.flac", &meta);
+        let doc = Document::parse(&didl).expect("well formed");
+        assert_eq!(element(&doc, "title"), Some("Hold Me Now"));
+        assert_eq!(element(&doc, "artist"), Some("Thompson Twins"));
+        assert_eq!(element(&doc, "creator"), Some("Thompson Twins"));
+        assert_eq!(element(&doc, "album"), Some("Greatest Hits"));
+        assert_eq!(
+            element(&doc, "date"),
+            Some("1996-01-01"),
+            "DIDL-Lite wants a full date"
+        );
+        assert_eq!(element(&doc, "genre"), Some("Pop Rock"));
+        assert_eq!(
+            element(&doc, "albumArtURI"),
+            Some("http://example.org/logo.png")
+        );
+        assert!(didl.contains("http-get:*:audio/flac:*"));
+    }
+
+    #[test]
+    fn without_a_song_the_station_is_what_is_told() {
+        let meta = StreamMeta {
+            station: "Radio Calico",
+            ..StreamMeta::default()
+        };
+        let didl = didl_for_stream("http://x/s", &meta);
+        let doc = Document::parse(&didl).unwrap();
+        assert_eq!(element(&doc, "title"), Some("Radio Calico"));
+        assert_eq!(element(&doc, "artist"), None);
+        assert_eq!(element(&doc, "album"), None);
+        // an empty song is no song
+        let empty = TrackInfo::default();
+        let meta = StreamMeta {
+            station: "Radio Calico",
+            track: Some(&empty),
+            ..StreamMeta::default()
+        };
+        assert_eq!(didl_for_stream("http://x/s", &meta), didl);
+    }
+
+    #[test]
+    fn what_the_station_does_not_say_is_filled_in_from_the_station() {
+        // a station that puts it all in the title: no artist, no album
+        let track = TrackInfo {
+            title: Some("Three Days Grace - Break".to_string()),
+            ..TrackInfo::default()
+        };
+        let meta = StreamMeta {
+            station: "BDPST Rock",
+            track: Some(&track),
+            ..StreamMeta::default()
+        };
+        let doc_text = didl_for_stream("http://x/s", &meta);
+        let doc = Document::parse(&doc_text).unwrap();
+        assert_eq!(element(&doc, "title"), Some("Three Days Grace - Break"));
+        assert_eq!(element(&doc, "artist"), None);
+        assert_eq!(
+            element(&doc, "album"),
+            Some("BDPST Rock"),
+            "so the station still shows"
+        );
+        assert_eq!(element(&doc, "date"), None);
+    }
+
+    #[test]
+    fn a_song_cannot_break_out_of_the_metadata() {
+        let track = TrackInfo {
+            artist: Some("</upnp:artist><evil/>".to_string()),
+            title: Some("a & b <c>".to_string()),
+            album: Some("\"quoted\"".to_string()),
+            ..TrackInfo::default()
+        };
+        let meta = StreamMeta {
+            station: "S",
+            track: Some(&track),
+            ..StreamMeta::default()
+        };
+        let didl = didl_for_stream("http://x/s?a=1&b=2", &meta);
+        let doc = Document::parse(&didl).expect("still well formed");
+        assert!(!didl.contains("<evil/>"));
+        assert_eq!(element(&doc, "title"), Some("a & b <c>"));
+    }
+
+    #[test]
+    fn dates_are_made_into_dates_and_other_text_is_left_out() {
+        assert_eq!(didl_date("1996").as_deref(), Some("1996-01-01"));
+        assert_eq!(didl_date("2021-05-17").as_deref(), Some("2021-05-17"));
+        assert_eq!(didl_date(" 1996 ").as_deref(), Some("1996-01-01"));
+        for bad in ["", "96", "02/2022", "1996-5-1", "last year", "19960"] {
+            assert_eq!(didl_date(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_artist_and_album_that_a_renderer_reports_are_read() {
+        let info = br#"<s:Envelope xmlns:s="x"><s:Body><u:R xmlns:u="y"><CurrentTransportState>PLAYING</CurrentTransportState></u:R></s:Body></s:Envelope>"#;
+        let track = song();
+        let meta = StreamMeta {
+            station: "Radio Calico",
+            track: Some(&track),
+            ..StreamMeta::default()
+        };
+        let didl = escape(&didl_for_stream("http://x/s", &meta));
+        let position = format!(
+            r#"<s:Envelope xmlns:s="x"><s:Body><u:R xmlns:u="y"><TrackURI>http://x/s</TrackURI><TrackMetaData>{didl}</TrackMetaData></u:R></s:Body></s:Envelope>"#
+        );
+        let status = parse_status(info, position.as_bytes());
+        assert_eq!(status.title.as_deref(), Some("Hold Me Now"));
+        assert_eq!(status.artist.as_deref(), Some("Thompson Twins"));
+        assert_eq!(status.album.as_deref(), Some("Greatest Hits"));
+        // a renderer that says nothing about them
+        let status = parse_status(info, b"");
+        assert_eq!((status.artist, status.album), (None, None));
     }
 
     #[test]

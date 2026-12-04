@@ -9,6 +9,7 @@
 //! - [`plan`] decides, from what a renderer can play, whether a stream goes to it as it is or
 //!   through a [`relay`].
 //! - [`fifo`] is the buffer between a station and a renderer, counted in seconds of audio.
+//! - [`tags`] reads what a station says about the song that is playing.
 //! - [`relay`] is a small server on the local network that serves a converted stream to one
 //!   renderer.
 
@@ -19,12 +20,14 @@ pub mod ogg;
 pub mod plan;
 pub mod probe;
 pub mod relay;
+pub mod tags;
 
 pub use client::{StreamClient, StreamResponse};
 pub use flac::{FlacRewrapper, FlacStreamInfo};
 pub use plan::{Plan, decide};
 pub use probe::{Container, ProbeOptions, StreamInfo, probe};
 pub use relay::{BufferConfig, BufferStatus, Conversion, Relay, RelayControl};
+pub use tags::{TrackInfo, clean_value};
 
 /// Why a stream could not be fetched, read or served.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

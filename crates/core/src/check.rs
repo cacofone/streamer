@@ -151,6 +151,13 @@ pub fn attributes(
                     info.container.label().to_string(),
                 ));
             }
+            // whether the stream names its songs, for the kinds of stream that are looked at
+            if let Some(names) = info.names_songs() {
+                attributes.push((
+                    "x-track-info".to_string(),
+                    if names { "yes" } else { "no" }.to_string(),
+                ));
+            }
             attributes.push(("x-status".to_string(), "ok".to_string()));
         }
         Err(error) => attributes.push(("x-status".to_string(), describe(error))),
@@ -168,6 +175,7 @@ pub fn apply(station: &mut Station, attributes: &[(String, String)]) {
             "tvg-desc" => station.description = value,
             "x-container" => station.container = value,
             "x-status" => station.status = value,
+            "x-track-info" => station.track_info = value,
             "x-checked" => station.checked = value,
             _ => {}
         }
@@ -220,6 +228,7 @@ mod tests {
             channels: Some(2),
             bits_per_sample: bits,
             bitrate_kbps: kbps,
+            track: None,
         }
     }
 
@@ -280,6 +289,77 @@ mod tests {
                 ("x-checked".to_string(), "2026-12-04".to_string())
             ]
         );
+    }
+
+    fn named(headline_artist: Option<&str>, title: Option<&str>) -> StreamInfo {
+        let mut stream = info(Some(16), Some(44_100), None);
+        stream.track = Some(crate::stream::TrackInfo {
+            artist: headline_artist.map(str::to_string),
+            title: title.map(str::to_string),
+            ..Default::default()
+        });
+        stream
+    }
+
+    #[test]
+    fn a_stream_that_names_its_songs_is_recorded_as_such() {
+        let station = Station::default();
+        let attributes = |stream: StreamInfo| attributes(&station, &Ok(stream), "2026-12-04");
+        let value = |attributes: &[(String, String)]| {
+            attributes
+                .iter()
+                .find(|(key, _)| key == "x-track-info")
+                .map(|(_, value)| value.clone())
+        };
+        // an artist, or a title, or both: it names its songs
+        assert_eq!(
+            value(&attributes(named(Some("A"), Some("B")))).as_deref(),
+            Some("yes")
+        );
+        assert_eq!(
+            value(&attributes(named(None, Some("Artist - Song")))).as_deref(),
+            Some("yes")
+        );
+        assert_eq!(
+            value(&attributes(named(Some("A"), None))).as_deref(),
+            Some("yes")
+        );
+        // nothing, or only what says nothing: it does not
+        assert_eq!(value(&attributes(named(None, None))).as_deref(), Some("no"));
+        let mut quiet = info(Some(16), Some(44_100), None);
+        quiet.track = None;
+        assert_eq!(value(&attributes(quiet)).as_deref(), Some("no"));
+    }
+
+    #[test]
+    fn a_kind_of_stream_that_is_not_looked_at_says_nothing_about_songs() {
+        let mut mp3 = info(None, None, Some(128));
+        mp3.container = Container::Mp3;
+        let attributes = attributes(&Station::default(), &Ok(mp3), "2026-12-04");
+        assert!(attributes.iter().all(|(key, _)| key != "x-track-info"));
+    }
+
+    #[test]
+    fn a_failed_check_keeps_what_was_known_about_songs() {
+        let station = Station {
+            track_info: Some("yes".to_string()),
+            ..Station::default()
+        };
+        let attributes = attributes(&station, &Err(StreamError::Status(403)), "2026-12-04");
+        assert!(attributes.iter().all(|(key, _)| key != "x-track-info"));
+        let mut changed = station.clone();
+        apply(&mut changed, &attributes);
+        assert_eq!(changed.track_info.as_deref(), Some("yes"));
+    }
+
+    #[test]
+    fn the_answer_is_applied_to_the_station() {
+        let mut station = Station::default();
+        apply(
+            &mut station,
+            &[("x-track-info".to_string(), "no".to_string())],
+        );
+        assert_eq!(station.track_info.as_deref(), Some("no"));
     }
 
     #[test]

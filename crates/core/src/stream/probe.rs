@@ -15,7 +15,7 @@ use super::flac::FlacStreamInfo;
 use super::ogg::PageReader;
 
 /// How much of the start of the stream is looked at.
-const HEAD_BYTES: usize = 16 * 1024;
+const HEAD_BYTES: usize = 32 * 1024;
 /// The start of a measurement is not counted: servers send a burst of buffered data first.
 const WARMUP: Duration = Duration::from_millis(1500);
 
@@ -217,6 +217,22 @@ pub struct StreamInfo {
     pub bits_per_sample: Option<u8>,
     /// The measured bitrate in kilobits per second, when it was measured.
     pub bitrate_kbps: Option<u32>,
+    /// What the stream says about the song that plays, when it says anything. Only looked for in
+    /// Ogg FLAC streams, which say it in the first bytes.
+    pub track: Option<super::tags::TrackInfo>,
+}
+
+impl StreamInfo {
+    /// Whether the stream names its songs: `Some(true)` when it says an artist or a title,
+    /// `Some(false)` when it is a kind of stream that is looked at and says neither, and `None`
+    /// when this kind of stream is not looked at (so nothing is known).
+    pub fn names_songs(&self) -> Option<bool> {
+        (self.container == Container::OggFlac).then(|| {
+            self.track
+                .as_ref()
+                .is_some_and(|track| track.headline().is_some())
+        })
+    }
 }
 
 /// How [`probe`] works.
@@ -317,7 +333,17 @@ pub async fn probe(
             detected.channels,
         )
     });
+    // an Ogg FLAC stream says what the song is before the first frame of it: the tags are in
+    // the start that was read
+    let track = (detected.container == Container::OggFlac)
+        .then(|| {
+            let mut rewrapper = super::flac::FlacRewrapper::new();
+            let _ = rewrapper.push_frames(&head);
+            rewrapper.announced_track().cloned()
+        })
+        .flatten();
     Ok(StreamInfo {
+        track,
         url: response.url.to_string(),
         container: detected.container,
         content_type: response.content_type.clone(),

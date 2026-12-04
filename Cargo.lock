@@ -266,6 +266,7 @@ dependencies = [
  "cacofone-streamer-core",
  "clap",
  "ratatui",
+ "roxmltree",
  "tokio",
  "tracing",
  "tracing-subscriber",

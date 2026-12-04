@@ -4,7 +4,7 @@
 use crate::glyphs::Glyphs;
 use streamer_core::playlist::Station;
 use streamer_core::renderer::{Playback, Renderer};
-use streamer_core::stream::{BufferStatus, RelayControl};
+use streamer_core::stream::{BufferStatus, RelayControl, TrackInfo};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::widgets::ListState;
@@ -66,6 +66,9 @@ pub enum Msg {
         updates: Vec<(String, Vec<(String, String)>)>,
         ok: usize,
         failed: usize,
+        /// What was found, when a single station was checked: its quality, what it is, and
+        /// whether it names its songs, with the song that it said as an example.
+        detail: Option<String>,
         /// Whether the playlist was changed, or why it could not be written.
         saved: Result<bool, String>,
     },
@@ -99,7 +102,7 @@ pub fn resolve_station<'a>(
 }
 
 /// An address without its query.
-fn without_query(address: &str) -> &str {
+pub fn without_query(address: &str) -> &str {
     address.split('?').next().unwrap_or(address)
 }
 
@@ -122,6 +125,9 @@ pub struct Playing {
     pub title: Option<String>,
     /// The stream URL, as the renderer reports it.
     pub uri: Option<String>,
+    /// The song, as the renderer reports it: for a stream that goes straight to the renderer,
+    /// which reads what the station says itself. A relayed stream's song is `App::track`.
+    pub track: Option<TrackInfo>,
     /// The address (in the playlist) of the station that is loaded, when it is one of them.
     pub station_url: Option<String>,
     /// The audio quality from the playlist, such as `24-bit/192 kHz | ~5580 kbps`.
@@ -173,6 +179,9 @@ pub struct App {
     pub relay_control: Option<RelayControl>,
     /// How full the buffer of the relay is, when there is one. Read again before every draw.
     pub buffer: Option<BufferStatus>,
+    /// The song that is heard, from the relay, when the stream goes through one. Read again
+    /// before every draw, because a song changes at a moment of its own.
+    pub track: Option<TrackInfo>,
     /// Which frame of the spinner is shown; it advances while something is loading.
     pub spinner_frame: usize,
     /// A check of streams is running: (done, total).
@@ -208,6 +217,7 @@ impl App {
             resuming: false,
             relay_control: None,
             buffer: None,
+            track: None,
             spinner_frame: 0,
             checking: None,
             playing: None,
@@ -251,6 +261,28 @@ impl App {
             (true, false, true) => Some("playing"),
             _ => None,
         }
+    }
+
+    /// The song to show.
+    ///
+    /// A stream that goes through the relay has its song from the relay, which read it from the
+    /// stream, and only from there: what the renderer reports back is what it was told, which
+    /// is the name of the station when the station says no song, and that is no song. For a stream
+    /// that goes straight to the renderer, it is what the renderer reports, which it read from
+    /// the stream itself.
+    pub fn current_track(&self) -> Option<&TrackInfo> {
+        // a song with nothing in it is no song
+        if let Some(song) = self.track.as_ref().filter(|t| !t.is_empty()) {
+            return Some(song);
+        }
+        if self.relay_control.is_some() {
+            // through the relay: what the renderer reports is only what it was told
+            return None;
+        }
+        self.playing
+            .as_ref()
+            .and_then(|p| p.track.as_ref())
+            .filter(|t| !t.is_empty())
     }
 
     /// Whether the renderer is playing.
@@ -361,6 +393,7 @@ impl App {
                             // station has one only if it needs one, and tells when it has
                             app.relay_control = None;
                             app.buffer = None;
+                            app.track = None;
                             Command::Play(station)
                         })
                         .into_iter()
@@ -372,6 +405,11 @@ impl App {
             KeyCode::Char('p') => {
                 if self.starting.is_some() {
                     // nothing to pause or resume yet
+                    return Vec::new();
+                }
+                if self.resuming {
+                    // a second resume would start the stream again while it is starting again
+                    self.info("Already resuming");
                     return Vec::new();
                 }
                 let command = if self.is_playing() {
@@ -552,6 +590,7 @@ impl App {
                 updates,
                 ok,
                 failed,
+                detail,
                 saved,
             } => {
                 self.checking = None;
@@ -560,9 +599,11 @@ impl App {
                         streamer_core::check::apply(station, attributes);
                     }
                 }
-                let counts = match failed {
-                    0 => format!("Checked {ok}"),
-                    _ => format!("Checked {}: {ok} ok, {failed} not readable", ok + failed),
+                let counts = match (detail, failed) {
+                    // one station: what was found, so that the answer is on the screen
+                    (Some(detail), _) => detail,
+                    (None, 0) => format!("Checked {ok}"),
+                    (None, _) => format!("Checked {}: {ok} ok, {failed} not readable", ok + failed),
                 };
                 match saved {
                     Ok(true) => self.info(format!("{counts}. Playlist updated")),
@@ -732,6 +773,7 @@ mod tests {
     fn p_pauses_when_playing_and_resumes_otherwise() {
         let mut app = app_with_renderer();
         assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Resume]);
+        app.resuming = false; // the resume is over
         app.playing = Some(Playing {
             state: "PLAYING".to_string(),
             ..Playing::default()
@@ -970,6 +1012,7 @@ mod tests {
             )],
             ok: 2,
             failed: 1,
+            detail: None,
             saved: Ok(true),
         });
         assert_eq!(app.checking, None);
@@ -996,6 +1039,7 @@ mod tests {
             )],
             ok: 1,
             failed: 0,
+            detail: None,
             saved: Err("permission denied".to_string()),
         });
         assert!(app.notice.as_ref().unwrap().error);
@@ -1012,6 +1056,27 @@ mod tests {
             app.checking.is_some(),
             "a new check can start after a failure"
         );
+    }
+
+    #[test]
+    fn the_status_line_gives_what_a_check_of_one_station_found() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('c')));
+        app.on_msg(Msg::Checked {
+            updates: vec![],
+            ok: 1,
+            failed: 0,
+            detail: Some(
+                "Jazz: 24-bit/96 kHz, Ogg FLAC, song information: yes (A – B)".to_string(),
+            ),
+            saved: Ok(true),
+        });
+        let notice = app.notice.as_ref().unwrap();
+        assert_eq!(
+            notice.text,
+            "Jazz: 24-bit/96 kHz, Ogg FLAC, song information: yes (A – B). Playlist updated"
+        );
+        assert!(!notice.error);
     }
 
     #[test]
@@ -1229,6 +1294,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn through_the_relay_what_the_renderer_reports_is_never_the_song() {
+        let (_relay, control) = a_relay_control().await;
+        let mut app = app_with_renderer();
+        app.relay_control = Some(control);
+        // the renderer says what it was told: the name of the station, as a title
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            track: Some(TrackInfo {
+                title: Some("Radio Calico".to_string()),
+                album: Some("Radio Calico".to_string()),
+                ..TrackInfo::default()
+            }),
+            ..Playing::default()
+        });
+        // the relay has no song (the station names none): nothing is shown
+        app.track = None;
+        assert!(app.current_track().is_none(), "the echo is not a song");
+        app.track = Some(TrackInfo::default());
+        assert!(app.current_track().is_none());
+        // the relay has one: that is the song
+        app.track = Some(TrackInfo {
+            title: Some("Hold Me Now".to_string()),
+            ..TrackInfo::default()
+        });
+        assert_eq!(
+            app.current_track().unwrap().title.as_deref(),
+            Some("Hold Me Now")
+        );
+    }
+
+    #[tokio::test]
     async fn the_buffer_is_taken_as_soon_as_the_relay_exists() {
         let (_relay, control) = a_relay_control().await;
         let mut app = app_with_renderer();
@@ -1384,6 +1480,70 @@ mod tests {
         assert!(app.notice.is_some());
         app.on_key(key(KeyCode::Down));
         assert!(app.notice.is_none());
+    }
+
+    #[test]
+    fn a_second_press_of_p_while_resuming_does_not_start_a_second_resume() {
+        // seen in a log: two presses 2 seconds apart started the stream twice
+        let mut app = playing_station("Jazz");
+        app.playing.as_mut().unwrap().state = "PAUSED_PLAYBACK".to_string();
+        assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Resume]);
+        assert!(app.resuming);
+        assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
+        assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
+        assert!(app.resuming, "the first resume goes on");
+        // told on the status line, as information
+        // (the notice goes away with the next key, so look at it right after a press)
+        app.on_key(key(KeyCode::Char('p')));
+        assert_eq!(app.notice.as_ref().unwrap().text, "Already resuming");
+        assert!(!app.notice.as_ref().unwrap().error);
+        // when it is done, p works again
+        app.on_msg(Msg::Done("Playing".to_string()));
+        assert!(!app.resuming);
+    }
+
+    #[test]
+    fn starting_a_station_clears_the_song_of_the_old_one() {
+        let mut app = playing_station("Jazz");
+        app.track = Some(TrackInfo {
+            title: Some("Old Song".to_string()),
+            ..TrackInfo::default()
+        });
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        assert!(app.track.is_none());
+    }
+
+    #[test]
+    fn the_song_comes_from_the_relay_or_else_from_what_the_renderer_reports() {
+        let mut app = app_with_renderer();
+        assert!(app.current_track().is_none());
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            track: Some(TrackInfo {
+                title: Some("Reported".to_string()),
+                ..TrackInfo::default()
+            }),
+            ..Playing::default()
+        });
+        assert_eq!(
+            app.current_track().unwrap().title.as_deref(),
+            Some("Reported")
+        );
+        app.track = Some(TrackInfo {
+            title: Some("From the relay".to_string()),
+            ..TrackInfo::default()
+        });
+        assert_eq!(
+            app.current_track().unwrap().title.as_deref(),
+            Some("From the relay")
+        );
+        // a song with nothing in it is none
+        app.track = Some(TrackInfo::default());
+        assert_eq!(
+            app.current_track().unwrap().title.as_deref(),
+            Some("Reported")
+        );
     }
 
     #[test]

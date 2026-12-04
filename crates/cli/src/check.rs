@@ -52,6 +52,10 @@ struct Line<'a> {
     sample_rate: Option<u32>,
     channels: Option<u8>,
     bitrate_kbps: Option<u32>,
+    /// Whether the stream names its songs; `null` when this kind of stream is not looked at.
+    names_songs: Option<bool>,
+    /// The song the stream announced when it was checked, as an example.
+    song: Option<String>,
     content_type: Option<&'a str>,
     playlist_says: Option<&'a str>,
 }
@@ -124,6 +128,10 @@ pub async fn run<O: Write, E: Write>(
                 sample_rate: info.and_then(|i| i.sample_rate),
                 channels: info.and_then(|i| i.channels),
                 bitrate_kbps: info.and_then(|i| i.bitrate_kbps),
+                names_songs: info.and_then(|i| i.names_songs()),
+                song: info
+                    .and_then(|i| i.track.as_ref())
+                    .and_then(streamer_core::stream::TrackInfo::headline),
                 content_type: info.and_then(|i| i.content_type.as_deref()),
                 playlist_says: c.station.description.as_deref(),
             };
@@ -156,13 +164,33 @@ pub async fn run<O: Write, E: Write>(
     Ok(())
 }
 
+/// Whether a stream names its songs, for the table: `yes` and the song it said, `no`, or `-` for
+/// a kind of stream that is not looked at.
+fn songs_text(info: &streamer_core::stream::probe::StreamInfo) -> String {
+    match info.names_songs() {
+        Some(true) => {
+            let song = info
+                .track
+                .as_ref()
+                .and_then(streamer_core::stream::TrackInfo::headline)
+                .unwrap_or_default();
+            // a short example, so that the table stays a table
+            let song: String = song.chars().take(32).collect();
+            format!("yes ({song})")
+        }
+        Some(false) => "no".to_string(),
+        None => "-".to_string(),
+    }
+}
+
 fn table<O: Write>(checked: &[Checked], out: &mut O) -> Result<(), CliError> {
-    let mut rows: Vec<[String; 6]> = vec![[
+    let mut rows: Vec<[String; 7]> = vec![[
         "#".into(),
         "NAME".into(),
         "CONTAINER".into(),
         "QUALITY".into(),
         "KBPS".into(),
+        "SONGS".into(),
         "RESULT".into(),
     ]];
     for c in checked {
@@ -192,6 +220,7 @@ fn table<O: Write>(checked: &[Checked], out: &mut O) -> Result<(), CliError> {
                         quality
                     },
                     info.bitrate_kbps.map_or("-".into(), |k| k.to_string()),
+                    songs_text(info),
                     result,
                 ]
             }
@@ -201,12 +230,13 @@ fn table<O: Write>(checked: &[Checked], out: &mut O) -> Result<(), CliError> {
                 "-".into(),
                 "-".into(),
                 "-".into(),
+                "-".into(),
                 describe(error),
             ],
         };
         rows.push(row);
     }
-    let widths: Vec<usize> = (0..5)
+    let widths: Vec<usize> = (0..6)
         .map(|i| rows.iter().map(|r| r[i].chars().count()).max().unwrap_or(0))
         .collect();
     for row in &rows {

@@ -14,7 +14,7 @@ use crate::stream::probe::{Container, ProbeOptions, probe};
 use crate::stream::{BufferConfig, BufferStatus, Relay, RelayControl, StreamClient, StreamError};
 use crate::upnp::{
     AvTransport, ConnectionManager, ControlError, DescriptionClient, FetchConfig, PlayTiming,
-    RenderingControl, ServiceKind,
+    RenderingControl, ServiceKind, StreamMeta,
 };
 
 /// A renderer that can be controlled.
@@ -245,14 +245,21 @@ impl Renderer {
             timing.start_timeout += buffer.prefill;
             timing.load_timeout += buffer.prefill;
         }
+        // The station says what the song is soon after it is connected to, while the renderer is
+        // loading anyway (it waits for the buffer): the renderer is told the song along with
+        // the station, so that it can show both. A stream that says nothing costs a short wait.
+        let track = match relay.control() {
+            Some(control) => control.wait_for_track(Duration::from_millis(1500)).await,
+            None => None,
+        };
+        let meta = StreamMeta {
+            station: &station.name,
+            logo: station.logo.as_deref(),
+            mime: Some(mime),
+            track: track.as_ref(),
+        };
         self.transport
-            .play_stream_typed(
-                relay.url(),
-                &station.name,
-                station.logo.as_deref(),
-                Some(mime),
-                timing,
-            )
+            .play_stream_meta(relay.url(), &meta, timing)
             .await?;
         let note = match conversion {
             crate::stream::Conversion::OggFlacToFlac => {
@@ -406,14 +413,16 @@ pub async fn resume_relayed(
     let _ = transport.stop().await;
     let url = control.fresh_url();
     tracing::debug!(%url, "resume: loading the stream again");
+    // the song at the live edge is what plays when the stream starts
+    let track = control.latest_track();
+    let meta = StreamMeta {
+        station: &station.name,
+        logo: station.logo.as_deref(),
+        mime: Some("audio/flac"),
+        track: track.as_ref(),
+    };
     let result = transport
-        .play_stream_typed(
-            &url,
-            &station.name,
-            station.logo.as_deref(),
-            Some("audio/flac"),
-            PlayTiming::default(),
-        )
+        .play_stream_meta(&url, &meta, PlayTiming::default())
         .await;
     tracing::debug!(ok = result.is_ok(), "resume: the renderer was told to play");
     result

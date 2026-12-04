@@ -15,6 +15,8 @@ const OGG_880: &[u8] = include_bytes!("fixtures/flac/tone880.oga");
 const CHAINED: &[u8] = include_bytes!("fixtures/flac/chained.oga");
 const FLAC_440: &[u8] = include_bytes!("fixtures/flac/tone440.flac");
 const FLAC_880: &[u8] = include_bytes!("fixtures/flac/tone880.flac");
+/// Two songs of 0.4 seconds, each with what the station says about it (artist, title and so on).
+const SONGS: &[u8] = include_bytes!("fixtures/flac/songs.oga");
 /// Three seconds of audio in frames of 72 ms.
 const TONE_3S: &[u8] = include_bytes!("fixtures/flac/tone8k_3s.oga");
 const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -1159,4 +1161,115 @@ async fn a_resume_ends_the_connection_of_the_paused_renderer() {
     let fresh = Taker::connect(&control.fresh_url()).await;
     fresh.wait_for_the_first_bytes().await;
     assert_eq!(&fresh.body()[..4], b"fLaC");
+}
+
+#[tokio::test]
+async fn the_relay_knows_the_song_the_station_announced_before_anyone_listens() {
+    let (source, _) = live_station(vec![SONGS]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(300, 200)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    // the station sent both songs at once: the one announced last is at the live edge
+    let song = control.wait_for_track(Duration::from_secs(3)).await;
+    assert!(song.is_some());
+    wait_until("the second song", || {
+        control.latest_track().and_then(|t| t.headline()).as_deref()
+            == Some("Three Days Grace - Break")
+    })
+    .await;
+    // but nothing is heard yet: no renderer is listening
+    assert_eq!(control.track(), None);
+}
+
+#[tokio::test]
+async fn a_song_is_shown_when_it_is_heard_and_not_when_it_arrives() {
+    let (source, _) = live_station(vec![SONGS]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(300, 200)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    wait_until("both songs to be announced", || {
+        control.latest_track().and_then(|t| t.headline()).as_deref()
+            == Some("Three Days Grace - Break")
+    })
+    .await;
+
+    let client = Taker::connect(relay.url()).await;
+    client.wait_for_the_first_bytes().await;
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    // the first song plays now. The second has long arrived, and must not be shown yet
+    let heard = control.track().expect("the first song");
+    assert_eq!(
+        heard.headline().as_deref(),
+        Some("Thompson Twins – Hold Me Now")
+    );
+    assert_eq!(heard.album.as_deref(), Some("Greatest Hits"));
+    assert_eq!(heard.date.as_deref(), Some("1996"));
+    assert_eq!(heard.genre.as_deref(), Some("Pop Rock"));
+
+    // after the first 0.4 seconds the second song is heard
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    let heard = control.track().expect("the second song");
+    assert_eq!(
+        heard.headline().as_deref(),
+        Some("Three Days Grace - Break")
+    );
+}
+
+#[tokio::test]
+async fn a_stream_that_says_nothing_about_its_songs_has_none() {
+    let (source, _) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(300, 200)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    let client = Taker::connect(relay.url()).await;
+    client.wait_for_the_first_bytes().await;
+    assert_eq!(
+        control.wait_for_track(Duration::from_millis(500)).await,
+        None
+    );
+    assert_eq!(control.track(), None);
+}
+
+#[tokio::test]
+async fn a_pause_and_a_resume_forget_the_song() {
+    let (source, _) = live_station(vec![SONGS]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(300, 200)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    let client = Taker::connect(relay.url()).await;
+    client.wait_for_the_first_bytes().await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(control.track().is_some());
+    // the stream is paused: the song that was heard is not heard any more
+    control.pause().await;
+    assert_eq!(control.track(), None);
+    assert_eq!(control.latest_track(), None);
 }
