@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use clap::{Args, ValueEnum};
 use streamer_core::ssdp::discovery::{Tuning, discover_once_tuned};
-use streamer_core::ssdp::{Discovery, DiscoveryConfig, SearchTarget, SsdpError};
+use streamer_core::ssdp::{Device, Discovery, DiscoveryConfig, SearchTarget, SsdpError};
+use streamer_core::upnp::{DescriptionClient, FetchConfig};
 
-use crate::output::{device_json, device_table, event_json, event_text};
+use crate::output::{NamedDevice, device_json, device_table, event_json, event_text};
 
 /// What went wrong while running a command.
 #[derive(Debug, thiserror::Error)]
@@ -48,6 +49,10 @@ pub struct DiscoverArgs {
     /// Only use this network interface (name or IPv4 address); repeat for several
     #[arg(long = "interface", value_name = "NAME_OR_IP")]
     pub interfaces: Vec<String>,
+
+    /// Also show the description URL and the server header of each device
+    #[arg(long, short)]
+    pub long: bool,
 
     /// Print one JSON object per line instead of a table
     #[arg(long)]
@@ -134,15 +139,64 @@ async fn once<O: Write, E: Write>(
         writeln!(err, "No devices found.")?;
         return Ok(());
     }
+    let devices = name_devices(devices).await;
     if args.json {
         for device in &devices {
             writeln!(out, "{}", device_json(device))?;
         }
     } else {
-        writeln!(out, "{}", device_table(&devices))?;
+        writeln!(out, "{}", device_table(&devices, args.long))?;
     }
     out.flush()?;
     Ok(())
+}
+
+/// Fetches the description of every device to learn its name and model. A device whose
+/// description cannot be fetched is listed without them. Devices that share a description
+/// (a box that is both server and renderer) cause one fetch.
+async fn name_devices(devices: Vec<Device>) -> Vec<NamedDevice> {
+    let config = FetchConfig {
+        total_timeout: Duration::from_secs(3),
+        ..FetchConfig::default()
+    };
+    let Ok(client) = DescriptionClient::new(config) else {
+        return devices.into_iter().map(NamedDevice::unnamed).collect();
+    };
+    let mut tasks = tokio::task::JoinSet::new();
+    let mut locations: Vec<(String, String)> = Vec::new();
+    for device in &devices {
+        let key = (device.location.clone(), device.address.clone());
+        if !locations.contains(&key) {
+            locations.push(key.clone());
+            let client = client.clone();
+            tasks.spawn(async move {
+                let result = client.fetch(&key.0, &key.1).await.ok();
+                (key, result)
+            });
+        }
+    }
+    let mut descriptions = Vec::new();
+    while let Some(Ok(done)) = tasks.join_next().await {
+        descriptions.push(done);
+    }
+    devices
+        .into_iter()
+        .map(|device| {
+            let description = descriptions
+                .iter()
+                .find(|((location, address), _)| {
+                    *location == device.location && *address == device.address
+                })
+                .and_then(|(_, description)| description.as_ref());
+            // the device's own node, or else the root device
+            let node = description.map(|d| d.find(&device.uuid).unwrap_or(&d.root));
+            NamedDevice {
+                name: node.map(|n| n.friendly_name.clone()),
+                model: node.and_then(|n| n.model_name.clone()),
+                device,
+            }
+        })
+        .collect()
 }
 
 async fn watch<O: Write, E: Write>(
@@ -343,11 +397,59 @@ mod tests {
         result.unwrap();
         let lines: Vec<&str> = out.lines().collect();
         assert_eq!(lines.len(), 2, "header and one device: {out:?}");
-        assert!(lines[0].starts_with("KIND"));
-        assert!(lines[1].starts_with("renderer"));
-        assert!(lines[1].contains("127.0.0.1") && lines[1].contains("dev1"));
-        assert!(lines[1].ends_with("Test/1.0"));
+        assert!(lines[0].starts_with("NAME"));
+        // the test device has no reachable description, so its name is a dash
+        assert!(lines[1].starts_with("-  "));
+        assert!(lines[1].contains("renderer") && lines[1].contains("127.0.0.1"));
+        assert!(lines[1].ends_with("dev1"));
+        assert!(!lines[0].contains("SERVER"));
         assert!(err.contains("Searching for 1 seconds"));
+    }
+
+    #[tokio::test]
+    async fn the_long_table_shows_the_server() {
+        let (addr, device) = fake_device("dev1").await;
+        let (result, out, _) = run_capturing(
+            &loopback_args(&["--long"]),
+            tuning(addr),
+            std::future::pending(),
+        )
+        .await;
+        device.abort();
+
+        result.unwrap();
+        let header = out.lines().next().unwrap();
+        assert!(header.contains("LOCATION") && header.ends_with("SERVER"));
+        assert!(out.lines().nth(1).unwrap().ends_with("Test/1.0"));
+    }
+
+    #[tokio::test]
+    async fn devices_are_named_from_their_description() {
+        use streamer_testkit::device::FakeDevice;
+        use streamer_testkit::presets::Preset;
+
+        let fake = FakeDevice::start(Preset::BoxWithEmbedded.build("Living Room"))
+            .await
+            .unwrap();
+        let device = Device {
+            uuid: fake.uuids()[0].clone(),
+            location: fake.location(),
+            kind: streamer_core::ssdp::DeviceKind::MediaRenderer,
+            server: None,
+            address: "127.0.0.1".to_string(),
+            expires_in_secs: 1800,
+        };
+        let unreachable = Device {
+            location: "http://192.0.2.7/x.xml".to_string(),
+            ..device.clone()
+        };
+        let named = name_devices(vec![device, unreachable]).await;
+        assert_eq!(named[0].name.as_deref(), Some("Living Room"));
+        assert_eq!(
+            named[1].name, None,
+            "a device that cannot be described stays listed"
+        );
+        fake.stop().await;
     }
 
     #[tokio::test]

@@ -124,6 +124,7 @@ name = "cacofone-streamer-cli"
 version = "0.1.0"
 dependencies = [
  "cacofone-streamer-core",
+ "cacofone-streamer-testkit",
  "clap",
  "serde",
  "serde_json",

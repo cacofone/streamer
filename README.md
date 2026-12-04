@@ -23,6 +23,7 @@ The native apps use the core through bindings, which are not set up yet.
 
 ```sh
 streamer discover                 # search for 5 seconds, print a table of servers and renderers
+streamer discover --long          # also show each device's description URL and server header
 streamer discover --json          # one JSON object per line, for scripts
 streamer discover --watch         # keep running, print devices as they appear and disappear
 streamer discover --type renderer --interface wlp3s0 --timeout 10

@@ -12,34 +12,67 @@ pub fn kind_name(kind: DeviceKind) -> &'static str {
     }
 }
 
-/// An aligned table of devices with a header row, without trailing spaces.
-pub fn device_table(devices: &[Device]) -> String {
-    let header = ["KIND", "ADDRESS", "UUID", "LOCATION", "SERVER"];
-    let rows: Vec<[String; 5]> = devices
+/// A discovered device together with what its description says about it.
+#[derive(Debug, Clone, Serialize)]
+pub struct NamedDevice {
+    #[serde(flatten)]
+    pub device: Device,
+    /// The friendly name from the device description, when it could be fetched.
+    pub name: Option<String>,
+    /// The model name from the device description, when there is one.
+    pub model: Option<String>,
+}
+
+impl NamedDevice {
+    /// A device without a description.
+    pub fn unnamed(device: Device) -> NamedDevice {
+        NamedDevice {
+            device,
+            name: None,
+            model: None,
+        }
+    }
+}
+
+/// An aligned table of devices with a header row, without trailing spaces. `long` adds the
+/// description URL and the server header.
+pub fn device_table(devices: &[NamedDevice], long: bool) -> String {
+    let dash = || "-".to_string();
+    let mut header = vec!["NAME", "KIND", "ADDRESS", "MODEL", "UUID"];
+    if long {
+        header.extend(["LOCATION", "SERVER"]);
+    }
+    let rows: Vec<Vec<String>> = devices
         .iter()
-        .map(|device| {
-            [
+        .map(|named| {
+            let device = &named.device;
+            let mut row = vec![
+                named.name.clone().unwrap_or_else(dash),
                 kind_name(device.kind).to_string(),
                 device.address.clone(),
+                named.model.clone().unwrap_or_else(dash),
                 device.uuid.clone(),
-                device.location.clone(),
-                device.server.clone().unwrap_or_else(|| "-".to_string()),
-            ]
+            ];
+            if long {
+                row.push(device.location.clone());
+                row.push(device.server.clone().unwrap_or_else(dash));
+            }
+            row
         })
         .collect();
 
     // every column but the last is padded to its widest entry
-    let mut widths = [0usize; 4];
-    for (index, width) in widths.iter_mut().enumerate() {
-        *width = rows
-            .iter()
-            .map(|row| row[index].chars().count())
-            .chain(std::iter::once(header[index].chars().count()))
-            .max()
-            .unwrap_or(0);
-    }
+    let widths: Vec<usize> = (0..header.len() - 1)
+        .map(|index| {
+            rows.iter()
+                .map(|row| row[index].chars().count())
+                .chain(std::iter::once(header[index].chars().count()))
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
 
-    let format_row = |cells: [&str; 5]| -> String {
+    let format_row = |cells: Vec<&str>| -> String {
         let mut line = String::new();
         for (index, cell) in cells.iter().enumerate() {
             line.push_str(cell);
@@ -53,14 +86,14 @@ pub fn device_table(devices: &[Device]) -> String {
 
     let mut lines = vec![format_row(header)];
     for row in &rows {
-        lines.push(format_row([&row[0], &row[1], &row[2], &row[3], &row[4]]));
+        lines.push(format_row(row.iter().map(String::as_str).collect()));
     }
     lines.join("\n")
 }
 
 /// One device as a single JSON object (no trailing newline).
-pub fn device_json(device: &Device) -> String {
-    // a Device only holds strings and numbers, serializing cannot fail
+pub fn device_json(device: &NamedDevice) -> String {
+    // only strings and numbers, serializing cannot fail
     serde_json::to_string(device).unwrap_or_default()
 }
 
@@ -128,50 +161,83 @@ mod tests {
         assert_eq!(kind_name(DeviceKind::Other), "other");
     }
 
+    fn named(device: Device, name: Option<&str>, model: Option<&str>) -> NamedDevice {
+        NamedDevice {
+            device,
+            name: name.map(str::to_string),
+            model: model.map(str::to_string),
+        }
+    }
+
     #[test]
     fn the_table_is_aligned_and_has_no_trailing_spaces() {
         let devices = [
-            device(
-                DeviceKind::MediaServer,
-                "192.0.2.9",
-                "a",
-                Some("Linux UPnP/1.0"),
+            named(
+                device(
+                    DeviceKind::MediaServer,
+                    "192.0.2.9",
+                    "a",
+                    Some("Linux UPnP/1.0"),
+                ),
+                Some("Living Room"),
+                Some("HEOS 1"),
             ),
-            device(
-                DeviceKind::MediaRenderer,
-                "192.0.2.123",
-                "longer-uuid",
+            named(
+                device(
+                    DeviceKind::MediaRenderer,
+                    "192.0.2.123",
+                    "longer-uuid",
+                    None,
+                ),
+                Some("WiiM Mini-381A"),
                 None,
             ),
         ];
-        let table = device_table(&devices);
+        let table = device_table(&devices, false);
         let lines: Vec<&str> = table.lines().collect();
         assert_eq!(lines.len(), 3);
-        assert!(lines[0].starts_with("KIND      ADDRESS      UUID         LOCATION"));
+        assert!(lines[0].starts_with("NAME"));
+        assert!(lines[0].contains("KIND") && lines[0].contains("MODEL"));
+        assert!(!lines[0].contains("LOCATION") && !lines[0].contains("SERVER"));
+        assert!(lines[1].starts_with("Living Room"));
+        assert!(lines[2].starts_with("WiiM Mini-381A"));
         // columns start at the same position in every row
         let column = |line: &str, text: &str| line.find(text).unwrap();
         assert_eq!(
             column(lines[1], "192.0.2.9"),
             column(lines[2], "192.0.2.123")
         );
-        assert_eq!(column(lines[1], "a  "), column(lines[2], "longer-uuid"));
-        assert!(lines[1].ends_with("Linux UPnP/1.0"));
-        assert!(lines[2].ends_with("  -"), "a missing server shows a dash");
+        assert!(lines[2].ends_with("longer-uuid"));
         assert!(lines.iter().all(|line| line == &line.trim_end()));
     }
 
     #[test]
+    fn the_long_table_adds_location_and_server() {
+        let devices = [named(
+            device(DeviceKind::MediaRenderer, "192.0.2.5", "u1", None),
+            None,
+            None,
+        )];
+        let table = device_table(&devices, true);
+        let lines: Vec<&str> = table.lines().collect();
+        let header: Vec<&str> = lines[0].split_whitespace().collect();
+        assert_eq!(header[header.len() - 2..], ["LOCATION", "SERVER"]);
+        assert!(lines[1].starts_with("-  "), "a missing name shows a dash");
+        assert!(lines[1].ends_with("  -"), "a missing server shows a dash");
+        assert!(lines[1].contains("http://192.0.2.5:49152/description.xml"));
+    }
+
+    #[test]
     fn an_empty_table_is_just_the_header() {
-        assert_eq!(device_table(&[]).lines().count(), 1);
+        assert_eq!(device_table(&[], false).lines().count(), 1);
     }
 
     #[test]
     fn a_device_is_one_json_object() {
-        let json = device_json(&device(
-            DeviceKind::MediaRenderer,
-            "192.0.2.5",
-            "u1",
-            Some("S/1"),
+        let json = device_json(&named(
+            device(DeviceKind::MediaRenderer, "192.0.2.5", "u1", Some("S/1")),
+            Some("WiiM"),
+            Some("Mini"),
         ));
         assert!(!json.contains('\n'));
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -179,6 +245,8 @@ mod tests {
         assert_eq!(value["kind"], "MediaRenderer");
         assert_eq!(value["address"], "192.0.2.5");
         assert_eq!(value["server"], "S/1");
+        assert_eq!(value["name"], "WiiM");
+        assert_eq!(value["model"], "Mini");
         assert_eq!(value["expires_in_secs"], 1800);
         assert!(
             value["location"]
@@ -189,10 +257,15 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_server_is_json_null() {
-        let json = device_json(&device(DeviceKind::Other, "192.0.2.5", "u1", None));
+    fn a_missing_server_or_name_is_json_null() {
+        let json = device_json(&NamedDevice::unnamed(device(
+            DeviceKind::Other,
+            "192.0.2.5",
+            "u1",
+            None,
+        )));
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
-        assert!(value["server"].is_null());
+        assert!(value["server"].is_null() && value["name"].is_null());
     }
 
     #[test]
