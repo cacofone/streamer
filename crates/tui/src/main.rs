@@ -15,7 +15,7 @@ use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyEvent, KeyEventKind};
 use streamer_core::check::{CheckOptions, check_stations, today, write_atomically};
 use streamer_core::playlist::{self, MAX_PLAYLIST_BYTES, Station};
-use streamer_core::renderer::{self, Renderer, discover_renderers};
+use streamer_core::renderer::{self, PlayOptions, Renderer, discover_renderers};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use app::{App, Command, Msg, Playing};
@@ -44,6 +44,11 @@ struct Args {
     /// Draw plain ASCII symbols instead of Unicode ones
     #[arg(long)]
     ascii: bool,
+
+    /// When a stream has to be converted here, wait for this many seconds of audio before
+    /// starting, and keep up to four times as much; 0 turns the buffer off
+    #[arg(long, default_value_t = 5, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(0..=60))]
+    buffer: u64,
 }
 
 fn load_stations(path: &PathBuf) -> Result<Vec<Station>, String> {
@@ -73,7 +78,8 @@ async fn main() -> ExitCode {
     if args.ascii {
         app.glyphs = glyphs::Glyphs::ASCII;
     }
-    let result = run(&mut terminal, app, &args.playlist).await;
+    let options = PlayOptions::with_buffer_seconds(args.buffer);
+    let result = run(&mut terminal, app, &args.playlist, options).await;
     ratatui::restore();
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -88,6 +94,7 @@ async fn run(
     terminal: &mut DefaultTerminal,
     mut app: App,
     playlist: &std::path::Path,
+    options: PlayOptions,
 ) -> std::io::Result<()> {
     let (msg_tx, mut msg_rx) = unbounded_channel::<Msg>();
     let (key_tx, mut key_rx) = unbounded_channel::<Option<KeyEvent>>();
@@ -126,7 +133,7 @@ async fn run(
                 }
                 refreshing = true;
             }
-            spawn(command, &app, &stations, playlist, &msg_tx);
+            spawn(command, &app, &stations, playlist, options, &msg_tx);
         }
         terminal.draw(|frame| ui::draw(frame, &mut app))?;
         if app.should_quit {
@@ -164,6 +171,7 @@ fn spawn(
     app: &App,
     stations: &Arc<Vec<Station>>,
     playlist: &std::path::Path,
+    options: PlayOptions,
     tx: &UnboundedSender<Msg>,
 ) {
     let tx = tx.clone();
@@ -188,7 +196,7 @@ fn spawn(
     };
     let stations = Arc::clone(stations);
     tokio::spawn(async move {
-        let msg = execute(command, renderer, &stations).await;
+        let msg = execute(command, renderer, &stations, options).await;
         let _ = tx.send(msg);
     });
 }
@@ -242,11 +250,16 @@ async fn run_check(
     }
 }
 
-async fn execute(command: Command, renderer: Renderer, stations: &[Station]) -> Msg {
+async fn execute(
+    command: Command,
+    renderer: Renderer,
+    stations: &[Station],
+    options: PlayOptions,
+) -> Msg {
     let failed = |what: &str, e: &dyn std::fmt::Display| Msg::Failed(format!("{what}: {e}"));
     let transport = &renderer.transport;
     match command {
-        Command::Play(station) => match renderer.play_station(&station).await {
+        Command::Play(station) => match renderer.play_station_with(&station, &options).await {
             Ok(playback) => {
                 let mut text = format!("Playing {}", station.name);
                 if let Some(note) = playback.note() {

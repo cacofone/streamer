@@ -4,14 +4,16 @@
 //! - [`client`] fetches a stream over `http` or `https`, following redirects.
 //! - [`ogg`] and [`flac`] read Ogg pages and turn an Ogg FLAC stream into a plain FLAC stream
 //!   without touching the audio (see [`flac::FlacRewrapper`]).
-//! - [`probe`] reads the start of a stream and reports its container, sample rate, bit depth and
+//! - [`probe()`] reads the start of a stream and reports its container, sample rate, bit depth and
 //!   bitrate.
 //! - [`plan`] decides, from what a renderer can play, whether a stream goes to it as it is or
 //!   through a [`relay`].
+//! - [`fifo`] is the buffer between a station and a renderer, counted in seconds of audio.
 //! - [`relay`] is a small server on the local network that serves a converted stream to one
 //!   renderer.
 
 pub mod client;
+pub mod fifo;
 pub mod flac;
 pub mod ogg;
 pub mod plan;
@@ -22,7 +24,7 @@ pub use client::{StreamClient, StreamResponse};
 pub use flac::{FlacRewrapper, FlacStreamInfo};
 pub use plan::{Plan, decide};
 pub use probe::{Container, ProbeOptions, StreamInfo, probe};
-pub use relay::{Conversion, Relay};
+pub use relay::{BufferConfig, Conversion, Relay};
 
 /// Why a stream could not be fetched, read or served.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

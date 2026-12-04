@@ -1,0 +1,249 @@
+//! A first-in, first-out buffer between a station and a renderer.
+//!
+//! Chunks go in at one end and come out at the other in the same order. The size is counted in
+//! seconds of audio, not bytes, so a limit of 20 seconds means the same for a quiet stream and
+//! for a 192 kHz one. When the buffer is full, [`Fifo::push`] waits until the other end has
+//! taken something: nothing is dropped and nothing is reordered.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use tokio::sync::Notify;
+
+/// A piece of the stream and the audio it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chunk {
+    /// The bytes to send on.
+    pub bytes: Vec<u8>,
+    /// How long the audio in the bytes plays; zero for a header.
+    pub duration: Duration,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    queue: VecDeque<Chunk>,
+    buffered: Duration,
+    closed: bool,
+}
+
+/// The buffer. Share it with an `Arc`: one task pushes, another pops.
+#[derive(Debug, Default)]
+pub struct Fifo {
+    state: Mutex<State>,
+    /// Signalled when a chunk was added or the buffer was closed.
+    data: Notify,
+    /// Signalled when a chunk was taken out.
+    space: Notify,
+}
+
+impl Fifo {
+    /// An empty buffer.
+    pub fn new() -> Arc<Fifo> {
+        Arc::new(Fifo::default())
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How much audio is waiting.
+    pub fn buffered(&self) -> Duration {
+        self.lock().buffered
+    }
+
+    /// Adds a chunk at the end. If the buffer already holds `capacity` of audio, waits until
+    /// there is room. A chunk is always accepted into an empty buffer, however long it is.
+    /// Returns `false` (and drops the chunk) when the buffer was closed.
+    pub async fn push(&self, chunk: Chunk, capacity: Duration) -> bool {
+        loop {
+            // registered before the check, so that a signal in between is not lost
+            let space = self.space.notified();
+            {
+                let mut state = self.lock();
+                if state.closed {
+                    return false;
+                }
+                if state.buffered < capacity || state.queue.is_empty() {
+                    state.buffered += chunk.duration;
+                    state.queue.push_back(chunk);
+                    drop(state);
+                    self.data.notify_waiters();
+                    return true;
+                }
+            }
+            space.await;
+        }
+    }
+
+    /// Takes the oldest chunk, waiting for one if there is none. `None` when the buffer is
+    /// closed and empty: the stream is over.
+    pub async fn pop(&self) -> Option<Chunk> {
+        loop {
+            let data = self.data.notified();
+            {
+                let mut state = self.lock();
+                if let Some(chunk) = state.queue.pop_front() {
+                    state.buffered = state.buffered.saturating_sub(chunk.duration);
+                    drop(state);
+                    self.space.notify_waiters();
+                    return Some(chunk);
+                }
+                if state.closed {
+                    return None;
+                }
+            }
+            data.await;
+        }
+    }
+
+    /// Waits until at least `level` of audio is buffered, or the buffer is closed.
+    pub async fn wait_for(&self, level: Duration) {
+        loop {
+            let data = self.data.notified();
+            {
+                let state = self.lock();
+                if state.buffered >= level || state.closed {
+                    return;
+                }
+            }
+            data.await;
+        }
+    }
+
+    /// Ends the stream: what is buffered can still be taken out, then `pop` gives `None`.
+    pub fn close(&self) {
+        self.lock().closed = true;
+        self.data.notify_waiters();
+        self.space.notify_waiters();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chunk(tag: u8, seconds: u64) -> Chunk {
+        Chunk {
+            bytes: vec![tag],
+            duration: Duration::from_secs(seconds),
+        }
+    }
+
+    const CAPACITY: Duration = Duration::from_secs(20);
+
+    #[tokio::test]
+    async fn chunks_come_out_in_the_order_they_went_in() {
+        let fifo = Fifo::new();
+        for tag in 1..=5 {
+            assert!(fifo.push(chunk(tag, 1), CAPACITY).await);
+        }
+        assert_eq!(fifo.buffered(), Duration::from_secs(5));
+        for tag in 1..=5 {
+            assert_eq!(fifo.pop().await.unwrap().bytes, [tag]);
+        }
+        assert_eq!(fifo.buffered(), Duration::ZERO);
+    }
+
+    #[tokio::test]
+    async fn a_full_buffer_makes_the_writer_wait_and_loses_nothing() {
+        let fifo = Fifo::new();
+        // 10 seconds of room, filled by two chunks of 5
+        let room = Duration::from_secs(10);
+        fifo.push(chunk(1, 5), room).await;
+        fifo.push(chunk(2, 5), room).await;
+
+        let writer = {
+            let fifo = Arc::clone(&fifo);
+            tokio::spawn(async move { fifo.push(chunk(3, 5), room).await })
+        };
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(
+            !writer.is_finished(),
+            "the writer waits while the buffer is full"
+        );
+        assert_eq!(fifo.buffered(), Duration::from_secs(10));
+
+        assert_eq!(fifo.pop().await.unwrap().bytes, [1]);
+        assert!(
+            writer.await.unwrap(),
+            "the writer went on once there was room"
+        );
+        assert_eq!(fifo.pop().await.unwrap().bytes, [2]);
+        assert_eq!(fifo.pop().await.unwrap().bytes, [3]);
+    }
+
+    #[tokio::test]
+    async fn an_empty_buffer_takes_a_chunk_longer_than_its_capacity() {
+        let fifo = Fifo::new();
+        assert!(fifo.push(chunk(1, 60), Duration::from_secs(1)).await);
+    }
+
+    #[tokio::test]
+    async fn the_reader_waits_for_data() {
+        let fifo = Fifo::new();
+        let reader = {
+            let fifo = Arc::clone(&fifo);
+            tokio::spawn(async move { fifo.pop().await })
+        };
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!reader.is_finished());
+        fifo.push(chunk(9, 1), CAPACITY).await;
+        assert_eq!(reader.await.unwrap().unwrap().bytes, [9]);
+    }
+
+    #[tokio::test]
+    async fn closing_lets_the_rest_come_out_and_then_ends_the_stream() {
+        let fifo = Fifo::new();
+        fifo.push(chunk(1, 1), CAPACITY).await;
+        fifo.push(chunk(2, 1), CAPACITY).await;
+        fifo.close();
+        assert!(
+            !fifo.push(chunk(3, 1), CAPACITY).await,
+            "nothing is added after the end"
+        );
+        assert_eq!(fifo.pop().await.unwrap().bytes, [1]);
+        assert_eq!(fifo.pop().await.unwrap().bytes, [2]);
+        assert_eq!(fifo.pop().await, None);
+    }
+
+    #[tokio::test]
+    async fn closing_frees_a_waiting_reader_and_a_waiting_writer() {
+        let fifo = Fifo::new();
+        let reader = {
+            let fifo = Arc::clone(&fifo);
+            tokio::spawn(async move { fifo.pop().await })
+        };
+        fifo.close();
+        assert_eq!(reader.await.unwrap(), None);
+
+        let fifo = Fifo::new();
+        fifo.push(chunk(1, 5), Duration::from_secs(5)).await;
+        let writer = {
+            let fifo = Arc::clone(&fifo);
+            tokio::spawn(async move { fifo.push(chunk(2, 5), Duration::from_secs(5)).await })
+        };
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        fifo.close();
+        assert!(!writer.await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn waiting_for_a_level() {
+        let fifo = Fifo::new();
+        let waiter = {
+            let fifo = Arc::clone(&fifo);
+            tokio::spawn(async move { fifo.wait_for(Duration::from_secs(5)).await })
+        };
+        fifo.push(chunk(1, 3), CAPACITY).await;
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(!waiter.is_finished(), "3 seconds are not 5");
+        fifo.push(chunk(2, 3), CAPACITY).await;
+        waiter.await.unwrap();
+
+        // a closed buffer never makes anyone wait
+        let fifo = Fifo::new();
+        fifo.close();
+        fifo.wait_for(Duration::from_secs(99)).await;
+    }
+}

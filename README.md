@@ -57,7 +57,9 @@ streamer check --update         # also write what was found into the playlist
 
 ### Renderers that cannot play a stream
 
-`play` asks the renderer what it can play. If it supports the stream, it gets the station's own address. If it does not, the stream is served from this computer, converted: an Ogg FLAC stream is turned into plain FLAC, without changing the audio (some renderers, such as Marantz and Denon HEOS, only play plain FLAC). While this goes on, `streamer play` keeps running; press Ctrl-C to stop. The TUI does the same in the background. The converted stream is only served to the renderer, on a random address, and only this one station.
+`play` asks the renderer what it can play. If it supports the stream, it gets the station's own address. If it does not, the stream is served from this computer, converted: an Ogg FLAC stream is turned into plain FLAC, without changing the audio (some renderers, such as Marantz and Denon HEOS, only play plain FLAC). While this goes on, `streamer play` keeps running; press Ctrl-C to stop. The TUI does the same in the background.
+
+The converted stream is buffered (a first-in, first-out buffer counted in seconds of audio): nothing is sent to the renderer until 5 seconds of audio have arrived, and at most 20 seconds are held. If the station drops, the relay connects again while the renderer plays what is buffered, and ends the stream if the station stays away for 30 seconds. Choose the start delay with `--buffer <seconds>` (the most held is four times that); `--buffer 0` turns the buffer off. Both `streamer play` and `streamer-tui` have it. The converted stream is only served to the renderer, on a random address, and only this one station.
 
 More about how discovery works, troubleshooting and the manual test checklist: [docs/discovery.md](docs/discovery.md).
 

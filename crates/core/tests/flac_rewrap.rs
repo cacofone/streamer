@@ -95,3 +95,68 @@ fn a_stream_that_is_not_flac_is_refused() {
     vorbis[at] = b'X';
     assert_eq!(rewrapper.push(&vorbis), Err(StreamError::NotOggFlac));
 }
+
+#[test]
+fn each_frame_says_how_much_audio_it_holds() {
+    // 0.4 seconds at 44.1 kHz
+    let mut rewrapper = FlacRewrapper::new();
+    let segments = rewrapper.push_frames(OGG_440).unwrap();
+    assert_eq!(segments[0].samples, 0, "the header holds no audio");
+    assert_eq!(&segments[0].bytes[..4], b"fLaC");
+    let samples: u32 = segments.iter().map(|s| s.samples).sum();
+    assert_eq!(samples, 17_640);
+    // the same total as STREAMINFO of ffmpeg's plain FLAC says (36 bits at bit 108 of the block)
+    let streaminfo = &FLAC_440[8..42];
+    let total = (u64::from(streaminfo[13] & 0x0F) << 32)
+        | (u64::from(streaminfo[14]) << 24)
+        | (u64::from(streaminfo[15]) << 16)
+        | (u64::from(streaminfo[16]) << 8)
+        | u64::from(streaminfo[17]);
+    assert_eq!(u64::from(samples), total);
+}
+
+#[test]
+fn a_restarted_rewrapper_does_not_write_the_header_again() {
+    let mut rewrapper = FlacRewrapper::new();
+    let first = rewrapper.push(OGG_440).unwrap();
+    // the connection dropped in the middle of a page; the new one starts with fresh headers
+    rewrapper.push(&OGG_880[..100]).unwrap();
+    rewrapper.restart();
+    let second = rewrapper.push(OGG_880).unwrap();
+    assert_eq!(&first[..4], b"fLaC");
+    assert_eq!(
+        second,
+        frames(FLAC_880),
+        "frames only, with no second header"
+    );
+}
+
+#[test]
+fn frame_sizes_of_every_kind_of_header() {
+    use streamer_core::stream::flac::frame_samples;
+    // block size codes 1..=5 and 8..=15 are fixed sizes
+    let with_code = |code: u8| [0xFF, 0xF8, code << 4, 0x00, 0x00, 0x00];
+    assert_eq!(frame_samples(&with_code(1)), Some(192));
+    assert_eq!(frame_samples(&with_code(2)), Some(576));
+    assert_eq!(frame_samples(&with_code(3)), Some(1152));
+    assert_eq!(frame_samples(&with_code(12)), Some(4096));
+    assert_eq!(frame_samples(&with_code(15)), Some(32768));
+    // code 6: 8 bits after the frame number; code 7: 16 bits
+    assert_eq!(
+        frame_samples(&[0xFF, 0xF8, 0x60, 0x00, 0x05, 99]),
+        Some(100)
+    );
+    assert_eq!(
+        frame_samples(&[0xFF, 0xF8, 0x70, 0x00, 0x05, 0x01, 0x00]),
+        Some(257)
+    );
+    // a two-byte frame number moves the block size one byte on
+    assert_eq!(
+        frame_samples(&[0xFF, 0xF8, 0x60, 0x00, 0xC2, 0x80, 49]),
+        Some(50)
+    );
+    // not a frame
+    assert_eq!(frame_samples(&[0x00; 6]), None);
+    assert_eq!(frame_samples(&with_code(0)), None);
+    assert_eq!(frame_samples(&[0xFF, 0xF8, 0x60]), None);
+}

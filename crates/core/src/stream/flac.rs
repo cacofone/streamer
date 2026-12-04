@@ -42,6 +42,49 @@ impl FlacStreamInfo {
     }
 }
 
+/// A piece of the plain FLAC stream: the header, or one audio frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Segment {
+    /// The bytes.
+    pub bytes: Vec<u8>,
+    /// How many samples (per channel) of audio the bytes hold; 0 for the header.
+    pub samples: u32,
+}
+
+/// How many samples a FLAC frame holds, from its header. `None` if the header is not valid.
+pub fn frame_samples(frame: &[u8]) -> Option<u32> {
+    if frame.len() < 5 || frame[0] != 0xFF || frame[1] & 0xFC != 0xF8 {
+        return None;
+    }
+    let code = frame[2] >> 4;
+    match code {
+        1 => Some(192),
+        2..=5 => Some(576 << (code - 2)),
+        8..=15 => Some(256 << (code - 8)),
+        6 | 7 => {
+            // the frame number follows, in a UTF-8 style code of one to seven bytes
+            let first = frame[4];
+            let extra = match first {
+                0x00..=0x7F => 0,
+                0xC0..=0xDF => 1,
+                0xE0..=0xEF => 2,
+                0xF0..=0xF7 => 3,
+                0xF8..=0xFB => 4,
+                0xFC..=0xFD => 5,
+                0xFE => 6,
+                _ => return None,
+            };
+            let at = 5 + extra;
+            if code == 6 {
+                Some(u32::from(*frame.get(at)?) + 1)
+            } else {
+                Some(u32::from(u16::from_be_bytes([*frame.get(at)?, *frame.get(at + 1)?])) + 1)
+            }
+        }
+        _ => None,
+    }
+}
+
 /// The most data collected for one packet; a FLAC frame is far smaller.
 const MAX_PACKET: usize = 4 * 1024 * 1024;
 /// How much data may arrive before a FLAC header is found.
@@ -79,6 +122,12 @@ impl FlacRewrapper {
 
     /// Adds Ogg FLAC bytes and returns the plain FLAC bytes they make possible (maybe none).
     pub fn push(&mut self, data: &[u8]) -> Result<Vec<u8>, StreamError> {
+        let segments = self.push_frames(data)?;
+        Ok(segments.into_iter().flat_map(|s| s.bytes).collect())
+    }
+
+    /// Like [`push`](Self::push), but in pieces that say how much audio each one holds.
+    pub fn push_frames(&mut self, data: &[u8]) -> Result<Vec<Segment>, StreamError> {
         self.received += data.len();
         self.pages.push(data);
         let mut out = Vec::new();
@@ -91,7 +140,15 @@ impl FlacRewrapper {
         Ok(out)
     }
 
-    fn page(&mut self, page: &Page, out: &mut Vec<u8>) -> Result<(), StreamError> {
+    /// Prepares for the same station on a new connection: what was half read is forgotten, but
+    /// the plain FLAC header has been written and is not written again.
+    pub fn restart(&mut self) {
+        self.pages = PageReader::new();
+        self.packets = PacketReader::new();
+        self.serial = None;
+    }
+
+    fn page(&mut self, page: &Page, out: &mut Vec<Segment>) -> Result<(), StreamError> {
         if page.first() {
             // a new logical stream: the packet in progress is over, and headers follow
             self.serial = Some(page.serial);
@@ -113,7 +170,7 @@ impl FlacRewrapper {
         &mut self,
         packet: &[u8],
         first_page: bool,
-        out: &mut Vec<u8>,
+        out: &mut Vec<Segment>,
     ) -> Result<(), StreamError> {
         // the first packet of a logical stream is the mapping header
         if first_page && packet.first() == Some(&0x7F) {
@@ -129,9 +186,13 @@ impl FlacRewrapper {
             }
             if !self.header_written {
                 // "fLaC", then the only metadata block, STREAMINFO, marked as the last one
-                out.extend_from_slice(b"fLaC");
-                out.extend_from_slice(&[0x80, 0x00, 0x00, 34]);
-                out.extend_from_slice(streaminfo);
+                let mut header = b"fLaC".to_vec();
+                header.extend_from_slice(&[0x80, 0x00, 0x00, 34]);
+                header.extend_from_slice(streaminfo);
+                out.push(Segment {
+                    bytes: header,
+                    samples: 0,
+                });
                 self.header_written = true;
             }
             return Ok(());
@@ -142,7 +203,10 @@ impl FlacRewrapper {
         // an audio frame starts with the sync code 0b11111111111110
         let is_frame = packet.len() >= 2 && packet[0] == 0xFF && packet[1] & 0xFC == 0xF8;
         if is_frame && self.header_written {
-            out.extend_from_slice(packet);
+            out.push(Segment {
+                bytes: packet.to_vec(),
+                samples: frame_samples(packet).unwrap_or(0),
+            });
         }
         // anything else is a metadata block (comments, seek table, ...): not needed
         Ok(())

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use clap::Args;
 use streamer_core::playlist::{self, MAX_PLAYLIST_BYTES, Station};
-use streamer_core::renderer::{Renderer, discover_renderers};
+use streamer_core::renderer::{PlayOptions, Renderer, discover_renderers};
 
 use crate::discover::CliError;
 
@@ -41,6 +41,11 @@ pub struct PlayArgs {
     pub playlist: PlaylistArgs,
     #[command(flatten)]
     pub device: DeviceArgs,
+
+    /// When a stream has to be converted here, wait for this many seconds of audio before
+    /// starting, and keep up to four times as much; 0 turns the buffer off
+    #[arg(long, default_value_t = 5, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(0..=60))]
+    pub buffer: u64,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -120,7 +125,7 @@ pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError
     match &station {
         Some(station) => {
             let playback = renderer
-                .play_station(station)
+                .play_station_with(station, &PlayOptions::with_buffer_seconds(args.buffer))
                 .await
                 .map_err(|e| fail(format!("cannot start playback: {e}")))?;
             writeln!(out, "Playing {}", station.name)?;

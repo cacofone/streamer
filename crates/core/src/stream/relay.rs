@@ -8,18 +8,55 @@
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::task::{JoinHandle, JoinSet};
+use tokio::time::Instant;
 
 use super::StreamError;
 use super::client::StreamClient;
+use super::fifo::{Chunk, Fifo};
 use super::flac::FlacRewrapper;
 
 const MAX_REQUEST: usize = 8 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How a relayed stream is buffered.
+///
+/// A live station sends audio as fast as it plays, so the buffer is filled by waiting: nothing
+/// is sent to the renderer before `prefill` of audio has arrived. That is also how much cushion
+/// there is against a short drop of the station, which is bridged by reconnecting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BufferConfig {
+    /// Audio to collect before the first byte goes to the renderer. Default 5 seconds.
+    pub prefill: Duration,
+    /// The most audio held at a time. When it is reached, the station is not read until the
+    /// renderer has taken some. Default 20 seconds.
+    pub capacity: Duration,
+    /// How long the station may stay silent, reconnecting, before the stream is ended.
+    /// Default 30 seconds.
+    pub give_up: Duration,
+}
+
+impl Default for BufferConfig {
+    fn default() -> BufferConfig {
+        BufferConfig::from_prefill_seconds(5)
+    }
+}
+
+impl BufferConfig {
+    /// A buffer that waits for this many seconds of audio and holds four times as much at most.
+    pub fn from_prefill_seconds(seconds: u64) -> BufferConfig {
+        BufferConfig {
+            prefill: Duration::from_secs(seconds),
+            capacity: Duration::from_secs(seconds.saturating_mul(4)),
+            give_up: Duration::from_secs(30),
+        }
+    }
+}
 
 /// What is done to the data on its way through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +105,26 @@ impl Relay {
         content_type: &str,
         renderer: IpAddr,
     ) -> Result<Relay, StreamError> {
+        Relay::start_with(
+            source,
+            conversion,
+            content_type,
+            renderer,
+            Some(BufferConfig::default()),
+        )
+        .await
+    }
+
+    /// Like [`start`](Self::start), with the buffering chosen. `None` passes the data on as it
+    /// arrives. Only a conversion to plain FLAC is buffered: it is the one that knows how long
+    /// the audio it holds plays.
+    pub async fn start_with(
+        source: &str,
+        conversion: Conversion,
+        content_type: &str,
+        renderer: IpAddr,
+        buffer: Option<BufferConfig>,
+    ) -> Result<Relay, StreamError> {
         let client = StreamClient::new()?;
         let local = local_address_towards(renderer).await?;
         let listener = TcpListener::bind(SocketAddr::new(local, 0))
@@ -91,6 +148,7 @@ impl Relay {
             content_type: content_type.to_string(),
             path,
             client,
+            buffer: buffer.filter(|_| conversion == Conversion::OggFlacToFlac),
         };
         let task = tokio::spawn(async move {
             // the connections end with this task: dropping the set aborts them
@@ -134,6 +192,7 @@ struct Job {
     content_type: String,
     path: String,
     client: StreamClient,
+    buffer: Option<BufferConfig>,
 }
 
 /// The address of this machine that the renderer can reach (found by asking the operating
@@ -196,6 +255,9 @@ async fn serve(mut socket: TcpStream, job: &Job) -> Result<(), StreamError> {
                 }
             };
             socket.write_all(headers.as_bytes()).await.map_err(io)?;
+            if let Some(buffer) = job.buffer {
+                return serve_buffered(&mut socket, job, upstream, buffer).await;
+            }
             let mut converter = Converter::new(job.conversion);
             while let Some(chunk) = upstream.chunk().await? {
                 let out = converter.convert(&chunk)?;
@@ -210,6 +272,119 @@ async fn serve(mut socket: TcpStream, job: &Job) -> Result<(), StreamError> {
             .write_all(b"HTTP/1.0 405 Method Not Allowed\r\nConnection: close\r\n\r\n")
             .await
             .map_err(io),
+    }
+}
+
+/// Stops a task when it goes out of scope.
+struct StopOnDrop(JoinHandle<()>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Serves a converted stream through a FIFO: one task reads the station (and reconnects when it
+/// drops), this one waits for the first seconds of audio and then sends the stream on.
+async fn serve_buffered(
+    socket: &mut TcpStream,
+    job: &Job,
+    upstream: super::client::StreamResponse,
+    buffer: BufferConfig,
+) -> Result<(), StreamError> {
+    let io = |e: std::io::Error| StreamError::Io(e.kind().to_string());
+    let fifo = Fifo::new();
+    let _pump = StopOnDrop(tokio::spawn(pump(
+        job.clone(),
+        upstream,
+        Arc::clone(&fifo),
+        buffer,
+    )));
+
+    // the renderer waits for the first seconds, with a limit in case the station is too slow
+    let limit = buffer.prefill * 3 + Duration::from_secs(10);
+    let _ = tokio::time::timeout(limit, fifo.wait_for(buffer.prefill)).await;
+    tracing::debug!(buffered = ?fifo.buffered(), "relay: sending the stream");
+
+    while let Some(chunk) = fifo.pop().await {
+        // an error here means the renderer went away
+        socket.write_all(&chunk.bytes).await.map_err(io)?;
+    }
+    Ok(())
+}
+
+/// Reads the station into the FIFO, converting on the way. When the station ends or fails, it
+/// connects again, waiting a little longer each time, until it has been silent for
+/// `buffer.give_up`: the renderer meanwhile plays what is buffered.
+async fn pump(
+    job: Job,
+    mut upstream: super::client::StreamResponse,
+    fifo: Arc<Fifo>,
+    buffer: BufferConfig,
+) {
+    let mut rewrapper = FlacRewrapper::new();
+    let mut last_data = Instant::now();
+    let mut wait = Duration::from_secs(1);
+    loop {
+        // read until the station goes away
+        loop {
+            let chunk = match upstream.chunk().await {
+                Ok(Some(chunk)) => chunk,
+                Ok(None) => {
+                    tracing::debug!("relay: the station ended the stream");
+                    break;
+                }
+                Err(error) => {
+                    tracing::debug!(%error, "relay: reading the station failed");
+                    break;
+                }
+            };
+            last_data = Instant::now();
+            wait = Duration::from_secs(1);
+            let segments = match rewrapper.push_frames(&chunk) {
+                Ok(segments) => segments,
+                Err(error) => {
+                    tracing::debug!(%error, "relay: the stream cannot be converted");
+                    fifo.close();
+                    return;
+                }
+            };
+            let rate = rewrapper.info().map_or(0, |i| i.sample_rate);
+            for segment in segments {
+                let duration = if rate == 0 {
+                    Duration::ZERO
+                } else {
+                    Duration::from_secs_f64(f64::from(segment.samples) / f64::from(rate))
+                };
+                let chunk = Chunk {
+                    bytes: segment.bytes,
+                    duration,
+                };
+                if !fifo.push(chunk, buffer.capacity).await {
+                    return;
+                }
+            }
+        }
+
+        // connect again
+        loop {
+            if last_data.elapsed() >= buffer.give_up {
+                tracing::debug!("relay: the station stayed away, ending the stream");
+                fifo.close();
+                return;
+            }
+            tokio::time::sleep(wait).await;
+            wait = (wait * 2).min(Duration::from_secs(8));
+            match job.client.get(&job.source).await {
+                Ok(next) => {
+                    tracing::debug!("relay: connected to the station again");
+                    upstream = next;
+                    rewrapper.restart();
+                    break;
+                }
+                Err(error) => tracing::debug!(%error, "relay: connecting again failed"),
+            }
+        }
     }
 }
 

@@ -11,7 +11,7 @@ use crate::ssdp::discovery::discover_once;
 use crate::ssdp::{DeviceKind, DiscoveryConfig, SearchTarget, SsdpError};
 use crate::stream::plan::{self, Plan};
 use crate::stream::probe::{Container, ProbeOptions, probe};
-use crate::stream::{Relay, StreamClient, StreamError};
+use crate::stream::{BufferConfig, Relay, StreamClient, StreamError};
 use crate::upnp::{
     AvTransport, ConnectionManager, ControlError, DescriptionClient, FetchConfig, PlayTiming,
     RenderingControl, ServiceKind,
@@ -48,6 +48,32 @@ pub enum PlayError {
     /// The renderer cannot play the stream and it cannot be converted.
     #[error("{0}")]
     Unsupported(String),
+}
+
+/// How [`Renderer::play_station_with`] plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlayOptions {
+    /// How a converted stream is buffered; `None` passes it on as it arrives. The default is 5
+    /// seconds before the start and 20 at most.
+    pub buffer: Option<BufferConfig>,
+}
+
+impl Default for PlayOptions {
+    fn default() -> PlayOptions {
+        PlayOptions {
+            buffer: Some(BufferConfig::default()),
+        }
+    }
+}
+
+impl PlayOptions {
+    /// Options with a buffer that waits for `seconds` of audio (and holds four times as much);
+    /// `0` means no buffer.
+    pub fn with_buffer_seconds(seconds: u64) -> PlayOptions {
+        PlayOptions {
+            buffer: (seconds > 0).then(|| BufferConfig::from_prefill_seconds(seconds)),
+        }
+    }
 }
 
 /// A station that is playing. If the stream goes through a relay on this machine, the relay
@@ -88,6 +114,16 @@ impl Renderer {
     /// the renderer that address: see [`Playback`]. If the renderer will not start a stream it
     /// says it supports, the stream is served by this program as it is, and tried once more.
     pub async fn play_station(&self, station: &Station) -> Result<Playback, PlayError> {
+        self.play_station_with(station, &PlayOptions::default())
+            .await
+    }
+
+    /// Like [`play_station`](Self::play_station), with the options chosen.
+    pub async fn play_station_with(
+        &self,
+        station: &Station,
+        options: &PlayOptions,
+    ) -> Result<Playback, PlayError> {
         let container = match Container::from_label(station.container.as_deref().unwrap_or("")) {
             Container::Unknown => self.look_at(&station.url).await,
             known => known,
@@ -114,6 +150,7 @@ impl Renderer {
                                 station,
                                 crate::stream::Conversion::Passthrough,
                                 mime,
+                                options,
                             )
                             .await?;
                         Ok(playback)
@@ -122,7 +159,8 @@ impl Renderer {
                 }
             }
             Plan::Relay { conversion, mime } => {
-                self.play_through_relay(station, conversion, mime).await
+                self.play_through_relay(station, conversion, mime, options)
+                    .await
             }
             Plan::Unsupported(why) => Err(PlayError::Unsupported(why)),
         }
@@ -150,19 +188,29 @@ impl Renderer {
         station: &Station,
         conversion: crate::stream::Conversion,
         mime: &'static str,
+        options: &PlayOptions,
     ) -> Result<Playback, PlayError> {
         let address = self
             .address
             .parse()
             .map_err(|_| StreamError::Io("the renderer has no usable address".into()))?;
-        let relay = Relay::start(&station.url, conversion, mime, address).await?;
+        let relay =
+            Relay::start_with(&station.url, conversion, mime, address, options.buffer).await?;
+        // the relay holds back the first seconds of audio: the renderer may wait that long
+        let mut timing = PlayTiming::default();
+        if let Some(buffer) = options.buffer
+            && conversion == crate::stream::Conversion::OggFlacToFlac
+        {
+            timing.start_timeout += buffer.prefill;
+            timing.load_timeout += buffer.prefill;
+        }
         self.transport
             .play_stream_typed(
                 relay.url(),
                 &station.name,
                 station.logo.as_deref(),
                 Some(mime),
-                PlayTiming::default(),
+                timing,
             )
             .await?;
         let note = match conversion {

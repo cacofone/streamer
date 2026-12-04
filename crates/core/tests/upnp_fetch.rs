@@ -206,7 +206,17 @@ async fn connection_refused() {
         .fetch(&location, LOOPBACK)
         .await
         .unwrap_err();
-    assert!(matches!(error, DescriptionError::Connect(_)), "{error:?}");
+    // Nothing listens any more, so the fetch must fail, and soon. How the operating system says
+    // so differs: Linux and macOS refuse at once (a connect error, or a reset if the connection
+    // was already half open), while Windows keeps retrying a closed port for about two seconds,
+    // so the connect timeout is what ends it there.
+    assert!(
+        matches!(
+            error,
+            DescriptionError::Connect(_) | DescriptionError::Timeout | DescriptionError::Http(_)
+        ),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]
