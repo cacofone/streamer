@@ -33,6 +33,11 @@ const CONNECT_TIME: Duration = Duration::from_secs(3);
 /// ready, and the first try can find it in that window.
 const AUTOSTART_TRIES: u32 = 3;
 const AUTOSTART_RETRY_AFTER: Duration = Duration::from_secs(5);
+/// A start by hand is tried again once, and only when the renderer took the stream and then
+/// stayed stopped: that is what a renderer does that went back to sleep while the program ran.
+/// Other failures (the station is down, the format is not played) are reported at once.
+const MANUAL_TRIES: u32 = 2;
+const MANUAL_RETRY_AFTER: Duration = Duration::from_secs(3);
 
 /// How often the state of the renderer is read.
 const REFRESH_EVERY: Duration = Duration::from_secs(2);
@@ -451,9 +456,16 @@ async fn start_station(
     })
 }
 
-/// Runs `attempt` up to `tries` times, waiting `wait` after each failure; the last error is
-/// returned when every try has failed.
-async fn retried<T, E, F, Fut>(tries: u32, wait: Duration, mut attempt: F) -> Result<T, E>
+/// Runs `attempt` up to `tries` times, waiting `wait` after each failure that `retry_if` accepts
+/// (`before_retry` is told of it first); the last error is returned when it is not retried or
+/// every try has failed.
+async fn retried<T, E, F, Fut>(
+    tries: u32,
+    wait: Duration,
+    retry_if: impl Fn(&E) -> bool,
+    mut before_retry: impl FnMut(u32, &E),
+    mut attempt: F,
+) -> Result<T, E>
 where
     E: std::fmt::Display,
     F: FnMut() -> Fut,
@@ -463,14 +475,32 @@ where
     loop {
         match attempt().await {
             Ok(value) => return Ok(value),
-            Err(error) if done < tries => {
+            Err(error) if done < tries && retry_if(&error) => {
                 tracing::debug!(attempt = done, %error, "tui: the start failed, trying again");
+                before_retry(done, &error);
                 tokio::time::sleep(wait).await;
                 done += 1;
             }
             Err(error) => return Err(error),
         }
     }
+}
+
+/// Whether a failed start looks like a renderer that was not ready: it took the stream and stayed
+/// stopped.
+fn renderer_stayed_stopped(error: &renderer::PlayError) -> bool {
+    matches!(
+        error,
+        renderer::PlayError::Control(streamer_core::upnp::ControlError::DidNotStart)
+    )
+}
+
+/// Tells the screen that a start is being tried again.
+fn tell_retry(events: &UnboundedSender<Msg>, station: &Station) {
+    let _ = events.send(Msg::Info(format!(
+        "{} did not start: trying again (the renderer may have been asleep)",
+        station.name
+    )));
 }
 
 async fn execute(
@@ -486,15 +516,27 @@ async fn execute(
     let transport = &renderer.transport;
     match command {
         Command::Play(station) => {
-            match start_station(&renderer, &station, &options, events).await {
+            let started = retried(
+                MANUAL_TRIES,
+                MANUAL_RETRY_AFTER,
+                renderer_stayed_stopped,
+                |_, _| tell_retry(events, &station),
+                || start_station(&renderer, &station, &options, events),
+            )
+            .await;
+            match started {
                 Ok(msg) => msg,
                 Err(e) => failed("Cannot start playback", &e),
             }
         }
         Command::AutoPlay(station) => {
-            let started = retried(AUTOSTART_TRIES, AUTOSTART_RETRY_AFTER, || {
-                start_station(&renderer, &station, &options, events)
-            })
+            let started = retried(
+                AUTOSTART_TRIES,
+                AUTOSTART_RETRY_AFTER,
+                |_| true,
+                |_, _| tell_retry(events, &station),
+                || start_station(&renderer, &station, &options, events),
+            )
             .await;
             match started {
                 Ok(msg) => msg,
@@ -989,10 +1031,16 @@ mod tests {
     async fn a_start_that_works_the_first_time_is_not_repeated() {
         let tries = std::sync::atomic::AtomicU32::new(0);
         let started = std::time::Instant::now();
-        let result: Result<&str, String> = super::retried(3, Duration::from_millis(300), || {
-            tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            async { Ok("playing") }
-        })
+        let result: Result<&str, String> = super::retried(
+            3,
+            Duration::from_millis(300),
+            |_: &String| true,
+            |_, _| {},
+            || {
+                tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async { Ok("playing") }
+            },
+        )
         .await;
         assert_eq!(result, Ok("playing"));
         assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -1007,16 +1055,22 @@ mod tests {
         // the renderer was asleep: the first two tries fail, the third works
         let tries = std::sync::atomic::AtomicU32::new(0);
         let started = std::time::Instant::now();
-        let result: Result<u32, String> = super::retried(3, Duration::from_millis(60), || {
-            let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-            async move {
-                if n < 3 {
-                    Err(format!("not ready ({n})"))
-                } else {
-                    Ok(n)
+        let result: Result<u32, String> = super::retried(
+            3,
+            Duration::from_millis(60),
+            |_: &String| true,
+            |_, _| {},
+            || {
+                let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                async move {
+                    if n < 3 {
+                        Err(format!("not ready ({n})"))
+                    } else {
+                        Ok(n)
+                    }
                 }
-            }
-        })
+            },
+        )
         .await;
         assert_eq!(result, Ok(3));
         assert!(
@@ -1029,13 +1083,85 @@ mod tests {
     #[tokio::test]
     async fn a_start_that_never_works_gives_up_after_the_tries_with_the_last_error() {
         let tries = std::sync::atomic::AtomicU32::new(0);
-        let result: Result<(), String> = super::retried(3, Duration::from_millis(5), || {
-            let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-            async move { Err(format!("failure {n}")) }
-        })
+        let result: Result<(), String> = super::retried(
+            3,
+            Duration::from_millis(5),
+            |_: &String| true,
+            |_, _| {},
+            || {
+                let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                async move { Err(format!("failure {n}")) }
+            },
+        )
         .await;
         assert_eq!(result, Err("failure 3".to_string()));
         assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn only_the_failures_that_are_accepted_are_tried_again_and_each_retry_is_announced() {
+        // a failure that is not "stayed stopped" (the station is down, say) is reported at once
+        let tries = std::sync::atomic::AtomicU32::new(0);
+        let told = std::sync::atomic::AtomicU32::new(0);
+        let result: Result<(), String> = super::retried(
+            2,
+            Duration::from_millis(5),
+            |e: &String| e == "stayed stopped",
+            |_, _| {
+                told.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            },
+            || {
+                tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async { Err("the station is down".to_string()) }
+            },
+        )
+        .await;
+        assert_eq!(result, Err("the station is down".to_string()));
+        assert_eq!(
+            tries.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "not repeated"
+        );
+        assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+        // one that is accepted is tried again once, and the screen is told before the wait
+        let tries = std::sync::atomic::AtomicU32::new(0);
+        let told = std::sync::atomic::AtomicU32::new(0);
+        let result: Result<u32, String> = super::retried(
+            2,
+            Duration::from_millis(5),
+            |e: &String| e == "stayed stopped",
+            |_, _| {
+                told.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            },
+            || {
+                let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                async move {
+                    if n == 1 {
+                        Err("stayed stopped".to_string())
+                    } else {
+                        Ok(n)
+                    }
+                }
+            },
+        )
+        .await;
+        assert_eq!(result, Ok(2));
+        assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn only_a_renderer_that_took_the_stream_and_stayed_stopped_counts_as_not_ready() {
+        use streamer_core::upnp::ControlError;
+        assert!(super::renderer_stayed_stopped(
+            &renderer::PlayError::Control(ControlError::DidNotStart)
+        ));
+        assert!(!super::renderer_stayed_stopped(
+            &renderer::PlayError::Unsupported("no".to_string())
+        ));
+        assert!(!super::renderer_stayed_stopped(
+            &renderer::PlayError::Stream(streamer_core::stream::StreamError::Timeout)
+        ));
     }
 
     #[tokio::test]

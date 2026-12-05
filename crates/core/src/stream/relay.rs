@@ -903,6 +903,7 @@ async fn send_audio(
     let mut reported = Instant::now();
     let mut sent_bytes = 0usize;
     let mut sent_any = false;
+    let mut empty_said: Option<Instant> = None;
     loop {
         // while paused nothing is sent: what is buffered stays buffered for the resume
         if *paused.borrow() {
@@ -927,7 +928,12 @@ async fn send_audio(
             },
         };
         if starving {
-            tracing::debug!("relay: the buffer ran empty: the renderer is waiting for audio");
+            // a station that is delivered in real time empties the buffer at every frame: say it
+            // now and then, not hundreds of times a second
+            if empty_said.is_none_or(|at| at.elapsed() >= Duration::from_secs(10)) {
+                tracing::debug!("relay: the buffer ran empty: the renderer is waiting for audio");
+                empty_said = Some(Instant::now());
+            }
             pacer.starved();
         }
         // the first audio of a song that the renderer was told to play next: the stream ends

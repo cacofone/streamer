@@ -84,6 +84,8 @@ pub enum Msg {
     CheckFailed(String),
     /// A command worked; the text says what happened.
     Done(String),
+    /// Something to tell while a command is still running (a start that is tried again).
+    Info(String),
     /// A command failed.
     Failed(String),
 }
@@ -788,6 +790,7 @@ impl App {
                 self.info("Stopped");
                 return vec![Command::Refresh];
             }
+            Msg::Info(text) => self.info(text),
             Msg::Done(text) => {
                 self.resuming = false;
                 self.info(text);
@@ -925,6 +928,19 @@ mod tests {
         assert_eq!(app.selected, 1);
         // only once: the next state does not start it again
         assert!(app.on_msg(status("STOPPED")).is_empty());
+    }
+
+    #[test]
+    fn a_note_about_a_start_that_is_tried_again_keeps_the_station_loading() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        assert_eq!(app.starting.as_deref(), Some("Rock"));
+        let next = app.on_msg(Msg::Info("Rock did not start: trying again".to_string()));
+        assert!(next.is_empty());
+        assert_eq!(app.starting.as_deref(), Some("Rock"), "still loading");
+        let notice = app.notice.as_ref().unwrap();
+        assert!(!notice.error && notice.text.contains("trying again"));
     }
 
     #[test]
