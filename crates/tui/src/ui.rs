@@ -449,6 +449,34 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
             meters.push((STREAM_ROW, meter.right_aligned()));
         }
     }
+    // a station that loads behind the one that plays: under the buffer, the bar of its own buffer
+    // filling, with no label and no number
+    if let Some(incoming) = &app.incoming {
+        let row = lines.len().saturating_sub(1).max(STREAM_ROW + 1);
+        let filled = incoming
+            .buffer
+            .as_ref()
+            .map_or(0, |status| (usize::from(status.percent()) + 5) / 10)
+            .min(METER_CELLS);
+        // the bar alone, ending where the bars above it end
+        let width = METER_CELLS + METER_VALUE_WIDTH + 2;
+        if fits(row, width) {
+            // a thin line along the top of the cells: in the colour of the buffer (red, yellow, green)
+            // where it is filled, dark grey for the rest
+            let meter = Line::from(vec![
+                Span::styled(
+                    app.glyphs.thin_bar.repeat(filled),
+                    Style::new().fg(incoming.buffer.as_ref().map_or(Color::Red, buffer_colour)),
+                ),
+                Span::styled(
+                    app.glyphs.thin_bar.repeat(METER_CELLS - filled),
+                    Style::new().fg(Color::DarkGray),
+                ),
+                Span::raw(" ".repeat(METER_VALUE_WIDTH + 2)),
+            ]);
+            meters.push((row, meter.right_aligned()));
+        }
+    }
     if let Some(volume) = app.playing.as_ref().and_then(|p| p.volume) {
         let muted = app.playing.as_ref().and_then(|p| p.muted) == Some(true);
         let parts = volume_parts(volume, muted, &app.glyphs);
@@ -1309,6 +1337,54 @@ mod tests {
     }
 
     /// An app showing Jazz FM with all its details, in this state.
+    #[test]
+    fn a_station_that_loads_behind_the_playing_one_has_a_bar_under_the_buffer_and_no_number() {
+        let mut app = with_meters(50, status(5000, 0));
+        app.incoming = Some(crate::app::Incoming {
+            name: "Rock FM".to_string(),
+            control: None,
+            buffer: Some(status(2500, 0)),
+        });
+        let cells = render_cells(&mut app, 110, 14);
+        let buffer = line_of(&cells, 3);
+        let loading = line_of(&cells, 4);
+        assert!(buffer.contains("Buffer ██████████ 100%"), "{buffer:?}");
+        assert!(loading.contains("\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}"), "{loading:?}");
+        // the colour of the buffer for the filled half (50 percent is yellow)
+        assert_eq!(colour_of(&cells, "\u{1FB82}", 4), Some(Color::Yellow));
+        assert!(!loading.contains("Loading"), "no label: {loading:?}");
+        assert!(!loading.contains('%'), "no percentage: {loading:?}");
+        // the bars end at the same place
+        let end = |line: &str, bar: &str| line.find(bar).map(|i| line[..i].chars().count());
+        assert_eq!(
+            end(&buffer, "██████████").map(|c| c + 10),
+            end(&loading, "\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}").map(|c| c + 10)
+        );
+        // without a station behind it, nothing is there
+        app.incoming = None;
+        let cells = render_cells(&mut app, 110, 14);
+        assert!(!line_of(&cells, 4).contains('\u{1FB82}'));
+    }
+
+    #[test]
+    fn the_loading_line_has_the_colours_of_the_buffer() {
+        let q = "\u{1FB82}";
+        for (held, colour) in [
+            (500, Color::Red),
+            (2500, Color::Yellow),
+            (4900, Color::Green),
+        ] {
+            let mut app = with_meters(50, status(5000, 0));
+            app.incoming = Some(crate::app::Incoming {
+                name: "Rock FM".to_string(),
+                control: None,
+                buffer: Some(status(held, 0)),
+            });
+            let cells = render_cells(&mut app, 110, 14);
+            assert_eq!(colour_of(&cells, q, 4), Some(colour), "{held} ms");
+        }
+    }
+
     fn showing(state: &str) -> App {
         let mut app = app();
         let mut playing = playing_jazz();

@@ -12,6 +12,10 @@ pub struct Glyphs {
     pub bar_full: &'static str,
     /// An empty cell of the volume bar.
     pub bar_empty: &'static str,
+    /// A cell of the thin bar that shows a station loading behind the one that plays: a line at
+    /// the top of the cell, so that it stays quiet next to the real buffer bar. Filled and empty
+    /// cells differ by colour.
+    pub thin_bar: &'static str,
     /// Marks the selected row.
     pub cursor: &'static str,
     /// The frames of the spinner shown while a station is starting, one cell wide each.
@@ -23,6 +27,8 @@ impl Glyphs {
     pub const UNICODE: Glyphs = Glyphs {
         bar_full: "█",
         bar_empty: "░",
+        // the upper quarter block (Symbols for Legacy Computing, U+1FB82): not in every font
+        thin_bar: "\u{1FB82}",
         cursor: "›",
         // a ring of braille dots that turns once in ten steps
         spinner: &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
@@ -32,6 +38,7 @@ impl Glyphs {
     pub const ASCII: Glyphs = Glyphs {
         bar_full: "#",
         bar_empty: "-",
+        thin_bar: "-",
         cursor: ">",
         spinner: &["|", "/", "-", "\\"],
     };
@@ -41,8 +48,13 @@ impl Glyphs {
 mod tests {
     use super::*;
 
-    fn all(glyphs: &Glyphs) -> [&'static str; 3] {
-        [glyphs.bar_full, glyphs.bar_empty, glyphs.cursor]
+    fn all(glyphs: &Glyphs) -> [&'static str; 4] {
+        [
+            glyphs.bar_full,
+            glyphs.bar_empty,
+            glyphs.thin_bar,
+            glyphs.cursor,
+        ]
     }
 
     #[test]

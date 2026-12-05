@@ -63,6 +63,11 @@ pub struct PlayOptions {
     /// at the change and giving it the address of the next (see
     /// [`RelayControl::prepare_handoff`]). Without it, it shows the song it was started with.
     pub song_handoff: bool,
+    /// Fill the buffer of a converted stream before the renderer is told about it, for at most
+    /// this long, so that what the renderer plays goes on meanwhile and the switch is quick. A
+    /// station that does not fill in time (or cannot be reached) is an error, and the renderer
+    /// has not been touched. `None` tells the renderer at once.
+    pub preroll: Option<Duration>,
 }
 
 impl Default for PlayOptions {
@@ -70,6 +75,7 @@ impl Default for PlayOptions {
         PlayOptions {
             buffer: Some(BufferConfig::default()),
             song_handoff: true,
+            preroll: None,
         }
     }
 }
@@ -82,6 +88,13 @@ impl PlayOptions {
             buffer: (seconds > 0).then(|| BufferConfig::from_prefill_seconds(seconds)),
             ..PlayOptions::default()
         }
+    }
+
+    /// The same options, with the buffer filled for at most `limit` before the renderer is told
+    /// (see [`PlayOptions::preroll`]).
+    pub fn with_preroll(mut self, limit: Option<Duration>) -> PlayOptions {
+        self.preroll = limit;
+        self
     }
 
     /// The same options, with the song hand-off switched on or off.
@@ -251,6 +264,10 @@ impl Renderer {
         // from here on there is a buffer, and it is filling
         if let Some(control) = relay.control() {
             on_relay(control);
+        }
+        // what plays now goes on while the buffer fills: the renderer is told when it is ready
+        if let (Some(limit), Some(control)) = (options.preroll, relay.control()) {
+            control.wait_until_ready(limit).await?;
         }
         // the relay holds back the first seconds of audio: the renderer may wait that long
         let mut timing = PlayTiming::default();

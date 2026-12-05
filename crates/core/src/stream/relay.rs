@@ -279,13 +279,25 @@ impl RelayControl {
     /// Waits until the buffer holds its first seconds again, and says whether it does. A station
     /// that is too slow ends the wait after three times the start delay and ten seconds.
     pub async fn wait_until_buffered(&self) -> bool {
-        let deadline = Instant::now() + self.target * 3 + Duration::from_secs(10);
+        let limit = self.target * 3 + Duration::from_secs(10);
+        self.wait_until_ready(limit).await.is_ok()
+    }
+
+    /// Waits until the buffer holds its first seconds, for at most `limit`. This is for a relay
+    /// that no renderer has been given yet: the station is read and the buffer fills while
+    /// whatever plays goes on. It fails at once when the station cannot be reached, and with a
+    /// time-out when it is too slow.
+    pub async fn wait_until_ready(&self, limit: Duration) -> Result<(), StreamError> {
+        let deadline = Instant::now() + limit;
         loop {
             if Duration::from_millis(self.stats.held.load(Ordering::Relaxed)) >= self.target {
-                return true;
+                return Ok(());
+            }
+            if let Some(error) = lock(&self.stats.station_error).take() {
+                return Err(error);
             }
             if Instant::now() >= deadline {
-                return false;
+                return Err(StreamError::Timeout);
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -330,6 +342,9 @@ struct Stats {
     /// The song that the renderer was told to play next, which the stream is cut for when its
     /// first audio comes: see [`RelayControl::prepare_handoff`].
     handoff: std::sync::Mutex<Option<(u64, TrackInfo)>>,
+    /// Why the station could not be reached when the relay started: a relay that nobody has asked
+    /// for audio yet tells it to whoever waits for the buffer to fill.
+    station_error: std::sync::Mutex<Option<StreamError>>,
     /// How many hand-offs were prepared, and how many are done (the stream was cut for them).
     handoffs_prepared: AtomicU64,
     handoffs_done: watch::Sender<u64>,
@@ -353,6 +368,7 @@ impl Stats {
             connections: AtomicU64::new(0),
             resets: AtomicU64::new(0),
             handoff: std::sync::Mutex::new(None),
+            station_error: std::sync::Mutex::new(None),
             handoffs_prepared: AtomicU64::new(0),
             handoffs_done: watch::channel(0).0,
             sending: watch::channel(0).0,
@@ -441,6 +457,7 @@ impl Relay {
             tokio::spawn(async move {
                 if let Err(error) = session_for(&early, buffer).await {
                     tracing::debug!(%error, "relay: the station could not be reached yet");
+                    *lock(&early.stats.station_error) = Some(error);
                 }
             });
         }

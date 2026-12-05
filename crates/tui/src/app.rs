@@ -25,6 +25,9 @@ pub enum Command {
     /// Load a station and play it as the program starts, trying again when the renderer was
     /// not ready (it may have been asleep).
     AutoPlay(Station),
+    /// Start a station while another one plays: the new buffer fills first, and what plays goes
+    /// on until it is ready.
+    Switch(Station),
     /// Pause.
     Pause,
     /// Resume what is loaded.
@@ -86,6 +89,8 @@ pub enum Msg {
     Done(String),
     /// Something to tell while a command is still running (a start that is tried again).
     Info(String),
+    /// A start behind a station that plays failed: that one plays on.
+    SwitchFailed(String),
     /// A command failed.
     Failed(String),
 }
@@ -202,6 +207,17 @@ impl Notice {
     }
 }
 
+/// A station that is being loaded while another one still plays.
+pub struct Incoming {
+    /// Its name.
+    pub name: String,
+    /// The control of its buffer, once it has one (a stream that goes straight to the renderer
+    /// has none).
+    pub control: Option<RelayControl>,
+    /// How full its buffer is: read again for every draw.
+    pub buffer: Option<BufferStatus>,
+}
+
 /// Everything the screen shows.
 pub struct App {
     pub stations: Vec<Station>,
@@ -244,6 +260,9 @@ pub struct App {
     pub playback: Option<Playback>,
     /// When the station is relayed: the relay's address, and the station's.
     pub relay: Option<(String, String)>,
+    /// The station that is being loaded behind the one that plays: the one that plays is shown as
+    /// it was until the new one is ready.
+    pub incoming: Option<Incoming>,
     /// The symbols to draw.
     pub glyphs: Glyphs,
     /// A renderer the user asked for on the command line (name or uuid).
@@ -292,6 +311,7 @@ impl App {
             should_quit: false,
             playback: None,
             relay: None,
+            incoming: None,
             glyphs: Glyphs::UNICODE,
             device_hint,
             saved: None,
@@ -394,7 +414,12 @@ impl App {
     /// it: `playing`, `starting` or `resuming`. A station that is paused or stopped is none of
     /// these: asking for it starts it again.
     fn already(&self, station: &Station) -> Option<&'static str> {
-        if self.starting.as_deref() == Some(station.name.as_str()) {
+        if self.starting.as_deref() == Some(station.name.as_str())
+            || self
+                .incoming
+                .as_ref()
+                .is_some_and(|i| i.name == station.name)
+        {
             return Some("starting");
         }
         let loaded = self.playing.as_ref().and_then(|p| p.station_url.as_deref())
@@ -620,12 +645,30 @@ impl App {
     /// Runs `commands` only when a renderer is chosen; otherwise says what to do.
     /// Starts a station: from now on until it plays, the top block says it is loading.
     fn start(&mut self, station: Station) -> Command {
+        // while something plays it goes on until the new station is ready
+        if self.is_playing() && self.starting.is_none() && !self.resuming {
+            self.held = None;
+            self.station_state = SavedState::Playing;
+            self.incoming = Some(Incoming {
+                name: station.name.clone(),
+                control: None,
+                buffer: None,
+            });
+            self.info(format!(
+                "Loading {}: what plays goes on until it is ready",
+                station.name
+            ));
+            return Command::Switch(station);
+        }
         self.begin_loading(&station);
         Command::Play(station)
     }
 
     fn begin_loading(&mut self, station: &Station) {
         self.starting = Some(station.name.clone());
+        // a station that was loading behind the old one is given up: this one replaces both, and
+        // its buffer is the main one
+        self.incoming = None;
         self.held = None;
         self.station_state = SavedState::Playing;
         self.spinner_frame = 0;
@@ -822,7 +865,11 @@ impl App {
                     }
                 }
             }
-            Msg::Buffering(control) => self.relay_control = Some(control),
+            Msg::Buffering(control) => match &mut self.incoming {
+                // the buffer of the station that is loading behind the one that plays
+                Some(incoming) => incoming.control = Some(control),
+                None => self.relay_control = Some(control),
+            },
             Msg::CheckProgress { done, total } => self.checking = Some((done, total)),
             Msg::Checked {
                 updates,
@@ -862,6 +909,7 @@ impl App {
                 station_url,
             } => {
                 self.starting = None;
+                self.incoming = None;
                 self.resuming = false;
                 self.last_started = Some(station_url.clone());
                 self.relay_control = playback.control();
@@ -879,6 +927,7 @@ impl App {
                 }
                 self.station_state = SavedState::Stopped;
                 self.starting = None;
+                self.incoming = None;
                 self.resuming = false;
                 self.relay_control = None;
                 self.playback = None;
@@ -887,6 +936,11 @@ impl App {
                 return vec![Command::Refresh];
             }
             Msg::Info(text) => self.info(text),
+            Msg::SwitchFailed(text) => {
+                // the new station did not come: what played goes on, and its buffer stays
+                self.incoming = None;
+                self.error(text);
+            }
             Msg::Done(text) => {
                 self.resuming = false;
                 self.info(text);
@@ -1918,12 +1972,50 @@ mod tests {
     }
 
     #[test]
-    fn enter_on_another_station_still_plays_it() {
+    fn enter_on_another_station_loads_it_behind_the_one_that_plays() {
         let mut app = playing_station("Jazz");
         app.on_key(key(KeyCode::Down));
         let commands = app.on_key(key(KeyCode::Enter));
-        assert_eq!(commands, [Command::Play(station("Rock"))]);
-        assert_eq!(app.starting.as_deref(), Some("Rock"));
+        assert_eq!(commands, [Command::Switch(station("Rock"))]);
+        // the top block goes on showing what plays: nothing is "starting"
+        assert!(app.starting.is_none() && !app.is_loading());
+        assert_eq!(app.incoming.as_ref().unwrap().name, "Rock");
+        assert_eq!(app.playing.as_ref().unwrap().state, "PLAYING");
+    }
+
+    #[test]
+    fn enter_on_a_station_that_is_loading_behind_says_so() {
+        let mut app = playing_station("Jazz");
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        assert!(app.on_key(key(KeyCode::Enter)).is_empty());
+        assert_eq!(
+            app.notice.as_ref().unwrap().text,
+            "Rock is already starting"
+        );
+    }
+
+    #[test]
+    fn the_new_station_failing_leaves_the_one_that_plays_alone() {
+        let mut app = playing_station("Jazz");
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        assert!(
+            app.on_msg(Msg::SwitchFailed("Cannot start Rock".to_string()))
+                .is_empty()
+        );
+        assert!(app.incoming.is_none());
+        assert!(app.notice.as_ref().unwrap().error);
+        assert_eq!(app.playing.as_ref().unwrap().state, "PLAYING");
+    }
+
+    #[test]
+    fn stopping_ends_a_station_that_is_loading_behind() {
+        let mut app = playing_station("Jazz");
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        app.on_msg(Msg::Stopped);
+        assert!(app.incoming.is_none());
     }
 
     #[test]
@@ -1970,7 +2062,7 @@ mod tests {
         });
         assert_eq!(
             app.on_key(key(KeyCode::Enter)),
-            [Command::Play(station("Jazz"))]
+            [Command::Switch(station("Jazz"))]
         );
     }
 
@@ -2006,6 +2098,7 @@ mod tests {
     #[test]
     fn starting_a_station_clears_the_song_of_the_old_one() {
         let mut app = playing_station("Jazz");
+        app.playing.as_mut().unwrap().state = "STOPPED".to_string();
         app.track = Some(TrackInfo {
             title: Some("Old Song".to_string()),
             ..TrackInfo::default()
@@ -2013,6 +2106,52 @@ mod tests {
         app.on_key(key(KeyCode::Down));
         app.on_key(key(KeyCode::Enter));
         assert!(app.track.is_none());
+    }
+
+    #[test]
+    fn the_song_of_the_station_that_plays_stays_while_another_loads() {
+        let mut app = playing_station("Jazz");
+        app.track = Some(TrackInfo {
+            title: Some("Old Song".to_string()),
+            ..TrackInfo::default()
+        });
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        assert!(app.track.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_start_that_replaces_a_loading_one_makes_its_own_buffer_the_main_one() {
+        let (_relay, control) = a_relay_control().await;
+        let mut app = playing_station("Jazz");
+        app.on_key(key(KeyCode::Down));
+        assert_eq!(
+            app.on_key(key(KeyCode::Enter)),
+            [Command::Switch(station("Rock"))]
+        );
+        // the renderer took the new address and has not started it (it is no longer playing):
+        // another station is chosen
+        app.playing.as_mut().unwrap().state = "TRANSITIONING".to_string();
+        app.on_key(key(KeyCode::Down));
+        let commands = app.on_key(key(KeyCode::Enter));
+        assert_eq!(commands, [Command::Play(station("Jazz Live"))]);
+        assert!(app.incoming.is_none(), "nothing loads behind any more");
+        app.on_msg(Msg::Buffering(control));
+        assert!(app.relay_control.is_some(), "its buffer is the main one");
+    }
+
+    #[tokio::test]
+    async fn the_buffer_that_arrives_while_loading_behind_is_the_new_ones() {
+        let (_relay, control) = a_relay_control().await;
+        let mut app = playing_station("Jazz");
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        app.on_msg(Msg::Buffering(control));
+        assert!(app.incoming.as_ref().unwrap().control.is_some());
+        assert!(
+            app.relay_control.is_none(),
+            "the playing one is not replaced"
+        );
     }
 
     #[test]

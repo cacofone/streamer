@@ -36,6 +36,9 @@ const AUTOSTART_RETRY_AFTER: Duration = Duration::from_secs(5);
 /// A start by hand is tried again once, and only when the renderer took the stream and then
 /// stayed stopped: that is what a renderer does that went back to sleep while the program ran.
 /// Other failures (the station is down, the format is not played) are reported at once.
+/// How long a station that is started while another plays may take to fill its buffer, with
+/// what plays going on meanwhile.
+const SWITCH_PREROLL: Duration = Duration::from_secs(15);
 const MANUAL_TRIES: u32 = 2;
 const MANUAL_RETRY_AFTER: Duration = Duration::from_secs(3);
 
@@ -218,12 +221,12 @@ async fn run(
             // replace what the user has started or stopped meanwhile
             if matches!(
                 command,
-                Command::Play(_) | Command::AutoPlay(_) | Command::Stop
+                Command::Play(_) | Command::AutoPlay(_) | Command::Switch(_) | Command::Stop
             ) && let Some(task) = autoplay.take()
             {
                 task.abort();
             }
-            let is_auto = matches!(command, Command::AutoPlay(_));
+            let is_auto = matches!(command, Command::AutoPlay(_) | Command::Switch(_));
             let task = spawn(command, &app, &stations, playlist, options, &msg_tx);
             if is_auto {
                 autoplay = task;
@@ -247,6 +250,9 @@ async fn run(
         }
         // the buffer fills and drains all the time: its state is read again for every draw
         app.buffer = app.relay_control.as_ref().map(RelayControl::status);
+        if let Some(incoming) = &mut app.incoming {
+            incoming.buffer = incoming.control.as_ref().map(RelayControl::status);
+        }
         app.track = app.relay_control.as_ref().and_then(RelayControl::track);
         terminal.draw(|frame| ui::draw(frame, &mut app))?;
         if app.should_quit {
@@ -275,7 +281,7 @@ async fn run(
                 }
             }
             // only while something loads: the screen is drawn again for the next frame
-            _ = spinner.tick(), if app.is_loading() || app.buffer.is_some() || app.notice.is_some() => app.tick_spinner(),
+            _ = spinner.tick(), if app.is_loading() || app.buffer.is_some() || app.notice.is_some() || app.incoming.is_some() => app.tick_spinner(),
         }
     }
 }
@@ -527,6 +533,38 @@ async fn execute(
             match started {
                 Ok(msg) => msg,
                 Err(e) => failed("Cannot start playback", &e),
+            }
+        }
+        Command::Switch(station) => {
+            // the buffer is filled before the renderer is told: only the first try waits for
+            // it, a try after that is a renderer that stayed stopped, which has nothing to wait
+            // for
+            let first = std::sync::atomic::AtomicBool::new(true);
+            let started = retried(
+                MANUAL_TRIES,
+                MANUAL_RETRY_AFTER,
+                renderer_stayed_stopped,
+                |_, _| tell_retry(events, &station),
+                || {
+                    let options = if first.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                        options.with_preroll(Some(SWITCH_PREROLL))
+                    } else {
+                        options
+                    };
+                    let (renderer, station) = (&renderer, &station);
+                    async move { start_station(renderer, station, &options, events).await }
+                },
+            )
+            .await;
+            match started {
+                Ok(msg) => msg,
+                // the renderer has not been told about it when the buffer did not fill: what
+                // played goes on
+                Err(e @ renderer::PlayError::Stream(_)) => Msg::SwitchFailed(format!(
+                    "Cannot start {}: {e}. The station that was playing goes on",
+                    station.name
+                )),
+                Err(e) => Msg::SwitchFailed(format!("Cannot start playback: {e}")),
             }
         }
         Command::AutoPlay(station) => {
@@ -1229,6 +1267,36 @@ mod tests {
         };
         assert_eq!(control.status().target, std::time::Duration::from_secs(1));
         assert!(received.try_recv().is_err(), "once");
+    }
+
+    #[tokio::test]
+    async fn a_station_that_cannot_be_reached_does_not_touch_the_renderer_that_plays() {
+        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
+        let (events, _received) = tokio::sync::mpsc::unbounded_channel();
+        let msg = super::execute(
+            Command::Switch(station_of("Ogg FLAC")),
+            renderer,
+            &[],
+            Control {
+                relay: None,
+                pause: None,
+            },
+            PlayOptions::with_buffer_seconds(1),
+            &events,
+        )
+        .await;
+        assert!(
+            matches!(&msg, Msg::SwitchFailed(text) if text.contains("goes on")),
+            "{msg:?}"
+        );
+        assert!(
+            !actions
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|a| a == "SetAVTransportURI"),
+            "the renderer was not told about the station"
+        );
     }
 
     #[tokio::test]

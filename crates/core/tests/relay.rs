@@ -1471,3 +1471,44 @@ async fn the_stream_is_cut_only_for_the_song_that_was_prepared() {
     assert!(!client.ended());
     assert_eq!(control.handoffs_done(), 0);
 }
+
+#[tokio::test]
+async fn a_relay_nobody_has_connected_to_fills_its_buffer_and_says_when_it_is_ready() {
+    let (source, _seen) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(1000, 500)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    control
+        .wait_until_ready(Duration::from_secs(10))
+        .await
+        .expect("the buffer fills without a renderer");
+    assert_eq!(relay.connections(), 0, "no renderer was needed");
+}
+
+#[tokio::test]
+async fn a_station_that_cannot_be_reached_is_reported_while_waiting_for_the_buffer() {
+    let relay = Relay::start_with(
+        "http://127.0.0.1:1/live",
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(1000, 500)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    let started = Instant::now();
+    let result = control.wait_until_ready(Duration::from_secs(10)).await;
+    assert!(result.is_err());
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "reported at once, not after the limit"
+    );
+}

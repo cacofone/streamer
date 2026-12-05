@@ -235,7 +235,7 @@ http://harddanceradio.ddns.is74.ru:9000/hard_dance.ogg
 http://harddanceradio.ddns.is74.ru:9000/labelcantroll.ogg
 #EXTINF:-1 tvg-desc="16-bit/44.1 kHz" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-04",Hard Dance Radio | Lounge
 http://harddanceradio.ddns.is74.ru:9000/lounge.ogg
-#EXTINF:-1 tvg-desc="16-bit/44.1 kHz" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-04",Hard Dance Radio | Russian 1995-2005
+#EXTINF:-1 tvg-desc="16-bit/44.1 kHz" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-05",Hard Dance Radio | Russian 1995-2005
 http://harddanceradio.ddns.is74.ru:9000/russian.ogg
-#EXTINF:-1 tvg-desc="16-bit/44.1 kHz" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-04",Hard Dance Radio | Scooter
+#EXTINF:-1 tvg-desc="16-bit/44.1 kHz" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-05",Hard Dance Radio | Scooter
 http://harddanceradio.ddns.is74.ru:9000/scooter.ogg
