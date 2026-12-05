@@ -758,10 +758,14 @@ impl Pacer {
         self.set_position(self.sent.saturating_sub(self.lead));
     }
 
-    /// After the relay ran out of audio the renderer has played all that was sent: playback is
-    /// at the end of it.
+    /// The relay had nothing to send. That alone does not mean the renderer ran dry: a station
+    /// delivered in real time leaves the buffer empty at every piece while the renderer still
+    /// holds the lead. Only when it has played all that was sent does playback stand at the end
+    /// of it.
     fn starved(&mut self) {
-        self.set_position(self.sent);
+        if self.ahead().is_zero() {
+            self.set_position(self.sent);
+        }
     }
 
     fn set_position(&mut self, played: Duration) {
@@ -885,7 +889,13 @@ async fn serve_buffered(
     );
     socket.write_all(&header_bytes).await.map_err(io)?;
 
-    send_audio(socket, job, session, &mut takeover, Pacer::new(buffer.lead)).await
+    // after a hand-off the renderer is still playing the end of the song before: what is sent now
+    // is heard after it, and that end counts as audio ahead
+    let mut pacer = Pacer::new(buffer.lead);
+    if let Some(play_at) = *lock(&job.stats.handoff_play_at) {
+        pacer.sent(play_at.saturating_duration_since(Instant::now()));
+    }
+    send_audio(socket, job, session, &mut takeover, pacer).await
 }
 
 /// The loop of [`serve_buffered`]: until the renderer goes away, the stream ends, or another
@@ -1306,5 +1316,22 @@ mod tests {
             pacer.sent(Duration::ZERO);
         }
         assert_eq!(start.elapsed(), Duration::ZERO);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_empty_buffer_does_not_take_away_a_lead_the_renderer_still_holds() {
+        let start = Instant::now();
+        let mut pacer = Pacer::new(2 * SECOND);
+        send_times(&mut pacer, 3, start).await; // 3 seconds sent, none played yet
+        tokio::time::advance(SECOND).await;
+        pacer.starved();
+        assert_eq!(pacer.ahead(), 2 * SECOND);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn audio_that_is_still_playing_after_a_hand_off_counts_as_ahead() {
+        let mut pacer = Pacer::new(5 * SECOND);
+        pacer.sent(3 * SECOND);
+        assert_eq!(pacer.ahead(), 3 * SECOND);
     }
 }
