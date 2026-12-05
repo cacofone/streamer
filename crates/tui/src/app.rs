@@ -1845,10 +1845,17 @@ mod tests {
             let found = resolve_station(reported, Some(&relay), &stations);
             assert_eq!(found.unwrap().name, "Rock", "{reported}");
         }
-        // another path is another relay, with or without a query
+        // a renderer may write the path differently: the relay is the one at that host and port
+        let found = resolve_station(
+            "http://192.168.0.121:44575/other.flac?start=1",
+            Some(&relay),
+            &stations,
+        );
+        assert_eq!(found.unwrap().name, "Rock");
+        // another port is another server
         assert!(
             resolve_station(
-                "http://192.168.0.121:44575/other.flac?start=1",
+                "http://192.168.0.121:44576/token.flac",
                 Some(&relay),
                 &stations
             )
