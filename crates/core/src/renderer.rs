@@ -4,7 +4,7 @@
 //! answered, and returns one [`Renderer`] for each device that has an `AVTransport` service.
 //! Front ends use it instead of putting the pieces together themselves.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::playlist::Station;
 use crate::ssdp::discovery::discover_once;
@@ -110,9 +110,10 @@ impl PlayOptions {
 pub struct Playback {
     relay: Option<Relay>,
     note: Option<String>,
-    /// How long the renderer still plays what it was sent before this station (zero unless it
-    /// went over from another station by itself).
-    audible_after: Duration,
+    /// When the renderer has played out what it was sent before this station: the moment the old
+    /// stream was ended plus what it had ahead. None unless it went over from another station
+    /// by itself.
+    audible_at: Option<Instant>,
 }
 
 impl Playback {
@@ -121,14 +122,28 @@ impl Playback {
         Playback {
             relay: None,
             note: None,
-            audible_after: Duration::ZERO,
+            audible_at: None,
         }
     }
 
     /// How long until this station is heard: the renderer goes over from the station that played
     /// by itself, after it has played the audio it was sent. Zero when it plays at once.
     pub fn audible_after(&self) -> Duration {
-        self.audible_after
+        self.audible_at.map_or(Duration::ZERO, |at| {
+            at.saturating_duration_since(Instant::now())
+        })
+    }
+
+    /// The same playback, heard from this moment on.
+    pub fn heard_from(mut self, at: Instant) -> Playback {
+        self.audible_at = Some(at);
+        self
+    }
+
+    /// The moment this station is heard, counted from when the old stream was ended: None when
+    /// it plays at once.
+    pub fn audible_at(&self) -> Option<Instant> {
+        self.audible_at
     }
 
     /// Whether the renderer gets the stream from this program, converted.
@@ -345,14 +360,14 @@ impl Renderer {
             mime: Some(mime),
             track: track.as_ref(),
         };
-        let audible_after = match (playing, relay.control()) {
+        let audible_at = match (playing, relay.control()) {
             (Some(playing), Some(control)) => {
                 self.take_over_from(playing, &control, relay.url(), &meta, &say)
                     .await
             }
             _ => None,
         };
-        if audible_after.is_some() {
+        if audible_at.is_some() {
             say("done: the renderer goes over by itself");
         } else {
             self.transport
@@ -383,13 +398,13 @@ impl Renderer {
         Ok(Playback {
             relay: Some(relay),
             note: Some(note.to_string()),
-            audible_after: audible_after.unwrap_or_default(),
+            audible_at,
         })
     }
 
     /// Gives the renderer the new relay as the next stream and ends the stream that plays, so
     /// that the renderer goes on with the new one by itself. Says whether the renderer is
-    /// being sent the new stream, and then how long it plays what it was sent before; when not,
+    /// being sent the new stream, and then when it has played out what it was sent before; when not,
     /// the renderer is given the new address by the caller.
     async fn take_over_from(
         &self,
@@ -398,7 +413,7 @@ impl Renderer {
         url: &str,
         meta: &StreamMeta<'_>,
         say: &(dyn Fn(&str) + Sync),
-    ) -> Option<Duration> {
+    ) -> Option<Instant> {
         // the renderer asks for the next stream at once: it is held at the gate until the
         // stream that plays has ended
         next.close_gate();
@@ -411,6 +426,8 @@ impl Renderer {
         // the old stream ends between two frames; the renderer plays what it has been sent
         // first, which is what the old relay had ahead of it
         let old_ahead = playing.status().ahead;
+        // the old audio is played out this long after the stream ended, not after the waits below
+        let audible_at = Instant::now() + old_ahead;
         playing.end_stream();
         if !playing.wait_until_idle(Duration::from_secs(3)).await {
             tracing::debug!("the stream that played did not end");
@@ -427,7 +444,7 @@ impl Renderer {
         } else {
             "the renderer did not take the new stream"
         });
-        sending.then_some(old_ahead)
+        sending.then_some(audible_at)
     }
 
     /// Whether `query` is this renderer's uuid, or part of its name (ignoring case).

@@ -95,6 +95,10 @@ pub enum Msg {
     Failed(String),
 }
 
+/// How long after the new station is shown a renderer's report of the old address is taken as
+/// late, not as the truth.
+const RETIRED_RELAY_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Which station of the playlist a renderer is playing, given the address it reports.
 ///
 /// Usually that is the station's own address. A stream that is relayed through this computer is
@@ -283,6 +287,10 @@ pub struct App {
     /// The relay of the station that was heard before a switch: a renderer goes on reporting its
     /// address for a few seconds after the new station has been shown.
     retired_relay: Option<(String, String)>,
+    /// When the new station was shown, while the renderer has not yet reported it.
+    swapped_at: Option<std::time::Instant>,
+    /// When Enter was pressed on the station that is loading behind the one that plays.
+    switch_started: Option<std::time::Instant>,
     /// Set when the screen should read the renderer's state again at once.
     pub refresh_wanted: bool,
     /// The symbols to draw.
@@ -336,6 +344,8 @@ impl App {
             incoming: None,
             deferred: None,
             retired_relay: None,
+            swapped_at: None,
+            switch_started: None,
             refresh_wanted: false,
             glyphs: Glyphs::UNICODE,
             device_hint,
@@ -463,6 +473,7 @@ impl App {
         text: String,
         playback: Playback,
         station_url: String,
+        trigger: &str,
     ) -> Vec<Command> {
         self.starting = None;
         self.incoming = None;
@@ -473,7 +484,14 @@ impl App {
         // the old playback, and its relay, end here
         if self.relay.is_some() {
             self.retired_relay = self.relay.take();
+            self.swapped_at = Some(std::time::Instant::now());
         }
+        tracing::debug!(
+            trigger,
+            since_enter = ?self.switch_started.map(|t| t.elapsed()),
+            "tui: the new station is shown"
+        );
+        self.switch_started = None;
         self.relay = playback
             .relay_url()
             .map(|relay| (relay.to_string(), station_url));
@@ -482,9 +500,36 @@ impl App {
         vec![Command::Refresh]
     }
 
+    /// Forgets the retired relay once the renderer reports the new one, or when too much time
+    /// has passed for the renderer's old report to be a delay.
+    fn settle_retired(&mut self, playing: &Playing) {
+        let Some(swapped) = self.swapped_at else {
+            return;
+        };
+        let reports_new = playing.station_url.is_some()
+            && self
+                .relay
+                .as_ref()
+                .is_some_and(|(_, url)| playing.station_url.as_deref() == Some(url.as_str()))
+            && playing.uri.as_deref().is_some_and(|uri| {
+                self.retired_relay
+                    .as_ref()
+                    .is_none_or(|(old, _)| !same_address(without_query(old), without_query(uri)))
+            });
+        if reports_new || swapped.elapsed() > RETIRED_RELAY_GRACE {
+            tracing::debug!(
+                reports_new,
+                since_swap = ?swapped.elapsed(),
+                "tui: the renderer now reports the new station"
+            );
+            self.retired_relay = None;
+            self.swapped_at = None;
+        }
+    }
+
     /// Shows the station that is heard now, when it was waiting for the old one to be played
     /// out. Returns whether it did.
-    fn flush_deferred(&mut self) -> bool {
+    fn flush_deferred(&mut self, trigger: &str) -> bool {
         let Some((_, msg)) = self.deferred.take() else {
             return false;
         };
@@ -494,7 +539,7 @@ impl App {
             station_url,
         } = *msg
         {
-            self.apply_playing(text, playback, station_url);
+            self.apply_playing(text, playback, station_url, trigger);
             self.refresh_wanted = true;
         }
         true
@@ -567,7 +612,7 @@ impl App {
             .as_ref()
             .is_some_and(|(at, _)| *at <= std::time::Instant::now())
         {
-            self.flush_deferred();
+            self.flush_deferred("timer");
         }
         // a notice that has faded away is taken off
         if self.notice.as_ref().is_some_and(|n| n.strength() <= 0.0) {
@@ -599,7 +644,7 @@ impl App {
             key.code,
             KeyCode::Enter | KeyCode::Char('p') | KeyCode::Char('s')
         ) {
-            self.flush_deferred();
+            self.flush_deferred("key");
         }
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
             self.should_quit = true;
@@ -737,6 +782,7 @@ impl App {
                 control: None,
                 buffer: None,
             });
+            self.switch_started = Some(std::time::Instant::now());
             self.info(format!(
                 "Loading {}: what plays goes on until it is ready",
                 station.name
@@ -935,18 +981,30 @@ impl App {
                                 shown.volume = playing.volume;
                                 shown.muted = playing.muted;
                             }
+                            // a renderer that has stopped is not hidden by the frozen block
+                            if matches!(playing.state.as_str(), "STOPPED" | "NO_MEDIA_PRESENT") {
+                                let text = format!(
+                                    "The renderer reports {} while a station is loading",
+                                    playing.state
+                                );
+                                if self.notice.as_ref().is_none_or(|n| n.text != text) {
+                                    self.error(text);
+                                }
+                            }
                         }
                         Ok(mut playing) => {
-                            // the renderer still reports the address of the station it goes
-                            // over from: that station is still what is heard
+                            // the renderer still reports the address of the station it went
+                            // over from, for some seconds after the new one is heard: the new
+                            // station is what is heard, so that is what is shown
+                            self.settle_retired(&playing);
                             if playing.station_url.is_none()
-                                && let Some(station) = playing.uri.as_deref().and_then(|uri| {
-                                    resolve_station(
-                                        uri,
-                                        self.retired_relay.as_ref(),
-                                        &self.stations,
-                                    )
-                                })
+                                && let Some(station) =
+                                    self.retired_relay.as_ref().and_then(|retired| {
+                                        let uri = playing.uri.as_deref()?;
+                                        resolve_station(uri, Some(retired), &self.stations)?;
+                                        let (_, current) = self.relay.as_ref()?;
+                                        self.stations.iter().find(|s| &s.url == current)
+                                    })
                             {
                                 playing.title = Some(station.name.clone());
                                 playing.quality = station.description.clone();
@@ -1017,11 +1075,14 @@ impl App {
             } => {
                 // a renderer that goes over by itself plays what it was sent first: until then
                 // the top block shows the station that is heard
-                let wait = playback.audible_after();
-                if !wait.is_zero() && self.incoming.is_some() {
+                // the moment is counted from when the old stream was ended, not from now
+                let at = playback.audible_at();
+                if let Some(at) = at.filter(|at| *at > std::time::Instant::now())
+                    && self.incoming.is_some()
+                {
                     self.info(text.clone());
                     self.deferred = Some((
-                        std::time::Instant::now() + wait,
+                        at,
                         Box::new(Msg::Playing {
                             text,
                             playback,
@@ -1030,7 +1091,7 @@ impl App {
                     ));
                     return Vec::new();
                 }
-                return self.apply_playing(text, playback, station_url);
+                return self.apply_playing(text, playback, station_url, "immediate");
             }
             Msg::Stopped => {
                 if let Some(url) = self.held.take() {
@@ -2321,30 +2382,130 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_station_that_is_still_heard_keeps_its_details_after_the_new_one_is_shown() {
+    /// An app that has just shown Rock after Jazz: the renderer still says Jazz's relay.
+    fn just_swapped() -> App {
         let mut app = playing_station("Jazz");
         let rock = station("Rock");
         app.stations.push(rock.clone());
         app.relay = Some(("http://h:2/new.flac".to_string(), rock.url.clone()));
         app.retired_relay = Some(("http://h:1/old.flac".to_string(), station("Jazz").url));
-        let mut reported = Playing {
-            state: "PLAYING".to_string(),
-            uri: Some("http://h:1/old.flac".to_string()),
-            title: Some("a song".to_string()),
-            ..Playing::default()
-        };
-        reported.quality = None;
-        app.on_msg(Msg::Status {
+        app.swapped_at = Some(std::time::Instant::now());
+        app
+    }
+
+    fn reported(uri: &str, station_url: Option<String>) -> Msg {
+        Msg::Status {
             uuid: "u1".to_string(),
-            result: Ok(reported),
-        });
+            result: Ok(Playing {
+                state: "PLAYING".to_string(),
+                uri: Some(uri.to_string()),
+                station_url,
+                ..Playing::default()
+            }),
+        }
+    }
+
+    #[test]
+    fn the_new_station_is_shown_whole_while_the_renderer_still_reports_the_old_address() {
+        let mut app = just_swapped();
+        app.on_msg(reported("http://h:1/old.flac", None));
         let shown = app.playing.as_ref().unwrap();
-        assert_eq!(shown.title.as_deref(), Some(station("Jazz").name.as_str()));
+        assert_eq!(shown.title.as_deref(), Some(station("Rock").name.as_str()));
         assert_eq!(
             shown.station_url.as_deref(),
-            Some(station("Jazz").url.as_str())
+            Some(station("Rock").url.as_str())
         );
+        assert!(app.retired_relay.is_some(), "still waiting for the new one");
+    }
+
+    #[test]
+    fn the_retired_relay_is_forgotten_when_the_renderer_reports_the_new_one() {
+        for uri in ["http://h:2/new.flac", "http://h:2/new.flac?start=3"] {
+            let mut app = just_swapped();
+            app.on_msg(reported(uri, Some(station("Rock").url)));
+            assert!(app.retired_relay.is_none(), "{uri}");
+            assert!(app.swapped_at.is_none(), "{uri}");
+            let shown = app.playing.as_ref().unwrap();
+            assert_eq!(shown.title, None, "what the renderer sent is kept");
+            assert_eq!(
+                shown.station_url.as_deref(),
+                Some(station("Rock").url.as_str())
+            );
+        }
+    }
+
+    #[test]
+    fn a_renderer_that_still_reports_the_old_address_after_ten_seconds_is_shown_as_it_is() {
+        let mut app = just_swapped();
+        app.swapped_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(11));
+        app.on_msg(reported("http://h:1/old.flac", None));
+        assert!(app.retired_relay.is_none());
+        let shown = app.playing.as_ref().unwrap();
+        assert_eq!(shown.station_url, None);
+        assert_eq!(shown.title, None);
+    }
+
+    #[test]
+    fn the_deadline_is_counted_from_the_end_of_the_old_stream() {
+        use streamer_core::renderer::Playback;
+        let mut app = playing_station("Jazz");
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        let ended = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        app.on_msg(Msg::Playing {
+            text: "Playing Rock".to_string(),
+            playback: Playback::direct().heard_from(ended),
+            station_url: station("Rock").url,
+        });
+        assert_eq!(app.deferred.as_ref().unwrap().0, ended);
+        assert!(app.incoming.is_some());
+        // a deadline that has already passed (slow renderer): shown at once
+        let mut app = playing_station("Jazz");
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        let past = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        app.on_msg(Msg::Playing {
+            text: "Playing Rock".to_string(),
+            playback: Playback::direct().heard_from(past),
+            station_url: station("Rock").url,
+        });
+        assert!(app.deferred.is_none() && app.incoming.is_none());
+        assert_eq!(app.last_started, Some(station("Rock").url));
+    }
+
+    #[test]
+    fn a_renderer_that_stops_while_a_station_loads_behind_is_an_error() {
+        for state in ["STOPPED", "NO_MEDIA_PRESENT"] {
+            let mut app = playing_station("Jazz");
+            app.on_key(key(KeyCode::Down));
+            app.on_key(key(KeyCode::Enter));
+            app.on_msg(status_of(state, "http://192.0.2.1:1/x.flac", 40));
+            assert!(app.notice.as_ref().unwrap().error, "{state}");
+            assert!(app.incoming.is_some(), "the switch goes on");
+            assert_eq!(app.playing.as_ref().unwrap().state, "PLAYING");
+            app.on_msg(Msg::SwitchFailed("no".to_string()));
+            assert!(app.incoming.is_none());
+        }
+    }
+
+    #[test]
+    fn enter_p_and_s_show_the_new_station_during_the_deferred_stretch() {
+        use streamer_core::renderer::Playback;
+        for code in [KeyCode::Enter, KeyCode::Char('p'), KeyCode::Char('s')] {
+            let mut app = playing_station("Jazz");
+            app.on_key(key(KeyCode::Down));
+            app.on_key(key(KeyCode::Enter));
+            app.on_msg(Msg::Playing {
+                text: "Playing Rock".to_string(),
+                playback: Playback::direct()
+                    .heard_from(std::time::Instant::now() + std::time::Duration::from_secs(60)),
+                station_url: station("Rock").url,
+            });
+            assert!(app.deferred.is_some());
+            app.on_key(key(code));
+            assert!(app.deferred.is_none(), "{code:?}");
+            assert_eq!(app.last_started, Some(station("Rock").url));
+        }
     }
 
     #[tokio::test]
