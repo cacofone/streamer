@@ -333,6 +333,8 @@ struct Stats {
     /// How many hand-offs were prepared, and how many are done (the stream was cut for them).
     handoffs_prepared: AtomicU64,
     handoffs_done: watch::Sender<u64>,
+    /// How many connections are sending audio to the renderer now.
+    sending: watch::Sender<usize>,
     /// When the audio that was sent before the last hand-off has been played: the next song is
     /// heard after that.
     handoff_play_at: std::sync::Mutex<Option<Instant>>,
@@ -353,6 +355,7 @@ impl Stats {
             handoff: std::sync::Mutex::new(None),
             handoffs_prepared: AtomicU64::new(0),
             handoffs_done: watch::channel(0).0,
+            sending: watch::channel(0).0,
             handoff_play_at: std::sync::Mutex::new(None),
             epoch: std::time::Instant::now(),
         }
@@ -655,7 +658,28 @@ async fn serve(mut socket: TcpStream, job: &Job) -> Result<(), StreamError> {
                 if let Some(number) = query_number(target, "next") {
                     let mut done = job.stats.handoffs_done.subscribe();
                     let wait = done.wait_for(|done| *done >= number);
-                    if tokio::time::timeout(NEXT_SONG_WAIT, wait).await.is_err() {
+                    // the connection that was to end at the song went away before it got there
+                    // (the renderer closed it): nobody is left to cut the stream, and the
+                    // renderer is not kept waiting for it
+                    let abandoned = connection_abandoned(&job.stats);
+                    let reached = tokio::time::timeout(NEXT_SONG_WAIT, async {
+                        tokio::select! {
+                            r = wait => r.is_ok(),
+                            () = abandoned => false,
+                        }
+                    })
+                    .await;
+                    if reached == Ok(false) {
+                        tracing::debug!(
+                            number,
+                            "relay: the connection of the song before is gone: serving the next song now"
+                        );
+                        let mut prepared = lock(&job.stats.handoff);
+                        if prepared.as_ref().is_some_and(|(n, _)| *n <= number) {
+                            // the stream must not be cut again for a song it has passed
+                            *prepared = None;
+                        }
+                    } else if reached.is_err() {
                         // serving it would cut the song that plays: the renderer is told no
                         tracing::debug!(number, "relay: the next song did not come");
                         socket
@@ -824,6 +848,44 @@ async fn session_for(job: &Job, buffer: BufferConfig) -> Result<(Arc<Session>, b
 /// How long a request for the next song waits for the stream to reach it.
 const NEXT_SONG_WAIT: Duration = Duration::from_secs(40);
 
+/// Resolves when the connection that was sending audio goes away, or at once when one was there
+/// before (this is not the renderer's first) and none is sending now.
+async fn connection_abandoned(stats: &Stats) {
+    let mut sending = stats.sending.subscribe();
+    if *sending.borrow() == 0 && stats.connections.load(Ordering::SeqCst) >= 2 {
+        return;
+    }
+    // a connection is sending, or this is the first one: wait for the sender to end
+    let mut seen = *sending.borrow() > 0;
+    loop {
+        if sending.changed().await.is_err() {
+            return std::future::pending().await;
+        }
+        let now = *sending.borrow_and_update();
+        if now > 0 {
+            seen = true;
+        } else if seen {
+            return;
+        }
+    }
+}
+
+/// Counts a connection as sending audio for as long as it lives.
+struct Sending<'a>(&'a Stats);
+
+impl<'a> Sending<'a> {
+    fn new(stats: &'a Stats) -> Sending<'a> {
+        stats.sending.send_modify(|count| *count += 1);
+        Sending(stats)
+    }
+}
+
+impl Drop for Sending<'_> {
+    fn drop(&mut self) {
+        self.0.sending.send_modify(|count| *count -= 1);
+    }
+}
+
 /// The number in the query of a request target, such as `3` for `?next=3`.
 fn query_number(target: &str, name: &str) -> Option<u64> {
     target
@@ -909,6 +971,8 @@ async fn send_audio(
 ) -> Result<(), StreamError> {
     let io = |e: std::io::Error| StreamError::Io(e.kind().to_string());
     let fifo = &session.fifo;
+    let _sending = Sending::new(&job.stats);
+    let mut sink = [0u8; 64];
     let mut paused = job.paused.clone();
     let mut reported = Instant::now();
     let mut sent_bytes = 0usize;
@@ -932,6 +996,15 @@ async fn send_audio(
         let chunk = tokio::select! {
             biased;
             _ = takeover.changed() => return Ok(()),
+            // a renderer that closes the connection while there is nothing to send is noticed
+            // at once, not at the next write
+            gone = socket.read(&mut sink) => {
+                if matches!(gone, Ok(0) | Err(_)) {
+                    tracing::debug!("relay: the renderer closed the connection");
+                    return Ok(());
+                }
+                continue;
+            }
             chunk = fifo.pop() => match chunk {
                 Some(chunk) => chunk,
                 None => return Ok(()),

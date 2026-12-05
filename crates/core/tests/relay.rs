@@ -1421,6 +1421,33 @@ async fn a_request_for_the_next_song_waits_for_the_stream_to_reach_it() {
     assert!(heard.len() > 42, "the first song was played to its end");
 }
 
+#[tokio::test]
+async fn a_request_for_the_next_song_is_served_when_the_connection_before_it_went_away() {
+    let (relay, control) = relay_with_two_songs().await;
+    // the song that was prepared never comes, so the stream is not cut for it
+    let next = control.prepare_handoff(&streamer_core::stream::TrackInfo {
+        artist: Some("Someone Else".to_string()),
+        title: Some("Another Song".to_string()),
+        ..Default::default()
+    });
+    let current = Taker::connect(relay.url()).await;
+    wait_until("the stream to be sent", || current.body().len() > 100).await;
+    let early = Taker::connect(&next).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(
+        early.body().is_empty(),
+        "it waits while the other one sends"
+    );
+
+    // the renderer closes the connection that was to end at the song
+    current.close();
+    // answered: the response starts (the audio itself follows when the buffer holds some)
+    wait_until("the answer", || {
+        early.received.lock().unwrap().starts_with(b"HTTP/1.0 200")
+    })
+    .await;
+}
+
 /// What the relay sends for a whole fixture: the header and every frame.
 fn whole_stream_of(ogg: &[u8]) -> Vec<u8> {
     FlacRewrapper::new().push(ogg).unwrap()
