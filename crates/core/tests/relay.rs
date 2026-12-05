@@ -1512,3 +1512,49 @@ async fn a_station_that_cannot_be_reached_is_reported_while_waiting_for_the_buff
         "reported at once, not after the limit"
     );
 }
+
+#[tokio::test]
+async fn a_relay_with_a_closed_gate_lets_the_renderer_in_when_it_is_opened() {
+    let (source, _seen) = live_station(vec![TONE_3S]).await;
+    let relay = Relay::start_with(
+        &source,
+        Conversion::OggFlacToFlac,
+        "audio/flac",
+        LOOPBACK,
+        Some(paced(500, 500)),
+    )
+    .await
+    .unwrap();
+    let control = relay.control().unwrap();
+    control
+        .wait_until_ready(Duration::from_secs(10))
+        .await
+        .unwrap();
+    control.close_gate();
+    let renderer = Taker::connect(relay.url()).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(
+        renderer.received.lock().unwrap().is_empty(),
+        "nothing is answered while the gate is closed"
+    );
+    assert!(!control.is_sending());
+    control.open_gate();
+    wait_until("the stream", || renderer.body().len() > 100).await;
+    assert_eq!(&renderer.body()[..4], b"fLaC");
+    assert!(control.wait_until_sending(Duration::from_secs(1)).await);
+}
+
+#[tokio::test]
+async fn ending_the_stream_stops_what_is_sent_between_two_frames() {
+    let (relay, control) = relay_with_two_songs().await;
+    let renderer = Taker::connect(relay.url()).await;
+    wait_until("some audio", || renderer.body().len() > 100).await;
+    control.end_stream();
+    wait_until("the end of the stream", || renderer.ended()).await;
+    assert!(control.is_retired());
+    assert!(control.wait_until_idle(Duration::from_secs(2)).await);
+    // what arrived is whole frames of the converted stream, from its start
+    let whole = whole_stream_of(SONGS);
+    let got = renderer.body();
+    assert_eq!(&got[..], &whole[..got.len()]);
+}

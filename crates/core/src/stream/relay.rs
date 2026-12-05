@@ -212,6 +212,54 @@ impl RelayControl {
         *self.stats.handoffs_done.borrow()
     }
 
+    /// Holds back the renderer: a request for the stream waits until [`open_gate`](Self::open_gate)
+    /// is called. For a relay whose address the renderer is about to be given as the next stream.
+    pub fn close_gate(&self) {
+        self.stats.gate.send_replace(false);
+    }
+
+    /// Lets the renderer in again.
+    pub fn open_gate(&self) {
+        self.stats.gate.send_replace(true);
+    }
+
+    /// Ends the stream to the renderer at the next frame: the renderer plays what it has been
+    /// sent and goes on with the address it was given as the next. The relay is given up: it
+    /// tells the renderer no more songs.
+    pub fn end_stream(&self) {
+        self.stats.retired.store(true, Ordering::SeqCst);
+        self.cancel_handoff();
+        self.stats.end_requests.send_modify(|count| *count += 1);
+    }
+
+    /// Whether the relay was given up for another station.
+    pub fn is_retired(&self) -> bool {
+        self.stats.retired.load(Ordering::SeqCst)
+    }
+
+    /// Whether audio is being sent to the renderer now.
+    pub fn is_sending(&self) -> bool {
+        *self.stats.sending.borrow() > 0
+    }
+
+    /// Waits until no audio is sent to the renderer, and says whether that happened within
+    /// `limit`.
+    pub async fn wait_until_idle(&self, limit: Duration) -> bool {
+        let mut sending = self.stats.sending.subscribe();
+        tokio::time::timeout(limit, sending.wait_for(|count| *count == 0))
+            .await
+            .is_ok()
+    }
+
+    /// Waits until audio is being sent to the renderer, and says whether that happened within
+    /// `limit`.
+    pub async fn wait_until_sending(&self, limit: Duration) -> bool {
+        let mut sending = self.stats.sending.subscribe();
+        tokio::time::timeout(limit, sending.wait_for(|count| *count > 0))
+            .await
+            .is_ok()
+    }
+
     /// Whether the processing is paused.
     pub fn is_paused(&self) -> bool {
         *self.paused.borrow()
@@ -350,6 +398,15 @@ struct Stats {
     handoffs_done: watch::Sender<u64>,
     /// How many connections are sending audio to the renderer now.
     sending: watch::Sender<usize>,
+    /// Whether the renderer is let in: while closed, a request for the stream waits (the renderer
+    /// has been told this relay as the next stream, and must not get it before the stream that
+    /// plays has ended).
+    gate: watch::Sender<bool>,
+    /// Counts the requests to end the stream now (see [`RelayControl::end_stream`]).
+    end_requests: watch::Sender<u64>,
+    /// Whether the relay has been given up for another station: it tells the renderer nothing
+    /// more.
+    retired: AtomicBool,
     /// When the audio that was sent before the last hand-off has been played: the next song is
     /// heard after that.
     handoff_play_at: std::sync::Mutex<Option<Instant>>,
@@ -372,6 +429,9 @@ impl Stats {
             handoffs_prepared: AtomicU64::new(0),
             handoffs_done: watch::channel(0).0,
             sending: watch::channel(0).0,
+            gate: watch::channel(true).0,
+            end_requests: watch::channel(0).0,
+            retired: AtomicBool::new(false),
             handoff_play_at: std::sync::Mutex::new(None),
             epoch: std::time::Instant::now(),
         }
@@ -670,6 +730,20 @@ async fn serve(mut socket: TcpStream, job: &Job) -> Result<(), StreamError> {
         "HEAD" => socket.write_all(headers.as_bytes()).await.map_err(io),
         "GET" => {
             if let Some(buffer) = job.buffer {
+                // a relay that was given to the renderer as the next stream lets it in when the
+                // stream that plays has ended
+                let mut gate = job.stats.gate.subscribe();
+                if tokio::time::timeout(NEXT_SONG_WAIT, gate.wait_for(|open| *open))
+                    .await
+                    .is_err()
+                {
+                    tracing::debug!("relay: the gate stayed closed");
+                    socket
+                        .write_all(b"HTTP/1.0 503 Service Unavailable\r\nConnection: close\r\n\r\n")
+                        .await
+                        .map_err(io)?;
+                    return Ok(());
+                }
                 // the renderer asks for the next song as soon as it was told to, which may be
                 // well before the stream reaches it: it is answered when the stream does
                 if let Some(number) = query_number(target, "next") {
@@ -990,6 +1064,8 @@ async fn send_audio(
     let fifo = &session.fifo;
     let _sending = Sending::new(&job.stats);
     let mut sink = [0u8; 64];
+    let mut end = job.stats.end_requests.subscribe();
+    end.borrow_and_update();
     let mut paused = job.paused.clone();
     let mut reported = Instant::now();
     let mut sent_bytes = 0usize;
@@ -1013,6 +1089,11 @@ async fn send_audio(
         let chunk = tokio::select! {
             biased;
             _ = takeover.changed() => return Ok(()),
+            // the stream is to end here, between two frames: the renderer goes on with the next
+            _ = end.changed() => {
+                tracing::debug!("relay: ending the stream for the next station");
+                return Ok(());
+            }
             // a renderer that closes the connection while there is nothing to send is noticed
             // at once, not at the next write
             gone = socket.read(&mut sink) => {

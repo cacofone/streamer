@@ -443,14 +443,26 @@ async fn start_station(
     renderer: &Renderer,
     station: &Station,
     options: &PlayOptions,
+    playing: Option<&streamer_core::stream::RelayControl>,
     events: &UnboundedSender<Msg>,
 ) -> Result<Msg, renderer::PlayError> {
-    let playback = renderer
-        .play_station_observed(station, options, &|control| {
-            // a relay exists: its buffer is filling from now on, and is shown from now on
-            let _ = events.send(Msg::Buffering(control));
-        })
-        .await?;
+    // a relay exists: its buffer is filling from now on, and is shown from now on
+    let on_relay = |control| {
+        let _ = events.send(Msg::Buffering(control));
+    };
+    let playback = match playing {
+        // a station plays: the renderer goes over to the new one by itself
+        Some(playing) => {
+            renderer
+                .switch_station_observed(station, options, playing, &on_relay)
+                .await?
+        }
+        None => {
+            renderer
+                .play_station_observed(station, options, &on_relay)
+                .await?
+        }
+    };
     let mut text = format!("Playing {}", station.name);
     if let Some(note) = playback.note() {
         text.push_str(&format!(" ({note})"));
@@ -527,7 +539,7 @@ async fn execute(
                 MANUAL_RETRY_AFTER,
                 renderer_stayed_stopped,
                 |_, _| tell_retry(events, &station),
-                || start_station(&renderer, &station, &options, events),
+                || start_station(&renderer, &station, &options, None, events),
             )
             .await;
             match started {
@@ -536,6 +548,8 @@ async fn execute(
             }
         }
         Command::Switch(station) => {
+            let asked = std::time::Instant::now();
+            tracing::debug!(station = %station.name, "tui: switch asked");
             // the buffer is filled before the renderer is told: only the first try waits for
             // it, a try after that is a renderer that stayed stopped, which has nothing to wait
             // for
@@ -546,16 +560,26 @@ async fn execute(
                 renderer_stayed_stopped,
                 |_, _| tell_retry(events, &station),
                 || {
-                    let options = if first.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    // only the first try goes over from the station that plays; a try after it is
+                    // a renderer that stayed stopped, and is given the address at once
+                    let first = first.swap(false, std::sync::atomic::Ordering::SeqCst);
+                    let options = if first {
                         options.with_preroll(Some(SWITCH_PREROLL))
                     } else {
                         options
                     };
+                    let playing = pause.filter(|_| first);
                     let (renderer, station) = (&renderer, &station);
-                    async move { start_station(renderer, station, &options, events).await }
+                    async move { start_station(renderer, station, &options, playing, events).await }
                 },
             )
             .await;
+            tracing::debug!(
+                station = %station.name,
+                ok = started.is_ok(),
+                took = ?asked.elapsed(),
+                "tui: switch finished"
+            );
             match started {
                 Ok(msg) => msg,
                 // the renderer has not been told about it when the buffer did not fill: what
@@ -573,7 +597,7 @@ async fn execute(
                 AUTOSTART_RETRY_AFTER,
                 |_| true,
                 |_, _| tell_retry(events, &station),
-                || start_station(&renderer, &station, &options, events),
+                || start_station(&renderer, &station, &options, None, events),
             )
             .await;
             match started {

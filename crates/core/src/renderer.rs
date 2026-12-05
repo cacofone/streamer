@@ -187,6 +187,33 @@ impl Renderer {
         options: &PlayOptions,
         on_relay: &(dyn Fn(RelayControl) + Sync),
     ) -> Result<Playback, PlayError> {
+        self.start_station(station, options, None, on_relay).await
+    }
+
+    /// Like [`play_station_observed`](Self::play_station_observed), for a renderer that plays a
+    /// relayed station now (`playing` is the control of its relay). The new station's buffer is
+    /// filled first (see [`PlayOptions::preroll`]); then the renderer is given it as the next
+    /// stream, and the stream that plays is ended at its next frame, so that the renderer goes
+    /// from one to the other by itself and shows the new station's name. A renderer that does
+    /// not take it that way is given the new address at once, as with `play_station_observed`.
+    pub async fn switch_station_observed(
+        &self,
+        station: &Station,
+        options: &PlayOptions,
+        playing: &RelayControl,
+        on_relay: &(dyn Fn(RelayControl) + Sync),
+    ) -> Result<Playback, PlayError> {
+        self.start_station(station, options, Some(playing), on_relay)
+            .await
+    }
+
+    async fn start_station(
+        &self,
+        station: &Station,
+        options: &PlayOptions,
+        playing: Option<&RelayControl>,
+        on_relay: &(dyn Fn(RelayControl) + Sync),
+    ) -> Result<Playback, PlayError> {
         let container = match Container::from_label(station.container.as_deref().unwrap_or("")) {
             Container::Unknown => self.look_at(&station.url).await,
             known => known,
@@ -214,6 +241,7 @@ impl Renderer {
                                 crate::stream::Conversion::Passthrough,
                                 mime,
                                 options,
+                                playing,
                                 on_relay,
                             )
                             .await?;
@@ -223,7 +251,7 @@ impl Renderer {
                 }
             }
             Plan::Relay { conversion, mime } => {
-                self.play_through_relay(station, conversion, mime, options, on_relay)
+                self.play_through_relay(station, conversion, mime, options, playing, on_relay)
                     .await
             }
             Plan::Unsupported(why) => Err(PlayError::Unsupported(why)),
@@ -253,8 +281,17 @@ impl Renderer {
         conversion: crate::stream::Conversion,
         mime: &'static str,
         options: &PlayOptions,
+        playing: Option<&RelayControl>,
         on_relay: &(dyn Fn(RelayControl) + Sync),
     ) -> Result<Playback, PlayError> {
+        // the steps of a switch from a station that plays are logged with the time since here
+        let began = std::time::Instant::now();
+        let say = |step: &str| {
+            if playing.is_some() {
+                tracing::debug!(at = ?began.elapsed(), station = %station.name, "switch: {step}");
+            }
+        };
+        say("the new station is being loaded");
         let address = self
             .address
             .parse()
@@ -265,9 +302,11 @@ impl Renderer {
         if let Some(control) = relay.control() {
             on_relay(control);
         }
+        say("its buffer starts to fill");
         // what plays now goes on while the buffer fills: the renderer is told when it is ready
         if let (Some(limit), Some(control)) = (options.preroll, relay.control()) {
             control.wait_until_ready(limit).await?;
+            say("its buffer is full");
         }
         // the relay holds back the first seconds of audio: the renderer may wait that long
         let mut timing = PlayTiming::default();
@@ -284,15 +323,28 @@ impl Renderer {
             Some(control) => control.wait_for_track(Duration::from_millis(1500)).await,
             None => None,
         };
+        say("the song of the new station is known");
         let meta = StreamMeta {
             station: &station.name,
             logo: station.logo.as_deref(),
             mime: Some(mime),
             track: track.as_ref(),
         };
-        self.transport
-            .play_stream_meta(relay.url(), &meta, timing)
-            .await?;
+        let switched = match (playing, relay.control()) {
+            (Some(playing), Some(control)) => {
+                self.take_over_from(playing, &control, relay.url(), &meta, &say)
+                    .await
+            }
+            _ => false,
+        };
+        if switched {
+            say("done: the renderer goes over by itself");
+        } else {
+            self.transport
+                .play_stream_meta(relay.url(), &meta, timing)
+                .await?;
+            say("done: the renderer was given the new address");
+        }
         if options.song_handoff
             && conversion == crate::stream::Conversion::OggFlacToFlac
             && let Some(control) = relay.control()
@@ -319,6 +371,49 @@ impl Renderer {
         })
     }
 
+    /// Gives the renderer the new relay as the next stream and ends the stream that plays, so
+    /// that the renderer goes on with the new one by itself. Says whether the renderer is
+    /// being sent the new stream; when not, the renderer was not changed (or is given the new
+    /// address by the caller).
+    async fn take_over_from(
+        &self,
+        playing: &RelayControl,
+        next: &RelayControl,
+        url: &str,
+        meta: &StreamMeta<'_>,
+        say: &(dyn Fn(&str) + Sync),
+    ) -> bool {
+        // the renderer asks for the next stream at once: it is held at the gate until the
+        // stream that plays has ended
+        next.close_gate();
+        if let Err(error) = self.transport.set_next_stream_meta(url, meta).await {
+            tracing::debug!(%error, "the renderer would not take the next station");
+            next.open_gate();
+            return false;
+        }
+        say("the renderer was told the next station");
+        // the old stream ends between two frames; the renderer plays what it has been sent
+        // first, which is what the old relay had ahead of it
+        let old_ahead = playing.status().ahead;
+        playing.end_stream();
+        if !playing.wait_until_idle(Duration::from_secs(3)).await {
+            tracing::debug!("the stream that played did not end");
+        }
+        tracing::debug!(
+            ?old_ahead,
+            "switch: the old stream ended; the renderer plays what it holds first"
+        );
+        say("the old stream ended");
+        next.open_gate();
+        let sending = next.wait_until_sending(Duration::from_secs(12)).await;
+        say(if sending {
+            "the new stream is being sent to the renderer"
+        } else {
+            "the renderer did not take the new stream"
+        });
+        sending
+    }
+
     /// Whether `query` is this renderer's uuid, or part of its name (ignoring case).
     pub fn matches(&self, query: &str) -> bool {
         let query = query.trim().to_lowercase();
@@ -343,7 +438,8 @@ async fn hand_over_songs(
 ) {
     loop {
         tokio::time::sleep(Duration::from_millis(250)).await;
-        if control.is_paused() {
+        // paused, or given up for another station: the renderer is told nothing
+        if control.is_paused() || control.is_retired() {
             continue;
         }
         let Some(latest) = control.latest_track().filter(|t| !t.is_empty()) else {
