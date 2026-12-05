@@ -63,9 +63,10 @@ impl Os {
 pub fn config_path_for(os: Os, env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let set = |name: &str| env(name).filter(|value| !value.trim().is_empty());
     let base = match os {
-        Os::Unix => match set("XDG_CONFIG_HOME").map(PathBuf::from) {
-            // the specification says a relative path is to be ignored
-            Some(dir) if dir.is_absolute() => dir,
+        Os::Unix => match set("XDG_CONFIG_HOME") {
+            // the specification says a relative path is to be ignored (a path that starts with
+            // a slash is absolute here, whatever system this runs on)
+            Some(dir) if dir.starts_with('/') => PathBuf::from(dir),
             _ => PathBuf::from(set("HOME")?).join(".config"),
         },
         Os::MacOs => PathBuf::from(set("HOME")?)

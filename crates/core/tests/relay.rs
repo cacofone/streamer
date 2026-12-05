@@ -882,6 +882,8 @@ async fn a_renderer_that_connects_again_is_served_at_once_from_the_running_sessi
         quick < Duration::from_millis(500),
         "{quick:?} (the first connection took {waited:?})"
     );
+    // the header comes first and the first frame a moment after it
+    wait_until("the first frame", || second.body().len() >= 44).await;
     let got = second.close();
     assert_eq!(
         &got[..4],
