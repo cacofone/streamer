@@ -545,6 +545,20 @@ fn meter_text(parts: &(String, String, String)) -> String {
     format!("{}{}{}", parts.0, parts.1, parts.2)
 }
 
+/// `color` at `strength` (1.0 is the colour itself, 0.0 is gone): while it fades the text moves
+/// towards black, which is the background of a dark terminal.
+fn faded(color: Color, strength: f32) -> Color {
+    if strength >= 1.0 {
+        return color;
+    }
+    let (r, g, b) = match color {
+        Color::Red => (205.0, 49.0, 49.0),
+        _ => (13.0, 188.0, 121.0),
+    };
+    let mix = |c: f32| (c * strength.clamp(0.0, 1.0)).round() as u8;
+    Color::Rgb(mix(r), mix(g), mix(b))
+}
+
 fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
     if app.notice.is_none()
         && let Some((done, total)) = app.checking
@@ -557,11 +571,14 @@ fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
         return;
     }
     if let Some(notice) = &app.notice {
-        let color = if notice.error {
-            Color::Red
-        } else {
-            Color::Green
-        };
+        let color = faded(
+            if notice.error {
+                Color::Red
+            } else {
+                Color::Green
+            },
+            notice.strength(),
+        );
         frame.render_widget(
             Paragraph::new(notice.text.clone()).style(Style::new().fg(color)),
             area,
@@ -1107,10 +1124,7 @@ mod tests {
         let screen = render(&mut app, 110, 14);
         assert!(screen.contains("Checking streams: 12/64"));
         // a message has priority over the progress
-        app.notice = Some(crate::app::Notice {
-            text: "Paused".to_string(),
-            error: false,
-        });
+        app.notice = Some(crate::app::Notice::new("Paused".to_string(), false));
         let screen = render(&mut app, 110, 14);
         assert!(screen.contains("Paused") && !screen.contains("Checking streams"));
     }
@@ -1639,10 +1653,10 @@ mod tests {
     #[test]
     fn the_status_line_says_when_a_station_is_already_playing() {
         let mut app = showing("PLAYING");
-        app.notice = Some(crate::app::Notice {
-            text: "Jazz FM is already playing".to_string(),
-            error: false,
-        });
+        app.notice = Some(crate::app::Notice::new(
+            "Jazz FM is already playing".to_string(),
+            false,
+        ));
         let cells = render_cells(&mut app, 100, 14);
         // the status line is the one above the key hints
         let line = line_of(&cells, 12);

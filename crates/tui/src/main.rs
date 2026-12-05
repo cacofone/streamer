@@ -275,7 +275,7 @@ async fn run(
                 }
             }
             // only while something loads: the screen is drawn again for the next frame
-            _ = spinner.tick(), if app.is_loading() || app.buffer.is_some() => app.tick_spinner(),
+            _ = spinner.tick(), if app.is_loading() || app.buffer.is_some() || app.notice.is_some() => app.tick_spinner(),
         }
     }
 }
