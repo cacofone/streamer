@@ -2,7 +2,7 @@
 //! all of it can be tested.
 
 use crate::glyphs::Glyphs;
-use streamer_core::config::{SavedRenderer, SavedStation};
+use streamer_core::config::{SavedRenderer, SavedState, SavedStation};
 use streamer_core::playlist::Station;
 use streamer_core::renderer::{Playback, Renderer};
 use streamer_core::stream::{BufferStatus, RelayControl, TrackInfo};
@@ -215,9 +215,14 @@ pub struct App {
     saved_station: Option<SavedStation>,
     /// The address of the station to start when the renderer's state is first known, if it is
     /// not playing anything then: the one that was started last.
-    autostart: Option<String>,
+    autostart: Option<(String, SavedState)>,
     /// The address of the station that was started last from here.
     last_started: Option<String>,
+    /// What that station was doing last, as far as this program knows.
+    station_state: SavedState,
+    /// The address of the station that was paused when the program was left last: it is shown
+    /// as paused, and the resume key starts it, but nothing has been sent to the renderer.
+    held: Option<String>,
 }
 
 impl App {
@@ -253,6 +258,8 @@ impl App {
             saved_station: None,
             autostart: None,
             last_started: None,
+            station_state: SavedState::Playing,
+            held: None,
         }
     }
 
@@ -261,19 +268,16 @@ impl App {
     /// it is not playing something else.
     pub fn with_saved_station(mut self, saved: Option<SavedStation>, start: bool) -> App {
         if start {
-            self.autostart = saved.as_ref().map(|s| s.url.clone());
+            self.autostart = saved.as_ref().map(|s| (s.url.clone(), s.state));
         }
         self.saved_station = saved;
         self
     }
 
-    /// The station to write into the configuration file: the one that was started last, when
-    /// the file does not say so. Asking again gives `None` until another station is started.
+    /// The station to write into the configuration file: the one that was started last, and what
+    /// it is doing, when the file does not say so. Asking again gives `None` until another station is started.
     pub fn station_to_save(&mut self) -> Option<SavedStation> {
         let url = self.last_started.as_ref()?;
-        if self.saved_station.as_ref().is_some_and(|s| &s.url == url) {
-            return None;
-        }
         let name = self
             .stations
             .iter()
@@ -282,7 +286,11 @@ impl App {
         let saved = SavedStation {
             name,
             url: url.clone(),
+            state: self.station_state,
         };
+        if self.saved_station.as_ref() == Some(&saved) {
+            return None;
+        }
         self.saved_station = Some(saved.clone());
         Some(saved)
     }
@@ -354,6 +362,22 @@ impl App {
             (true, true, _) => Some("resuming"),
             (true, false, true) => Some("playing"),
             _ => None,
+        }
+    }
+
+    /// Notes that the station that was started here plays or is paused, as the renderer says,
+    /// so that the file says what it was doing when the program is left.
+    fn note_station_state(&mut self, playing: &Playing) {
+        if self.starting.is_some() || self.resuming || self.last_started.is_none() {
+            return;
+        }
+        if playing.station_url.as_deref() != self.last_started.as_deref() {
+            return;
+        }
+        match playing.state.as_str() {
+            "PLAYING" => self.station_state = SavedState::Playing,
+            "PAUSED_PLAYBACK" => self.station_state = SavedState::Paused,
+            _ => {}
         }
     }
 
@@ -487,6 +511,12 @@ impl App {
             // `p` pauses what plays and resumes what is paused. The space bar does nothing: it
             // felt like it started the highlighted station, not like a pause
             KeyCode::Char('p') => {
+                // a station that was left paused has nothing loaded: it is started, from live
+                if let Some(url) = self.held.clone()
+                    && let Some(station) = self.stations.iter().find(|s| s.url == url).cloned()
+                {
+                    return self.with_renderer(|app| vec![app.start(station)]);
+                }
                 if self.starting.is_some() {
                     // nothing to pause or resume yet
                     return Vec::new();
@@ -557,6 +587,8 @@ impl App {
 
     fn begin_loading(&mut self, station: &Station) {
         self.starting = Some(station.name.clone());
+        self.held = None;
+        self.station_state = SavedState::Playing;
         self.spinner_frame = 0;
         // the buffer of the old station is of no interest now; the new station has one only if
         // it needs one, and tells when it has
@@ -568,7 +600,7 @@ impl App {
     /// Starts the station that was started last, now that the renderer's state is known: unless
     /// the renderer is playing (it is not interrupted), or the station is not in the playlist
     /// any more.
-    fn autostart(&mut self, url: &str, playing: &Playing) -> Vec<Command> {
+    fn autostart(&mut self, url: &str, state: SavedState, playing: &Playing) -> Vec<Command> {
         let busy = matches!(playing.state.as_str(), "PLAYING" | "TRANSITIONING");
         let Some(index) = self.stations.iter().position(|s| s.url == url) else {
             return Vec::new();
@@ -584,8 +616,23 @@ impl App {
         // the list shows it, and the filter must not hide it
         self.filter.clear();
         self.selected = index;
-        self.begin_loading(&station);
-        vec![Command::AutoPlay(station)]
+        match state {
+            SavedState::Playing => {
+                self.begin_loading(&station);
+                vec![Command::AutoPlay(station)]
+            }
+            SavedState::Paused => {
+                // the renderer is not touched: it would have to play the station to pause it
+                self.held = Some(station.url.clone());
+                self.station_state = SavedState::Paused;
+                self.info(format!("{} is paused: press p to play it", station.name));
+                Vec::new()
+            }
+            SavedState::Stopped => {
+                self.station_state = SavedState::Stopped;
+                Vec::new()
+            }
+        }
     }
 
     fn with_renderer(&mut self, commands: impl FnOnce(&mut App) -> Vec<Command>) -> Vec<Command> {
@@ -721,9 +768,15 @@ impl App {
                             // was started last
                             let first = self.autostart.take();
                             let commands = first
-                                .map(|url| self.autostart(&url, &playing))
+                                .map(|(url, state)| self.autostart(&url, state, &playing))
                                 .unwrap_or_default();
+                            self.note_station_state(&playing);
                             self.playing = Some(playing);
+                            // a station that was left paused is shown as paused
+                            if let (Some(url), Some(playing)) = (&self.held, &mut self.playing) {
+                                playing.state = "PAUSED_PLAYBACK".to_string();
+                                playing.station_url = Some(url.clone());
+                            }
                             return commands;
                         }
                         Err(error) => self.error(error),
@@ -782,6 +835,10 @@ impl App {
                 return vec![Command::Refresh];
             }
             Msg::Stopped => {
+                if let Some(url) = self.held.take() {
+                    self.last_started = Some(url);
+                }
+                self.station_state = SavedState::Stopped;
                 self.starting = None;
                 self.resuming = false;
                 self.relay_control = None;
@@ -894,6 +951,7 @@ mod tests {
         SavedStation {
             name: name.to_string(),
             url: station(name).url,
+            state: SavedState::Playing,
         }
     }
 
@@ -1970,5 +2028,76 @@ mod tests {
         assert!(!app.notice.as_ref().unwrap().error);
         assert!(app.on_msg(Msg::Failed("boom".to_string())).is_empty());
         assert!(app.notice.as_ref().unwrap().error);
+    }
+
+    fn paused_station(name: &str) -> SavedStation {
+        SavedStation {
+            state: SavedState::Paused,
+            ..last_station(name)
+        }
+    }
+
+    #[test]
+    fn a_station_left_paused_is_shown_paused_and_not_started() {
+        let mut app = App::new(vec![station("Jazz"), station("Rock")], None)
+            .with_saved_station(Some(paused_station("Rock")), true);
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+        assert!(app.on_msg(status("STOPPED")).is_empty());
+        assert_eq!(app.selected_station().unwrap().name, "Rock");
+        let playing = app.playing.as_ref().unwrap();
+        assert_eq!(playing.state, "PAUSED_PLAYBACK");
+        assert_eq!(playing.station_url, Some(station("Rock").url));
+        assert!(app.starting.is_none());
+        // the next status does not undo it
+        app.on_msg(status("STOPPED"));
+        assert_eq!(app.playing.as_ref().unwrap().state, "PAUSED_PLAYBACK");
+        // nothing was started, so the file is left as it is
+        assert_eq!(app.station_to_save(), None);
+    }
+
+    #[test]
+    fn the_resume_key_starts_a_station_that_was_left_paused() {
+        let mut app = App::new(vec![station("Jazz"), station("Rock")], None)
+            .with_saved_station(Some(paused_station("Rock")), true);
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+        app.on_msg(status("STOPPED"));
+        assert_eq!(
+            app.on_key(key(KeyCode::Char('p'))),
+            [Command::Play(station("Rock"))]
+        );
+        assert!(app.held.is_none());
+    }
+
+    #[test]
+    fn a_station_left_stopped_is_selected_and_not_started() {
+        let saved = SavedStation {
+            state: SavedState::Stopped,
+            ..last_station("Rock")
+        };
+        let mut app = App::new(vec![station("Jazz"), station("Rock")], None)
+            .with_saved_station(Some(saved), true);
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+        assert!(app.on_msg(status("STOPPED")).is_empty());
+        assert_eq!(app.selected_station().unwrap().name, "Rock");
+        assert!(app.held.is_none());
+    }
+
+    #[test]
+    fn pausing_what_was_started_here_is_remembered() {
+        let mut app = app_with_renderer();
+        app.last_started = Some(station("Rock").url);
+        assert_eq!(app.station_to_save().unwrap().state, SavedState::Playing);
+        app.on_msg(Msg::Status {
+            uuid: "u1".to_string(),
+            result: Ok(Playing {
+                state: "PAUSED_PLAYBACK".to_string(),
+                station_url: Some(station("Rock").url),
+                ..Playing::default()
+            }),
+        });
+        assert_eq!(app.station_to_save().unwrap().state, SavedState::Paused);
+        assert_eq!(app.station_to_save(), None, "saved: nothing more to do");
+        app.on_msg(Msg::Stopped);
+        assert_eq!(app.station_to_save().unwrap().state, SavedState::Stopped);
     }
 }

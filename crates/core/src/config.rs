@@ -92,6 +92,19 @@ pub struct SavedRenderer {
     pub location: String,
 }
 
+/// What the station that was started last was doing when the program was left.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SavedState {
+    /// It was playing: it plays again at the next start.
+    #[default]
+    Playing,
+    /// It was paused: it is selected at the next start and waits for the resume key.
+    Paused,
+    /// It was stopped: it is selected at the next start and not played.
+    Stopped,
+}
+
 /// The station that was started last.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedStation {
@@ -99,6 +112,9 @@ pub struct SavedStation {
     pub name: String,
     /// Its address in the playlist: what says which station it is.
     pub url: String,
+    /// What it was doing. A file without it (written by an earlier version) means playing.
+    #[serde(default)]
+    pub state: SavedState,
 }
 
 /// What the configuration file says.
@@ -365,7 +381,26 @@ mod tests {
         SavedStation {
             name: "Jazz FM".to_string(),
             url: "https://example.org/jazz.flac".to_string(),
+            state: SavedState::Playing,
         }
+    }
+
+    #[test]
+    fn the_state_of_the_station_is_kept_and_an_old_file_means_playing() {
+        let dir = Scratch::new("state");
+        let path = dir.0.join("config.toml");
+        let paused = SavedStation {
+            state: SavedState::Paused,
+            ..jazz()
+        };
+        save_station(&path, &paused).unwrap();
+        assert_eq!(Config::load(&path).unwrap().station, Some(paused));
+        std::fs::write(
+            &path,
+            "[station]\nname = \"Jazz FM\"\nurl = \"https://example.org/jazz.flac\"\n",
+        )
+        .unwrap();
+        assert_eq!(Config::load(&path).unwrap().station, Some(jazz()));
     }
 
     #[test]
@@ -381,6 +416,7 @@ mod tests {
         let rock = SavedStation {
             name: "Rock FM".to_string(),
             url: "https://example.org/rock.flac".to_string(),
+            state: SavedState::Playing,
         };
         save_station(&path, &rock).unwrap();
         let config = Config::load(&path).unwrap();
