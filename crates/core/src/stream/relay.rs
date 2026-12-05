@@ -118,17 +118,17 @@ impl BufferStatus {
         self.held + self.ahead
     }
 
-    /// How full the buffer is, in steps of 5, rounded up: 0, 5, 10, ... 95, 100. 91 to 95 read
-    /// 95, 96 and more read 100. Only an empty buffer reads 0: any audio at all reads at least 5.
+    /// How full the buffer is, in steps of 10, rounded up: 0, 10, 20, ... 90, 100. 81 to 90 read
+    /// 90, 91 and more read 100. Only an empty buffer reads 0: any audio at all reads at least 10.
     pub fn percent(&self) -> u8 {
         if self.target.is_zero() {
             return 100;
         }
         let (total, target) = (self.total().as_micros(), self.target.as_micros());
-        // total / target * 100, rounded up to a multiple of 5, in whole numbers so that exactly
-        // 95 percent reads 95
-        let steps = (total * 100).div_ceil(target * 5);
-        u8::try_from((steps * 5).min(100)).unwrap_or(100)
+        // total / target * 100, rounded up to a multiple of 10, in whole numbers so that exactly
+        // 90 percent reads 90
+        let steps = (total * 100).div_ceil(target * 10);
+        u8::try_from((steps * 10).min(100)).unwrap_or(100)
     }
 }
 
@@ -1188,11 +1188,11 @@ mod tests {
     }
 
     #[test]
-    fn the_percentage_is_a_multiple_of_five_at_every_level_and_never_goes_down_as_it_fills() {
+    fn the_percentage_is_a_multiple_of_ten_at_every_level_and_never_goes_down_as_it_fills() {
         let mut last = 0;
         for held in 0..=6000 {
             let percent = status(held, 0, 5000).percent();
-            assert_eq!(percent % 5, 0, "{held} ms reads {percent}");
+            assert_eq!(percent % 10, 0, "{held} ms reads {percent}");
             assert!(percent <= 100);
             assert!(percent >= last, "{held} ms reads {percent}, after {last}");
             last = percent;
@@ -1207,23 +1207,24 @@ mod tests {
         assert_eq!(status(1500, 1000, 5000).percent(), 50);
         assert_eq!(status(0, 0, 5000).percent(), 0);
         assert_eq!(status(1000, 0, 5000).percent(), 20);
-        // always a multiple of 5, rounded up: 91 to 95 read 95, 96 and more read 100
-        for held in 91..=95 {
-            assert_eq!(status(held, 0, 100).percent(), 95, "{held}%");
+        // always a multiple of 10, rounded up: 81 to 90 read 90, 91 and more read 100
+        for held in 81..=90 {
+            assert_eq!(status(held, 0, 100).percent(), 90, "{held}%");
         }
-        for held in 96..=100 {
+        for held in 91..=100 {
             assert_eq!(status(held, 0, 100).percent(), 100, "{held}%");
         }
-        assert_eq!(status(86, 0, 100).percent(), 90);
+        assert_eq!(status(76, 0, 100).percent(), 80);
         assert_eq!(status(2850, 0, 5000).percent(), 60, "57% reads 60");
         assert_eq!(status(2900, 0, 5000).percent(), 60, "58% reads 60");
-        assert_eq!(status(4750, 0, 5000).percent(), 95, "exactly 95% stays 95");
-        assert_eq!(status(4760, 0, 5000).percent(), 100);
-        // anything at all reads at least 5, and only nothing reads 0
-        assert_eq!(status(10, 0, 5000).percent(), 5);
-        assert_eq!(status(0, 1, 5000).percent(), 5);
+        assert_eq!(status(4500, 0, 5000).percent(), 90, "exactly 90% stays 90");
+        assert_eq!(status(4510, 0, 5000).percent(), 100);
+        assert_eq!(status(4750, 0, 5000).percent(), 100, "95% reads 100");
+        // anything at all reads at least 10, and only nothing reads 0
+        assert_eq!(status(10, 0, 5000).percent(), 10);
+        assert_eq!(status(0, 1, 5000).percent(), 10);
         assert_eq!(status(500, 0, 5000).percent(), 10, "exactly 10% stays 10");
-        assert_eq!(status(510, 0, 5000).percent(), 15);
+        assert_eq!(status(510, 0, 5000).percent(), 20);
         // more than wanted is full, not more
         assert_eq!(status(20_000, 2000, 5000).percent(), 100);
         // nothing wanted: nothing to be short of

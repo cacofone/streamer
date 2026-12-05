@@ -1442,18 +1442,18 @@ mod tests {
     }
 
     #[test]
-    fn the_buffer_meter_reads_in_steps_of_five() {
+    fn the_buffer_meter_reads_in_steps_of_ten() {
         // 5 seconds are wanted; each case is held back audio in milliseconds and what it reads,
-        // always rounded up to the next multiple of 5
+        // always rounded up to the next multiple of 10
         for (held, shown) in [
             (0, "  0%"),
-            (40, "  5%"),
+            (40, " 10%"),
             (500, " 10%"),
+            (510, " 20%"),
             (2850, " 60%"),
             (2900, " 60%"),
-            (4550, " 95%"),
-            (4700, " 95%"),
-            (4750, " 95%"),
+            (4500, " 90%"),
+            (4510, "100%"),
             (4760, "100%"),
             (9000, "100%"),
         ] {
@@ -1461,7 +1461,7 @@ mod tests {
             let line = line_of(&render_cells(&mut app, 100, 14), 3);
             assert!(line.contains(&format!("{shown} ")), "{held} ms: {line:?}");
             let digits: String = shown.chars().filter(char::is_ascii_digit).collect();
-            assert_eq!(digits.parse::<u32>().unwrap() % 5, 0, "{shown}");
+            assert_eq!(digits.parse::<u32>().unwrap() % 10, 0, "{shown}");
         }
     }
 

@@ -28,6 +28,12 @@ const SPINNER_EVERY: Duration = Duration::from_millis(100);
 /// How long the saved renderer is waited for at its saved address, before searching for it.
 const CONNECT_TIME: Duration = Duration::from_secs(3);
 
+/// How many times the automatic start of the last station is tried, and how long to wait between
+/// tries. A renderer that was asleep answers on the network a few seconds before its player is
+/// ready, and the first try can find it in that window.
+const AUTOSTART_TRIES: u32 = 3;
+const AUTOSTART_RETRY_AFTER: Duration = Duration::from_secs(5);
+
 /// How often the state of the renderer is read.
 const REFRESH_EVERY: Duration = Duration::from_secs(2);
 
@@ -193,6 +199,7 @@ async fn run(
     let mut spinner = tokio::time::interval(SPINNER_EVERY);
     spinner.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut pending = vec![app.first_command()];
+    let mut autoplay: Option<tokio::task::JoinHandle<()>> = None;
 
     loop {
         for command in pending.drain(..) {
@@ -202,7 +209,20 @@ async fn run(
                 }
                 refreshing = true;
             }
-            spawn(command, &app, &stations, playlist, options, &msg_tx);
+            // an automatic start that is waiting to try again must not come back later and
+            // replace what the user has started or stopped meanwhile
+            if matches!(
+                command,
+                Command::Play(_) | Command::AutoPlay(_) | Command::Stop
+            ) && let Some(task) = autoplay.take()
+            {
+                task.abort();
+            }
+            let is_auto = matches!(command, Command::AutoPlay(_));
+            let task = spawn(command, &app, &stations, playlist, options, &msg_tx);
+            if is_auto {
+                autoplay = task;
+            }
         }
         // the renderer in use is kept in the configuration file, so that the next start finds it
         // without a search
@@ -263,14 +283,14 @@ fn spawn(
     playlist: &std::path::Path,
     options: PlayOptions,
     tx: &UnboundedSender<Msg>,
-) {
+) -> Option<tokio::task::JoinHandle<()>> {
     let tx = tx.clone();
     if let Command::Check(selected) = command {
         let playlist = playlist.to_path_buf();
         tokio::spawn(async move {
             let _ = tx.send(run_check(selected, &playlist, &CheckOptions::default(), &tx).await);
         });
-        return;
+        return None;
     }
     if let Command::Connect(saved) = command {
         tokio::spawn(async move {
@@ -280,7 +300,7 @@ fn spawn(
                 .map_err(|e| e.to_string());
             let _ = tx.send(Msg::Connected(result));
         });
-        return;
+        return None;
     }
     if command == Command::Scan {
         tokio::spawn(async move {
@@ -289,15 +309,13 @@ fn spawn(
                 .map_err(|e| e.to_string());
             let _ = tx.send(Msg::Scanned(result));
         });
-        return;
+        return None;
     }
-    let Some(renderer) = app.active_renderer().cloned() else {
-        return;
-    };
+    let renderer = app.active_renderer().cloned()?;
     let stations = Arc::clone(stations);
     let relay = app.relay.clone();
     let control = app.relay_control.clone();
-    tokio::spawn(async move {
+    Some(tokio::spawn(async move {
         let msg = execute(
             command,
             renderer,
@@ -311,7 +329,7 @@ fn spawn(
         )
         .await;
         let _ = tx.send(msg);
-    });
+    }))
 }
 
 /// Checks the streams, and records what was found in the playlist file.
@@ -409,6 +427,52 @@ struct Control<'a> {
     pause: Option<&'a streamer_core::stream::RelayControl>,
 }
 
+/// Loads a station on the renderer and plays it.
+async fn start_station(
+    renderer: &Renderer,
+    station: &Station,
+    options: &PlayOptions,
+    events: &UnboundedSender<Msg>,
+) -> Result<Msg, renderer::PlayError> {
+    let playback = renderer
+        .play_station_observed(station, options, &|control| {
+            // a relay exists: its buffer is filling from now on, and is shown from now on
+            let _ = events.send(Msg::Buffering(control));
+        })
+        .await?;
+    let mut text = format!("Playing {}", station.name);
+    if let Some(note) = playback.note() {
+        text.push_str(&format!(" ({note})"));
+    }
+    Ok(Msg::Playing {
+        text,
+        playback,
+        station_url: station.url.clone(),
+    })
+}
+
+/// Runs `attempt` up to `tries` times, waiting `wait` after each failure; the last error is
+/// returned when every try has failed.
+async fn retried<T, E, F, Fut>(tries: u32, wait: Duration, mut attempt: F) -> Result<T, E>
+where
+    E: std::fmt::Display,
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, E>>,
+{
+    let mut done = 1;
+    loop {
+        match attempt().await {
+            Ok(value) => return Ok(value),
+            Err(error) if done < tries => {
+                tracing::debug!(attempt = done, %error, "tui: the start failed, trying again");
+                tokio::time::sleep(wait).await;
+                done += 1;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
 async fn execute(
     command: Command,
     renderer: Renderer,
@@ -421,26 +485,22 @@ async fn execute(
     let failed = |what: &str, e: &dyn std::fmt::Display| Msg::Failed(format!("{what}: {e}"));
     let transport = &renderer.transport;
     match command {
-        Command::Play(station) => match renderer
-            .play_station_observed(&station, &options, &|control| {
-                // a relay exists: its buffer is filling from now on, and is shown from now on
-                let _ = events.send(Msg::Buffering(control));
-            })
-            .await
-        {
-            Ok(playback) => {
-                let mut text = format!("Playing {}", station.name);
-                if let Some(note) = playback.note() {
-                    text.push_str(&format!(" ({note})"));
-                }
-                Msg::Playing {
-                    text,
-                    playback,
-                    station_url: station.url.clone(),
-                }
+        Command::Play(station) => {
+            match start_station(&renderer, &station, &options, events).await {
+                Ok(msg) => msg,
+                Err(e) => failed("Cannot start playback", &e),
             }
-            Err(e) => failed("Cannot start playback", &e),
-        },
+        }
+        Command::AutoPlay(station) => {
+            let started = retried(AUTOSTART_TRIES, AUTOSTART_RETRY_AFTER, || {
+                start_station(&renderer, &station, &options, events)
+            })
+            .await;
+            match started {
+                Ok(msg) => msg,
+                Err(e) => failed("Cannot start playback", &e),
+            }
+        }
         Command::Pause => match transport.pause().await {
             Ok(()) => {
                 tracing::debug!(relayed = pause.is_some(), "tui: paused");
@@ -922,6 +982,87 @@ mod tests {
                 .lock()
                 .unwrap()
                 .contains(&"SetAVTransportURI".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_start_that_works_the_first_time_is_not_repeated() {
+        let tries = std::sync::atomic::AtomicU32::new(0);
+        let started = std::time::Instant::now();
+        let result: Result<&str, String> = super::retried(3, Duration::from_millis(300), || {
+            tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async { Ok("playing") }
+        })
+        .await;
+        assert_eq!(result, Ok("playing"));
+        assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(
+            started.elapsed() < Duration::from_millis(200),
+            "no waiting after a success"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_start_that_fails_is_tried_again_after_a_wait_until_it_works() {
+        // the renderer was asleep: the first two tries fail, the third works
+        let tries = std::sync::atomic::AtomicU32::new(0);
+        let started = std::time::Instant::now();
+        let result: Result<u32, String> = super::retried(3, Duration::from_millis(60), || {
+            let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            async move {
+                if n < 3 {
+                    Err(format!("not ready ({n})"))
+                } else {
+                    Ok(n)
+                }
+            }
+        })
+        .await;
+        assert_eq!(result, Ok(3));
+        assert!(
+            started.elapsed() >= Duration::from_millis(120),
+            "it waited after each of the two failures: {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_start_that_never_works_gives_up_after_the_tries_with_the_last_error() {
+        let tries = std::sync::atomic::AtomicU32::new(0);
+        let result: Result<(), String> = super::retried(3, Duration::from_millis(5), || {
+            let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            async move { Err(format!("failure {n}")) }
+        })
+        .await;
+        assert_eq!(result, Err("failure 3".to_string()));
+        assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn an_automatic_start_plays_like_a_manual_one() {
+        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
+        let (events, _received) = tokio::sync::mpsc::unbounded_channel();
+        let msg = super::execute(
+            Command::AutoPlay(station_of("Ogg FLAC")),
+            renderer,
+            &[],
+            Control {
+                relay: None,
+                pause: None,
+            },
+            PlayOptions::with_buffer_seconds(1),
+            &events,
+        )
+        .await;
+        assert!(matches!(msg, Msg::Playing { .. }), "{msg:?}");
+        let actions = actions.lock().unwrap();
+        assert_eq!(
+            actions
+                .iter()
+                .filter(|a| a.as_str() == "SetAVTransportURI")
+                .count(),
+            1,
+            "loaded once: a start that works is not repeated"
         );
     }
 

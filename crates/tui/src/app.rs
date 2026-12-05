@@ -22,6 +22,9 @@ pub enum Command {
     Connect(SavedRenderer),
     /// Load a station and play it.
     Play(Station),
+    /// Load a station and play it as the program starts, trying again when the renderer was
+    /// not ready (it may have been asleep).
+    AutoPlay(Station),
     /// Pause.
     Pause,
     /// Resume what is loaded.
@@ -546,6 +549,11 @@ impl App {
     /// Runs `commands` only when a renderer is chosen; otherwise says what to do.
     /// Starts a station: from now on until it plays, the top block says it is loading.
     fn start(&mut self, station: Station) -> Command {
+        self.begin_loading(&station);
+        Command::Play(station)
+    }
+
+    fn begin_loading(&mut self, station: &Station) {
         self.starting = Some(station.name.clone());
         self.spinner_frame = 0;
         // the buffer of the old station is of no interest now; the new station has one only if
@@ -553,7 +561,6 @@ impl App {
         self.relay_control = None;
         self.buffer = None;
         self.track = None;
-        Command::Play(station)
     }
 
     /// Starts the station that was started last, now that the renderer's state is known: unless
@@ -575,7 +582,8 @@ impl App {
         // the list shows it, and the filter must not hide it
         self.filter.clear();
         self.selected = index;
-        vec![self.start(station)]
+        self.begin_loading(&station);
+        vec![Command::AutoPlay(station)]
     }
 
     fn with_renderer(&mut self, commands: impl FnOnce(&mut App) -> Vec<Command>) -> Vec<Command> {
@@ -911,12 +919,33 @@ mod tests {
     fn the_station_that_was_started_last_starts_when_the_renderer_is_first_heard_from() {
         let mut app = app_that_starts("Rock");
         let commands = app.on_msg(status("STOPPED"));
-        assert_eq!(commands, [Command::Play(station("Rock"))]);
+        assert_eq!(commands, [Command::AutoPlay(station("Rock"))]);
         // the top block says it loads, and the list has it selected
         assert_eq!(app.starting.as_deref(), Some("Rock"));
         assert_eq!(app.selected, 1);
         // only once: the next state does not start it again
         assert!(app.on_msg(status("STOPPED")).is_empty());
+    }
+
+    #[test]
+    fn a_manual_start_is_not_an_automatic_one() {
+        // only the start at launch is retried; Enter starts once and says so when it fails
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Down));
+        assert_eq!(
+            app.on_key(key(KeyCode::Enter)),
+            [Command::Play(station("Rock"))]
+        );
+        let mut app = app_that_starts("Rock");
+        assert_eq!(
+            app.on_msg(status("STOPPED")),
+            [Command::AutoPlay(station("Rock"))]
+        );
+        assert_eq!(
+            app.starting.as_deref(),
+            Some("Rock"),
+            "it shows loading meanwhile"
+        );
     }
 
     #[test]
@@ -976,7 +1005,7 @@ mod tests {
         // still waiting for the real renderer
         assert_eq!(
             app.on_msg(status("STOPPED")),
-            [Command::Play(station("Rock"))]
+            [Command::AutoPlay(station("Rock"))]
         );
     }
 
