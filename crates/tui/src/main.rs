@@ -210,6 +210,11 @@ async fn run(
     let mut autoplay: Option<tokio::task::JoinHandle<()>> = None;
 
     loop {
+        // a station that went over by itself is shown now: the renderer is read again at once,
+        // with its address known
+        if std::mem::take(&mut app.refresh_wanted) {
+            pending.push(Command::Refresh);
+        }
         for command in pending.drain(..) {
             if command == Command::Refresh {
                 if refreshing {
@@ -695,6 +700,12 @@ async fn read_state(
         .uri
         .as_deref()
         .and_then(|uri| app::resolve_station(uri, relay, stations));
+    tracing::debug!(
+        uri = status.uri.as_deref().unwrap_or(""),
+        relay = relay.map(|(url, _)| url.as_str()).unwrap_or(""),
+        known = known.map(|s| s.name.as_str()).unwrap_or(""),
+        "tui: the renderer was read"
+    );
     // What the renderer says it plays. When it has learned no song from the stream, it says the
     // name of the station, as it was told: that is no song, and is left out. It is compared with
     // the name of every station of the playlist, because the station that is playing may not be

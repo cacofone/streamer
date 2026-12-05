@@ -110,9 +110,27 @@ impl PlayOptions {
 pub struct Playback {
     relay: Option<Relay>,
     note: Option<String>,
+    /// How long the renderer still plays what it was sent before this station (zero unless it
+    /// went over from another station by itself).
+    audible_after: Duration,
 }
 
 impl Playback {
+    /// A stream that goes straight to the renderer, with no relay.
+    pub fn direct() -> Playback {
+        Playback {
+            relay: None,
+            note: None,
+            audible_after: Duration::ZERO,
+        }
+    }
+
+    /// How long until this station is heard: the renderer goes over from the station that played
+    /// by itself, after it has played the audio it was sent. Zero when it plays at once.
+    pub fn audible_after(&self) -> Duration {
+        self.audible_after
+    }
+
     /// Whether the renderer gets the stream from this program, converted.
     pub fn is_relayed(&self) -> bool {
         self.relay.is_some()
@@ -227,10 +245,7 @@ impl Renderer {
                     .play_stream(&station.url, &station.name, logo)
                     .await;
                 match direct {
-                    Ok(()) => Ok(Playback {
-                        relay: None,
-                        note: None,
-                    }),
+                    Ok(()) => Ok(Playback::direct()),
                     // the renderer says it can play this, but does not: serve it ourselves
                     Err(ControlError::DidNotStart) if container != Container::Unknown => {
                         let mime = container.mime_types()[0];
@@ -330,14 +345,14 @@ impl Renderer {
             mime: Some(mime),
             track: track.as_ref(),
         };
-        let switched = match (playing, relay.control()) {
+        let audible_after = match (playing, relay.control()) {
             (Some(playing), Some(control)) => {
                 self.take_over_from(playing, &control, relay.url(), &meta, &say)
                     .await
             }
-            _ => false,
+            _ => None,
         };
-        if switched {
+        if audible_after.is_some() {
             say("done: the renderer goes over by itself");
         } else {
             self.transport
@@ -368,13 +383,14 @@ impl Renderer {
         Ok(Playback {
             relay: Some(relay),
             note: Some(note.to_string()),
+            audible_after: audible_after.unwrap_or_default(),
         })
     }
 
     /// Gives the renderer the new relay as the next stream and ends the stream that plays, so
     /// that the renderer goes on with the new one by itself. Says whether the renderer is
-    /// being sent the new stream; when not, the renderer was not changed (or is given the new
-    /// address by the caller).
+    /// being sent the new stream, and then how long it plays what it was sent before; when not,
+    /// the renderer is given the new address by the caller.
     async fn take_over_from(
         &self,
         playing: &RelayControl,
@@ -382,14 +398,14 @@ impl Renderer {
         url: &str,
         meta: &StreamMeta<'_>,
         say: &(dyn Fn(&str) + Sync),
-    ) -> bool {
+    ) -> Option<Duration> {
         // the renderer asks for the next stream at once: it is held at the gate until the
         // stream that plays has ended
         next.close_gate();
         if let Err(error) = self.transport.set_next_stream_meta(url, meta).await {
             tracing::debug!(%error, "the renderer would not take the next station");
             next.open_gate();
-            return false;
+            return None;
         }
         say("the renderer was told the next station");
         // the old stream ends between two frames; the renderer plays what it has been sent
@@ -411,7 +427,7 @@ impl Renderer {
         } else {
             "the renderer did not take the new stream"
         });
-        sending
+        sending.then_some(old_ahead)
     }
 
     /// Whether `query` is this renderer's uuid, or part of its name (ignoring case).
