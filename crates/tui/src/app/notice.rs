@@ -1,4 +1,7 @@
-//! The message under the lists: how long it stays, and how it fades.
+//! The message under the lists: how long it stays, how it fades, and the words for what the
+//! player tells.
+
+use streamer_core::player::{Action, Already, Done, Event, Failure, SaveTarget, SwitchFailure};
 
 use super::App;
 
@@ -50,9 +53,126 @@ impl Notice {
     }
 }
 
+/// What the status line says about an event of the player.
+pub fn event_text(event: &Event) -> String {
+    match event {
+        Event::Playing { station } => format!("Playing {station}"),
+        Event::Loading { station } => {
+            format!("Loading {station}: what plays goes on until it is ready")
+        }
+        Event::SwitchCancelled => "Cancelled: the station that plays goes on".to_string(),
+        Event::NotStarted { station } => {
+            format!("Not starting {station}: the renderer is on something else")
+        }
+        Event::Held { station } => format!("{station} is paused: press p to play it"),
+        Event::NoRenderers => "No renderers found: press r to search again".to_string(),
+        Event::StillSearching => "Still searching for renderers...".to_string(),
+        Event::NoRendererSelected => {
+            "No renderer selected: press d to choose one, or r to search again".to_string()
+        }
+        Event::SearchFailed(error) => format!("Search failed: {error}"),
+        Event::SavedRendererMissing { name } => {
+            format!("{name} was not at its saved address: searching...")
+        }
+        Event::ReadFailed(error) => format!("Cannot read the state: {error}"),
+        Event::IdleWhileLoading(state) => {
+            format!("The renderer reports {state} while a station is loading")
+        }
+        Event::Retrying { station } => {
+            format!("{station} did not start: trying again (the renderer may have been asleep)")
+        }
+        Event::SwitchFailed { station, failure } => switch_failure_text(failure, station),
+        Event::Done(done) => done_text(*done),
+        Event::Failed(failure) => failure_text(failure),
+        Event::Stopped => "Stopped".to_string(),
+        Event::CheckFailed(error) => format!("Cannot check: {error}"),
+        Event::Checked {
+            ok,
+            failed,
+            detail,
+            saved,
+        } => {
+            let counts = match (detail, failed) {
+                // one station: what was found, so that the answer is on the screen
+                (Some(detail), _) => streamer_core::check::summary(detail),
+                (None, 0) => format!("Checked {ok}"),
+                (None, _) => format!("Checked {}: {ok} ok, {failed} not readable", ok + failed),
+            };
+            match saved {
+                Ok(true) => format!("{counts}. Playlist updated"),
+                Ok(false) => format!("{counts}. Playlist was already up to date"),
+                Err(error) => format!("{counts}, but the playlist was not saved: {error}"),
+            }
+        }
+        Event::CheckRunning => "A check is already running".to_string(),
+        Event::Already { station, state } => {
+            let word = match state {
+                Already::Starting => "starting",
+                Already::Resuming => "resuming",
+                Already::Playing => "playing",
+            };
+            format!("{station} is already {word}")
+        }
+        Event::GoingOverNow { station } => format!("Going over to {station} now"),
+        Event::HandoverUnderway => "Going over to the new station: wait a moment".to_string(),
+        Event::AlreadyResuming => "Already resuming".to_string(),
+        Event::SaveFailed { what, error } => match what {
+            SaveTarget::Renderer => format!("Could not save the renderer: {error}"),
+            SaveTarget::Station => format!("Could not save the station: {error}"),
+        },
+        // shown otherwise than on the status line
+        Event::ChooseRenderer | Event::Selected { .. } => String::new(),
+    }
+}
+
+fn done_text(done: Done) -> String {
+    match done {
+        Done::Paused => "Paused".to_string(),
+        Done::Resumed => "Playing".to_string(),
+        Done::Volume(level) => format!("Volume {level}"),
+        Done::Muted(true) => "Muted".to_string(),
+        Done::Muted(false) => "Unmuted".to_string(),
+    }
+}
+
+fn failure_text(failure: &Failure) -> String {
+    match failure {
+        Failure::NoVolumeControl => "This renderer has no volume control".to_string(),
+        Failure::Failed { action, error } => {
+            let what = match action {
+                Action::Play => "start playback",
+                Action::Pause => "pause",
+                Action::Stop => "stop",
+                Action::Volume => "change the volume",
+                Action::Mute => "change mute",
+            };
+            format!("Cannot {what}: {error}")
+        }
+        Failure::Unexpected => "Unexpected command".to_string(),
+    }
+}
+
+fn switch_failure_text(failure: &SwitchFailure, station: &str) -> String {
+    match failure {
+        SwitchFailure::Station(error) => {
+            format!("Cannot start {station}: {error}. The station that was playing goes on")
+        }
+        SwitchFailure::Renderer(error) => format!("Cannot start playback: {error}"),
+    }
+}
+
 impl App {
-    pub(super) fn info(&mut self, text: impl Into<String>) {
-        self.notice = Some(Notice::new(text, false));
+    /// Puts an event of the player on the status line. The renderer that is idle while a station
+    /// loads is told on every read: when the status line says so already, it is left as it is, so
+    /// that it fades.
+    pub(super) fn show_event(&mut self, event: &Event) {
+        let text = event_text(event);
+        let repeated = matches!(event, Event::IdleWhileLoading(_))
+            && self.notice.as_ref().is_some_and(|n| n.text == text);
+        if text.is_empty() || repeated {
+            return;
+        }
+        self.notice = Some(Notice::new(text, event.is_problem()));
     }
 
     pub fn error(&mut self, text: impl Into<String>) {

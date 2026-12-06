@@ -11,6 +11,10 @@ homepage.workspace = true
 [lib]
 name = "streamer_core"
 
+[features]
+# Setters on the player that only tests of front ends use, to show a state without a renderer.
+testing = []
+
 [dependencies]
 http-body-util = "0.1.5"
 hyper = { version = "1.13.0", default-features = false, features = ["client", "http1"] }

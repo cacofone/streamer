@@ -1,0 +1,384 @@
+//! What the page shows, as JSON: read from the player, with nothing decided here. The page draws
+//! it as it is.
+
+use serde::Serialize;
+use streamer_core::player::{Incoming, PauseAction, Player, Search};
+use streamer_core::playlist::Station;
+use streamer_core::stream::live::LiveStatus;
+use streamer_core::upnp::TransportState;
+
+/// Everything the page shows, but the stations (see [`StationRow`]), which change only when a
+/// check records something: `stations_rev` says when to fetch them again.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct View {
+    /// The renderers that were found.
+    pub renderers: Vec<RendererRow>,
+    /// Where the search for renderers is: `connecting`, `scanning`, `merging` or `idle`.
+    pub search: &'static str,
+    /// The renderer that is waited for at its saved address, while `search` is `connecting`.
+    pub connecting_to: Option<String>,
+    /// What plays, or is being started.
+    pub now: Now,
+    /// The address of the station that plays, for the list to mark it.
+    pub playing_url: Option<String>,
+    /// A check that is running: how many are done, of how many.
+    pub checking: Option<(usize, usize)>,
+    /// Goes up whenever the stations change.
+    pub stations_rev: u64,
+    /// The last message, if any.
+    pub notice: Option<Notice>,
+    /// A station that the player made the current one by itself: the list scrolls to it.
+    pub selected: Option<Cue>,
+}
+
+/// A renderer of the list.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RendererRow {
+    /// Its index, to choose it by.
+    pub index: usize,
+    pub name: String,
+    pub model: Option<String>,
+    pub address: String,
+    /// Whether it is the one in use.
+    pub active: bool,
+}
+
+/// The top of the page: the renderer's state, the station, the meters.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Now {
+    /// What the first line says: `loading`, `resuming`, `state` (the renderer's state, in
+    /// `state`), `reading` (the state is not known yet) or `none` (no renderer).
+    pub phase: &'static str,
+    /// The renderer's state: `playing`, `paused`, `stopped`, `loading`, `idle` or its own word.
+    pub state: Option<String>,
+    /// The station, or what the renderer says it plays.
+    pub title: Option<String>,
+    pub position: Option<String>,
+    pub duration: Option<String>,
+    /// The audio format and rate, from the playlist.
+    pub quality: Option<String>,
+    /// What the stream is, from the playlist: `Ogg FLAC`, ...
+    pub container: Option<String>,
+    /// What is sent to the renderer, when it goes through this computer: `PCM 24-bit/192 kHz |
+    /// 9216 kbps`.
+    pub output: Option<String>,
+    /// The address of the station.
+    pub stream: Option<String>,
+    /// The station's logo, from the playlist.
+    pub logo: Option<String>,
+    /// The song: its title line, and what else is known about it.
+    pub track: Option<Track>,
+    pub volume: Option<u8>,
+    pub muted: bool,
+    /// How full the buffer is, in percent.
+    pub buffer: Option<u8>,
+    /// The station that loads behind the one that plays.
+    pub next: Option<Next>,
+    /// What the pause button does: `pause` or `resume`.
+    pub pause_action: &'static str,
+    /// Whether the station that loads behind the one that plays can be given up.
+    pub can_cancel: bool,
+}
+
+/// A song.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Track {
+    pub headline: Option<String>,
+    pub details: Option<String>,
+}
+
+/// The station that loads behind the one that plays.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Next {
+    pub name: String,
+    /// How full its buffer is, in percent.
+    pub buffer: u8,
+    /// Seconds until it is heard, once the stream has gone over to it.
+    pub plays_in: Option<u64>,
+}
+
+/// A message.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Notice {
+    /// Goes up with every message, so that the same words twice are two messages.
+    pub id: u64,
+    pub text: String,
+    pub error: bool,
+}
+
+/// Something for the page to do once, such as scrolling to a station.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Cue {
+    pub id: u64,
+    pub index: usize,
+}
+
+/// What the page has besides the player's own state: the last message, the last station selected
+/// by the player, and how often the stations changed.
+#[derive(Debug, Clone, Default)]
+pub struct Extras {
+    pub notice: Option<Notice>,
+    pub selected: Option<Cue>,
+    pub stations_rev: u64,
+}
+
+impl View {
+    /// What the page shows of `player`.
+    pub fn of(player: &Player, extras: &Extras) -> View {
+        let active = player.active();
+        let (search, connecting_to) = match player.search() {
+            Search::Connecting(name) => ("connecting", Some(name.clone())),
+            Search::Scanning => ("scanning", None),
+            Search::Merging => ("merging", None),
+            Search::Idle => ("idle", None),
+        };
+        View {
+            renderers: player
+                .renderers()
+                .iter()
+                .enumerate()
+                .map(|(index, r)| RendererRow {
+                    index,
+                    name: r.name.clone(),
+                    model: r.model.clone(),
+                    address: r.address.clone(),
+                    active: active == Some(index),
+                })
+                .collect(),
+            search,
+            connecting_to,
+            now: now(player),
+            playing_url: player
+                .playing()
+                .filter(|p| p.state.is_playing())
+                .and_then(|p| p.station_url.clone()),
+            checking: player.checking(),
+            stations_rev: extras.stations_rev,
+            notice: extras.notice.clone(),
+            selected: extras.selected,
+        }
+    }
+}
+
+fn now(player: &Player) -> Now {
+    let mut now = Now {
+        pause_action: match player.pause_action() {
+            PauseAction::Pause => "pause",
+            PauseAction::Resume => "resume",
+        },
+        can_cancel: player.is_tuning(),
+        buffer: player.buffer().map(LiveStatus::percent),
+        next: player.incoming().map(|incoming| next(player, incoming)),
+        volume: player.playing().and_then(|p| p.volume),
+        muted: player.is_muted(),
+        ..Now::default()
+    };
+    if let Some(name) = player.starting_name() {
+        // a station was just asked for: the old state is not shown, but what the playlist says
+        // about this station is
+        let station = player.stations().iter().find(|s| s.name == name);
+        now.phase = "loading";
+        now.title = Some(name.to_string());
+        now.logo = station.and_then(|s| s.logo.clone());
+        now.quality = station.and_then(|s| s.description.clone());
+        now.container = station.and_then(|s| s.container.clone());
+        return now;
+    }
+    let Some(playing) = player.playing() else {
+        now.phase = if player.active_renderer().is_some() {
+            "reading"
+        } else {
+            "none"
+        };
+        return now;
+    };
+    now.phase = if player.is_resuming() {
+        "resuming"
+    } else if playing.state.is_transitioning() {
+        "loading"
+    } else {
+        "state"
+    };
+    now.state = Some(state_word(&playing.state));
+    now.title = playing.title.clone();
+    now.position = playing.position.clone();
+    now.duration = playing.duration.clone();
+    now.quality = playing.quality.clone();
+    now.container = playing.container.clone();
+    now.output = player.session().map(|session| {
+        let format = session.format();
+        format!("{} | {} kbps", format.pcm_label(), format.kbps())
+    });
+    // the address of the stream the renderer gets never changes and says nothing: the station's
+    // own address is the one shown
+    now.logo = playing
+        .station_url
+        .as_deref()
+        .and_then(|url| streamer_core::playlist::find_by_url(player.stations(), url))
+        .and_then(|s| s.logo.clone());
+    now.stream = if player.session().is_some() {
+        playing.station_url.clone()
+    } else {
+        playing.uri.clone()
+    };
+    now.track = player.current_track().map(|track| Track {
+        headline: track.headline(),
+        details: track.details(),
+    });
+    now
+}
+
+fn next(player: &Player, incoming: &Incoming) -> Next {
+    Next {
+        name: incoming.name.clone(),
+        buffer: incoming.buffer.as_ref().map_or(0, LiveStatus::percent),
+        plays_in: player
+            .plays_in()
+            .map(|wait| wait.as_secs() + u64::from(wait.subsec_millis() > 0)),
+    }
+}
+
+/// The word for a transport state, as the page styles it.
+fn state_word(state: &TransportState) -> String {
+    match state {
+        TransportState::Playing => "playing".to_string(),
+        TransportState::Paused | TransportState::PausedRecording => "paused".to_string(),
+        TransportState::Stopped => "stopped".to_string(),
+        TransportState::Transitioning => "loading".to_string(),
+        TransportState::NoMediaPresent => "idle".to_string(),
+        other => other.as_str().to_lowercase(),
+    }
+}
+
+/// A station of the list.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StationRow {
+    /// Its index in the playlist, to play it by.
+    pub index: usize,
+    pub name: String,
+    pub url: String,
+    pub logo: Option<String>,
+    /// The audio format: `24-bit/192 kHz`.
+    pub format: String,
+    /// The rate: `~5580 kbps`.
+    pub rate: String,
+    /// What the stream is, or why it could not be checked.
+    pub container: String,
+    /// Whether the stream names its songs: `yes`, `no` or nothing when that is not known.
+    pub songs: Option<String>,
+}
+
+impl StationRow {
+    /// The row of the station with this index.
+    pub fn of(index: usize, station: &Station) -> StationRow {
+        let description = station.description.as_deref().unwrap_or("");
+        let (format, rate) = match description.split_once('|') {
+            Some((format, rate)) => (format.trim(), rate.trim()),
+            None => (description.trim(), ""),
+        };
+        let container = match (&station.status, &station.container) {
+            (Some(status), _) if status != "ok" => {
+                status.split(" (").next().unwrap_or(status).to_string()
+            }
+            (_, Some(container)) => container.clone(),
+            _ => String::new(),
+        };
+        StationRow {
+            index,
+            name: station.name.clone(),
+            url: station.url.clone(),
+            logo: station.logo.clone(),
+            format: format.to_string(),
+            rate: rate.to_string(),
+            container,
+            songs: station.track_info.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use streamer_core::player::Playing;
+
+    fn station(name: &str) -> Station {
+        Station {
+            name: name.to_string(),
+            url: format!("http://example.org/{name}"),
+            description: Some("24-bit/192 kHz | ~5580 kbps".to_string()),
+            ..Station::default()
+        }
+    }
+
+    #[test]
+    fn without_a_renderer_nothing_is_shown_but_that() {
+        let player = Player::new(vec![station("Jazz")], None);
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(view.now.phase, "none");
+        assert_eq!(view.search, "scanning");
+        assert!(view.renderers.is_empty());
+    }
+
+    #[test]
+    fn a_station_that_starts_shows_what_the_playlist_says_about_it() {
+        let mut player = Player::new(vec![station("Jazz")], None);
+        player.set_starting("Jazz");
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(view.now.phase, "loading");
+        assert_eq!(view.now.title.as_deref(), Some("Jazz"));
+        assert_eq!(
+            view.now.quality.as_deref(),
+            Some("24-bit/192 kHz | ~5580 kbps")
+        );
+    }
+
+    #[test]
+    fn the_playing_station_is_marked_and_the_pause_button_pauses() {
+        let mut player = Player::new(vec![station("Jazz")], None);
+        *player.playing_mut() = Some(Playing {
+            state: TransportState::Playing,
+            title: Some("Jazz".to_string()),
+            station_url: Some(station("Jazz").url),
+            volume: Some(35),
+            ..Playing::default()
+        });
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(view.now.state.as_deref(), Some("playing"));
+        assert_eq!(view.now.pause_action, "pause");
+        assert_eq!(view.now.volume, Some(35));
+        assert_eq!(view.playing_url, Some(station("Jazz").url));
+        // paused: not marked, and the button resumes
+        player.playing_mut().as_mut().unwrap().state = TransportState::Paused;
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(view.playing_url, None);
+        assert_eq!(view.now.pause_action, "resume");
+    }
+
+    #[test]
+    fn the_logo_of_the_station_that_plays_is_shown() {
+        let mut jazz = station("Jazz");
+        jazz.logo = Some("http://example.org/jazz.png".to_string());
+        let mut player = Player::new(vec![jazz.clone()], None);
+        *player.playing_mut() = Some(Playing {
+            state: TransportState::Playing,
+            station_url: Some(jazz.url.clone()),
+            ..Playing::default()
+        });
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(view.now.logo, jazz.logo);
+    }
+
+    #[test]
+    fn a_station_row_splits_the_quality_and_says_why_a_check_failed() {
+        let mut jazz = station("Jazz");
+        jazz.status = Some("unreachable (connection refused)".to_string());
+        jazz.container = Some("FLAC".to_string());
+        let row = StationRow::of(3, &jazz);
+        assert_eq!(
+            (row.format.as_str(), row.rate.as_str()),
+            ("24-bit/192 kHz", "~5580 kbps")
+        );
+        assert_eq!(row.container, "unreachable");
+        assert_eq!(row.index, 3);
+    }
+}

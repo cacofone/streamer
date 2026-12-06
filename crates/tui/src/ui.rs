@@ -6,8 +6,9 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 
-use crate::app::{App, Overlay, Search, footer_rows, help_groups, key_hints};
+use crate::app::{App, Overlay, footer_rows, help_groups, key_hints};
 use crate::glyphs::Glyphs;
+use streamer_core::player::Search;
 use streamer_core::stream::live::LiveStatus;
 use streamer_core::upnp::TransportState;
 
@@ -88,18 +89,18 @@ fn truncate(text: &str, width: usize) -> String {
 }
 
 fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
-    let visible = app.list.visible();
+    let visible = app.visible();
     let position = if visible.is_empty() {
         "0".to_string()
     } else {
         format!("{}", app.list.selected.min(visible.len() - 1) + 1)
     };
     let mut title = format!(" Stations {position}/{} ", visible.len());
-    if visible.len() != app.list.stations.len() {
+    if visible.len() != app.player.stations().len() {
         title = format!(
             " Stations {position}/{} of {} ",
             visible.len(),
-            app.list.stations.len()
+            app.player.stations().len()
         );
     }
     let filtering = app.overlay == Overlay::Filter;
@@ -112,7 +113,7 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     let rows: Vec<(usize, &str, &str, &str, String, &str)> = visible
         .iter()
         .map(|&i| {
-            let station = &app.list.stations[i];
+            let station = &app.player.stations()[i];
             let (format, rate) = split_quality(station.description.as_deref().unwrap_or(""));
             (
                 i,
@@ -128,7 +129,7 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     let songs_width = rows.iter().map(|r| r.5.chars().count()).max().unwrap_or(0);
     let format_width = rows.iter().map(|r| r.2.chars().count()).max().unwrap_or(0);
     let rate_width = rows.iter().map(|r| r.3.chars().count()).max().unwrap_or(0);
-    let number_width = app.list.stations.len().to_string().len();
+    let number_width = app.player.stations().len().to_string().len();
     // borders (2), highlight symbol (3), the number up to the name (the name starts at the value
     // column), the spaces between columns and one blank column before the border
     let number_cell = LABEL_WIDTH.max(number_width + 2);
@@ -149,8 +150,8 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     let glyphs = app.glyphs;
     // the station that is playing: the one loaded on the renderer, while it plays
     let current = app
-        .playing
-        .as_ref()
+        .player
+        .playing()
         .filter(|p| p.state.is_playing())
         .and_then(|p| p.station_url.as_deref());
     let selected = (!visible.is_empty()).then(|| app.list.selected.min(visible.len() - 1));
@@ -159,7 +160,7 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
         .enumerate()
         .map(|(row, (i, name, format, rate, container, songs))| {
             let (i, name, format, rate) = (*i, *name, *format, *rate);
-            let station = &app.list.stations[i];
+            let station = &app.player.stations()[i];
             let playing = current == Some(station.url.as_str());
             let highlighted = selected == Some(row);
 
@@ -216,7 +217,7 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
 
 /// The full stream URL of the selected station, under the list.
 fn draw_selected(frame: &mut Frame, app: &App, area: Rect) {
-    let Some(station) = app.list.selected_station() else {
+    let Some(station) = app.selected_station() else {
         return;
     };
     let line = Line::from(vec![
@@ -310,7 +311,7 @@ fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'st
         Option<String>,
         Option<String>,
     );
-    if let Some(name) = app.starting_name() {
+    if let Some(name) = app.player.starting_name() {
         // a station was just asked for: the old state is not shown, but what the playlist says
         // about this station is
         let mut line = spinning("Loading");
@@ -319,14 +320,14 @@ fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'st
             Style::new().add_modifier(Modifier::BOLD),
         ));
         first = line;
-        let station = app.list.stations.iter().find(|s| s.name == name);
+        let station = app.player.stations().iter().find(|s| s.name == name);
         quality = station.and_then(|s| s.description.clone());
         container = station.and_then(|s| s.container.clone());
         // The address of the station is not shown: a stream that has to be converted is not
         // played from there, the renderer is given the relay's address instead, and showing one
         // and then the other is only a distraction. The stream shows when the renderer has it.
         stream = None;
-    } else if let Some(p) = &app.playing {
+    } else if let Some(p) = &app.player.playing() {
         // the state is a coloured word, with no symbol
         let state = state_word(&p.state).unwrap_or(p.state.as_str());
         let color = match p.state {
@@ -339,7 +340,7 @@ fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'st
         let playing = p.state.is_playing();
         // a resume, or a load that the renderer reports, shows the spinner next to the state
         // while the station and its details stay where they are
-        let mut line = if app.is_resuming() {
+        let mut line = if app.player.is_resuming() {
             spinning("Resuming")
         } else if p.state.is_transitioning() {
             spinning("Loading")
@@ -370,12 +371,12 @@ fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'st
         container = p.container.clone();
         // the address of the stream the renderer gets never changes and says nothing: the
         // station's own address is what the Stream row shows
-        stream = if app.session.is_some() {
+        stream = if app.player.session().is_some() {
             p.station_url.clone()
         } else {
             p.uri.clone()
         };
-    } else if app.active_renderer().is_some() {
+    } else if app.player.active_renderer().is_some() {
         first = vec![margin(), Span::raw("Reading the state of the renderer...")];
         (quality, container, stream) = (None, None, None);
     } else {
@@ -396,8 +397,8 @@ fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'st
         let gap = if has_container { " " } else { "" };
         spans.push(Span::raw(format!("{gap}{quality}")));
     }
-    if let Some(session) = &app.session
-        && app.starting_name().is_none()
+    if let Some(session) = &app.player.session()
+        && app.player.starting_name().is_none()
         && with_output
     {
         let format = session.format();
@@ -437,8 +438,9 @@ fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'st
     // starts, the song of the old one is not shown.
     let mut spans = vec![margin(), label("Track")];
     let track = app
+        .player
         .current_track()
-        .filter(|_| app.starting_name().is_none());
+        .filter(|_| app.player.starting_name().is_none());
     if let Some(track) = track {
         if let Some(headline) = track.headline() {
             spans.push(Span::styled(
@@ -488,7 +490,7 @@ const NEXT_NAME_WIDTH: usize = 24;
 /// The meter of the station that loads behind the one that plays, as a line and its width: the
 /// label ` Next <name> `, then the cells and the value of a meter, or, once the stream has gone
 /// over, when the station is heard.
-fn next_meter(app: &App, incoming: &crate::app::Incoming) -> (Line<'static>, usize) {
+fn next_meter(app: &App, incoming: &streamer_core::player::Incoming) -> (Line<'static>, usize) {
     let dim = Style::new().fg(Color::DarkGray);
     let name = truncate(&incoming.name, NEXT_NAME_WIDTH);
     let label_width = 1 + 4 + 1 + name.chars().count() + 1;
@@ -503,7 +505,7 @@ fn next_meter(app: &App, incoming: &crate::app::Incoming) -> (Line<'static>, usi
         ),
         Span::raw(" "),
     ];
-    match app.plays_in() {
+    match app.player.plays_in() {
         Some(wait) => {
             // a full buffer, with the seconds to go on two of its blocks: black on the colour of
             // the bar
@@ -540,9 +542,9 @@ fn next_meter(app: &App, incoming: &crate::app::Incoming) -> (Line<'static>, usi
 }
 
 fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
-    let title = match app.active_renderer() {
+    let title = match app.player.active_renderer() {
         Some(r) => format!(" {} ({}) ", r.name, r.address),
-        None => match &app.search {
+        None => match &app.player.search() {
             Search::Connecting(name) => format!(" Connecting to {name}... "),
             Search::Scanning => " Searching for renderers... ".to_string(),
             Search::Merging | Search::Idle => " No renderer ".to_string(),
@@ -565,7 +567,7 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     // a meter needs the margin and the label column of its row, a gap, and itself
     let possible = |meter: usize| HEADER_PADDING as usize + LABEL_WIDTH + 2 + meter <= width;
     let mut meters: Vec<(usize, Line)> = Vec::new();
-    if let Some(status) = &app.buffer {
+    if let Some(status) = &app.player.buffer() {
         let (label, bar, value) = buffer_parts(status, &app.glyphs);
         let meter_width = label.chars().count() + bar.chars().count() + value.chars().count();
         if room(&lines, STREAM_ROW, meter_width) {
@@ -577,8 +579,8 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
             meters.push((STREAM_ROW, meter.right_aligned()));
         }
     }
-    if let Some(volume) = app.playing.as_ref().and_then(|p| p.volume) {
-        let muted = app.playing.as_ref().and_then(|p| p.muted) == Some(true);
+    if let Some(volume) = app.player.playing().and_then(|p| p.volume) {
+        let muted = app.player.playing().and_then(|p| p.muted) == Some(true);
         let text = meter_text(&volume_parts(volume, muted, &app.glyphs));
         let meter_width = text.chars().count();
         if possible(meter_width) && usize::from(inner.height) > QUALITY_ROW {
@@ -596,7 +598,7 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     }
     // the station that loads behind the one that plays: under the Buffer meter
     let next_row = STREAM_ROW + 1;
-    if let Some(incoming) = app.incoming() {
+    if let Some(incoming) = app.player.incoming() {
         let (meter, meter_width) = next_meter(app, incoming);
         if possible(meter_width) && usize::from(inner.height) > next_row && next_row < lines.len() {
             let line = std::mem::take(&mut lines[next_row]);
@@ -706,7 +708,7 @@ fn faded(color: Color, strength: f32) -> Color {
 
 fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
     if app.notice.is_none()
-        && let Some((done, total)) = app.checking
+        && let Some((done, total)) = app.player.checking()
     {
         let text = format!(
             "{}Checking streams: {done}/{total} done (about 7 seconds each)...",
@@ -866,9 +868,10 @@ fn draw_help_box(frame: &mut Frame, app: &App) {
 }
 
 fn draw_picker(frame: &mut Frame, app: &App) {
-    let area = centered(frame.area(), 60, app.renderers.len() as u16 + 2);
+    let area = centered(frame.area(), 60, app.player.renderers().len() as u16 + 2);
     let items: Vec<ListItem> = app
-        .renderers
+        .player
+        .renderers()
         .iter()
         .map(|r| {
             let model = r.model.as_deref().unwrap_or("");
@@ -878,7 +881,7 @@ fn draw_picker(frame: &mut Frame, app: &App) {
     let list = List::new(items)
         .block(
             Block::bordered().title(box_title(
-                if app.is_searching() {
+                if app.player.is_searching() {
                     " Renderers (searching...) "
                 } else {
                     " Renderers "
@@ -893,7 +896,9 @@ fn draw_picker(frame: &mut Frame, app: &App) {
         Overlay::Picker(row) => row,
         _ => 0,
     };
-    state.select(Some(row.min(app.renderers.len().saturating_sub(1))));
+    state.select(Some(
+        row.min(app.player.renderers().len().saturating_sub(1)),
+    ));
     frame.render_widget(Clear, area);
     frame.render_stateful_widget(list, area, &mut state);
 }
@@ -913,9 +918,9 @@ fn centered(area: Rect, width: u16, height: u16) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::Playing;
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
+    use streamer_core::player::Playing;
     use streamer_core::playlist::Station;
 
     fn render(app: &mut App, width: u16, height: u16) -> String {
@@ -967,7 +972,7 @@ mod tests {
     #[test]
     fn the_playing_state_and_volume_are_shown() {
         let mut app = app();
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: TransportState::Playing,
             title: Some("Jazz FM".to_string()),
             uri: Some("http://example.org/jazz".to_string()),
@@ -1050,7 +1055,7 @@ mod tests {
         let mut app = app();
         let mut playing = playing_jazz();
         playing.state = state;
-        app.playing = Some(playing);
+        *app.player.playing_mut() = Some(playing);
         app.list.selected = selected;
         let cells = render_cells(&mut app, 100, 14);
         let look = |name: &str| {
@@ -1099,7 +1104,7 @@ mod tests {
     #[test]
     fn the_white_bar_covers_the_whole_row_and_the_rest_is_black_text() {
         let mut app = app();
-        app.playing = Some(playing_jazz());
+        *app.player.playing_mut() = Some(playing_jazz());
         app.list.selected = 0;
         let cells = render_cells(&mut app, 100, 14);
         // the quality columns of the highlighted row: black on white, not dimmed
@@ -1119,7 +1124,7 @@ mod tests {
     #[test]
     fn the_playing_station_is_green_and_has_no_symbol() {
         let mut app = app();
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: TransportState::Playing,
             title: Some("Jazz FM".to_string()),
             uri: Some("http://example.org/jazz".to_string()),
@@ -1151,7 +1156,7 @@ mod tests {
     fn a_relayed_station_is_green_too() {
         // the renderer reports the relay's address; the app knows which station is behind it
         let mut app = app();
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: TransportState::Playing,
             title: Some("Jazz FM".to_string()),
             uri: Some("http://192.168.0.121:44575/token.flac".to_string()),
@@ -1168,7 +1173,7 @@ mod tests {
     #[test]
     fn a_station_that_is_not_in_the_playlist_makes_no_row_green() {
         let mut app = app();
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: TransportState::Playing,
             title: Some("Something else".to_string()),
             uri: Some("http://elsewhere.example/x".to_string()),
@@ -1184,7 +1189,7 @@ mod tests {
     #[test]
     fn a_paused_station_is_not_green() {
         let mut app = app();
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: TransportState::Paused,
             title: Some("Jazz FM".to_string()),
             uri: Some("http://example.org/jazz".to_string()),
@@ -1200,7 +1205,7 @@ mod tests {
     fn a_long_stream_url_is_shown_in_full_in_the_header() {
         let url = format!("http://example.org/{}", "x".repeat(120));
         let mut app = app();
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: TransportState::Playing,
             uri: Some(url.clone()),
             ..Playing::default()
@@ -1238,7 +1243,7 @@ mod tests {
             ),
         ] {
             let mut app = app();
-            app.playing = Some(Playing {
+            *app.player.playing_mut() = Some(Playing {
                 state: state.clone(),
                 ..Playing::default()
             });
@@ -1263,7 +1268,7 @@ mod tests {
     fn the_ascii_set_draws_plain_symbols() {
         let mut app = app();
         app.glyphs = Glyphs::ASCII;
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: TransportState::Paused,
             volume: Some(50),
             ..Playing::default()
@@ -1394,7 +1399,7 @@ mod tests {
     #[test]
     fn the_progress_of_a_check_is_shown() {
         let mut app = app();
-        app.checking = Some((12, 64));
+        *app.player.checking_mut() = Some((12, 64));
         let screen = render(&mut app, 110, 14);
         assert!(screen.contains("Checking streams: 12/64"));
         // a message has priority over the progress
@@ -1416,7 +1421,7 @@ mod tests {
         let mut playing = playing_jazz();
         playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
         playing.container = Some("Ogg FLAC".to_string());
-        app.playing = Some(playing);
+        *app.player.playing_mut() = Some(playing);
         let cells = render_cells(&mut app, 100, 14);
         for (y, text) in [(1, "Playing"), (2, "Quality"), (3, "Stream")] {
             let line = line_of(&cells, y);
@@ -1434,7 +1439,7 @@ mod tests {
         let mut app = app();
         let mut playing = playing_jazz();
         playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
-        app.playing = Some(playing);
+        *app.player.playing_mut() = Some(playing);
         let cells = render_cells(&mut app, 100, 14);
         // rows 0 to 5: border, state, quality, stream, track, border; the list begins right below
         assert!(
@@ -1455,7 +1460,7 @@ mod tests {
     fn the_top_block_grows_only_for_a_stream_url_that_needs_more_rows() {
         let url = format!("http://example.org/{}", "x".repeat(120));
         let mut app = app();
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: TransportState::Playing,
             quality: Some("16-bit/44.1 kHz".to_string()),
             uri: Some(url.clone()),
@@ -1498,7 +1503,7 @@ mod tests {
         let mut playing = playing_jazz();
         playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
         playing.container = Some("Ogg FLAC".to_string());
-        app.playing = Some(playing);
+        *app.player.playing_mut() = Some(playing);
         let cells = render_cells(&mut app, 100, 14);
         let line = line_of(&cells, 2);
         assert!(
@@ -1509,7 +1514,7 @@ mod tests {
 
     fn starting(name: &str) -> App {
         let mut app = app();
-        app.set_starting(name);
+        app.player.set_starting(name);
         app
     }
 
@@ -1547,7 +1552,7 @@ mod tests {
     #[test]
     fn nothing_spins_when_nothing_is_loading() {
         let mut app = app();
-        app.playing = Some(playing_jazz());
+        *app.player.playing_mut() = Some(playing_jazz());
         let before = app.spinner_frame;
         app.tick_spinner();
         assert_eq!(app.spinner_frame, before, "the spinner stands still");
@@ -1563,7 +1568,7 @@ mod tests {
         old.state = TransportState::Paused;
         old.title = Some("Old Station".to_string());
         old.quality = Some("16-bit/44.1 kHz".to_string());
-        app.playing = Some(old);
+        *app.player.playing_mut() = Some(old);
         let screen = render(&mut app, 100, 14);
         assert!(screen.contains("Loading  Jazz FM"));
         assert!(!screen.contains("Paused") && !screen.contains("Old Station"));
@@ -1589,7 +1594,7 @@ mod tests {
         playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
         playing.container = Some("Ogg FLAC".to_string());
         playing.position = Some("0:05:58".to_string());
-        app.playing = Some(playing);
+        *app.player.playing_mut() = Some(playing);
         app
     }
 
@@ -1617,7 +1622,7 @@ mod tests {
     #[test]
     fn resuming_shows_a_spinner_and_the_details_stay() {
         let mut app = showing(TransportState::Paused);
-        app.set_resuming();
+        app.player.set_resuming();
         let screen = render(&mut app, 100, 14);
         assert!(screen.contains("│ ⠋ Resuming Jazz FM"), "{screen}");
         assert_details_shown(&screen);
@@ -1638,7 +1643,7 @@ mod tests {
     fn only_a_station_that_was_just_asked_for_takes_over_the_block() {
         // pressing Enter: the old details are gone, because they are about another station
         let mut app = showing(TransportState::Paused);
-        app.set_starting("Rock FM");
+        app.player.set_starting("Rock FM");
         let screen = render(&mut app, 100, 14);
         assert!(screen.contains("Loading  Rock FM"));
         // the labels stay, and the old station's values are gone
@@ -1650,7 +1655,7 @@ mod tests {
     #[test]
     fn the_spinner_turns_while_resuming_too() {
         let mut app = showing(TransportState::Paused);
-        app.set_resuming();
+        app.player.set_resuming();
         let first = line_of(&render_cells(&mut app, 100, 14), 1);
         app.tick_spinner();
         let second = line_of(&render_cells(&mut app, 100, 14), 1);
@@ -1674,14 +1679,14 @@ mod tests {
     #[test]
     fn the_key_hint_says_p_pause_while_playing_and_p_resume_when_paused() {
         let mut app = app();
-        app.playing = Some(playing_jazz());
+        *app.player.playing_mut() = Some(playing_jazz());
         let line = hint_line(&mut app);
         assert!(line.contains("p :Pause"), "{line:?}");
         assert!(!line.contains("p :Resume"));
 
         let mut paused = playing_jazz();
         paused.state = TransportState::Paused;
-        app.playing = Some(paused);
+        *app.player.playing_mut() = Some(paused);
         let line = hint_line(&mut app);
         assert!(line.contains("p :Resume"), "{line:?}");
         assert!(!line.contains("p :Pause"));
@@ -1702,11 +1707,11 @@ mod tests {
     /// An app that plays Jazz FM with a volume and a buffer.
     fn with_meters(volume: u8, buffer: LiveStatus) -> App {
         let mut app = showing(TransportState::Playing);
-        if let Some(p) = app.playing.as_mut() {
+        if let Some(p) = app.player.playing_mut().as_mut() {
             p.volume = Some(volume);
             p.muted = Some(false);
         }
-        app.buffer = Some(buffer);
+        *app.player.buffer_mut() = Some(buffer);
         app
     }
 
@@ -1805,7 +1810,7 @@ mod tests {
         }
         // muted too
         let mut app = with_meters(100, status(3000, 2000));
-        if let Some(p) = app.playing.as_mut() {
+        if let Some(p) = app.player.playing_mut().as_mut() {
             p.muted = Some(true);
         }
         let cells = render_cells(&mut app, 100, 14);
@@ -1820,12 +1825,12 @@ mod tests {
     #[test]
     fn the_title_says_which_saved_renderer_is_being_connected_to() {
         let mut app = app();
-        app.renderers.clear();
-        app.active = None;
-        app.search = crate::app::Search::Connecting("Living Room".to_string());
+        app.player.renderers_mut().clear();
+        *app.player.active_mut() = None;
+        *app.player.search_mut() = Search::Connecting("Living Room".to_string());
         let screen = render(&mut app, 100, 14);
         assert!(screen.contains("Connecting to Living Room..."), "{screen}");
-        app.search = crate::app::Search::Scanning;
+        *app.player.search_mut() = Search::Scanning;
         assert!(render(&mut app, 100, 14).contains("Searching for renderers..."));
     }
 
@@ -1850,10 +1855,10 @@ mod tests {
     fn there_is_no_buffer_meter_when_there_is_no_buffer() {
         // a stream sent straight to the renderer has no buffer of ours
         let mut app = showing(TransportState::Playing);
-        if let Some(p) = app.playing.as_mut() {
+        if let Some(p) = app.player.playing_mut().as_mut() {
             p.volume = Some(35);
         }
-        app.buffer = None;
+        *app.player.buffer_mut() = None;
         let screen = render(&mut app, 100, 14);
         assert!(!screen.contains("Buffer"));
         assert!(screen.contains("Volume"));
@@ -1872,14 +1877,14 @@ mod tests {
     fn the_buffer_is_shown_while_the_station_is_still_loading() {
         // pressing Enter: the relay exists and its buffer is filling, before anything plays
         let mut app = starting("Jazz FM");
-        app.buffer = Some(status(1000, 0));
+        *app.player.buffer_mut() = Some(status(1000, 0));
         let cells = render_cells(&mut app, 100, 14);
         let state = line_of(&cells, 1);
         assert!(state.contains("Loading  Jazz FM"), "{state:?}");
         let line = line_of(&cells, 3);
         assert!(line.contains("Buffer ██░░░░░░░░  20%"), "{line:?}");
         // and it fills, as time goes by
-        app.buffer = Some(status(4000, 0));
+        *app.player.buffer_mut() = Some(status(4000, 0));
         let line = line_of(&render_cells(&mut app, 100, 14), 3);
         assert!(line.contains("Buffer ████████░░  80%"), "{line:?}");
     }
@@ -1887,7 +1892,7 @@ mod tests {
     #[test]
     fn a_station_that_goes_straight_to_the_renderer_shows_no_buffer_while_loading() {
         let mut app = starting("Jazz FM");
-        app.buffer = None;
+        *app.player.buffer_mut() = None;
         let screen = render(&mut app, 100, 14);
         assert!(screen.contains("Loading  Jazz FM"));
         assert!(!screen.contains("Buffer"));
@@ -1897,7 +1902,7 @@ mod tests {
     fn a_resumed_station_shows_the_buffer_too() {
         // the buffer is what matters most just after a resume
         let mut app = with_meters(35, status(2500, 1500));
-        app.set_resuming();
+        app.player.set_resuming();
         let line = line_of(&render_cells(&mut app, 100, 14), 3);
         assert!(line.contains("Buffer ████████░░  80%"), "{line:?}");
     }
@@ -1942,12 +1947,12 @@ mod tests {
         let apps: Vec<(&str, App)> = vec![
             ("no renderer", {
                 let mut app = app();
-                app.search = crate::app::Search::Idle;
+                *app.player.search_mut() = Search::Idle;
                 app
             }),
             ("nothing read yet", {
                 let mut app = app();
-                app.renderers = vec![];
+                *app.player.renderers_mut() = vec![];
                 app
             }),
             ("playing", showing(TransportState::Playing)),
@@ -1958,7 +1963,7 @@ mod tests {
             ("starting", starting("Jazz FM")),
             ("playing with nothing known", {
                 let mut app = app();
-                app.playing = Some(Playing {
+                *app.player.playing_mut() = Some(Playing {
                     state: TransportState::Playing,
                     ..Playing::default()
                 });
@@ -1982,7 +1987,7 @@ mod tests {
     fn what_is_known_is_filled_in_and_the_rest_stays_empty() {
         // nothing known: both empty
         let mut app = app();
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: TransportState::Stopped,
             ..Playing::default()
         });
@@ -2023,15 +2028,15 @@ mod tests {
 
     fn app_with(playing: Playing) -> App {
         let mut app = app();
-        app.playing = Some(playing);
+        *app.player.playing_mut() = Some(playing);
         app
     }
 
     #[test]
     fn a_station_that_is_starting_shows_what_the_playlist_knows_about_it_except_the_address() {
         let mut app = app();
-        app.list.stations[0].container = Some("Ogg FLAC".to_string());
-        app.set_starting("Jazz FM");
+        app.player.stations_mut()[0].container = Some("Ogg FLAC".to_string());
+        app.player.set_starting("Jazz FM");
         let (quality, stream) = quality_and_stream(&mut app);
         assert_eq!(quality, "Ogg FLAC 24-bit/96 kHz | ~320 kbps");
         assert_eq!(
@@ -2039,7 +2044,7 @@ mod tests {
             "the station's own address is not shown while it starts"
         );
         // a station the playlist does not have: the labels, with nothing in them
-        app.set_starting("Somewhere Else");
+        app.player.set_starting("Somewhere Else");
         assert_eq!(quality_and_stream(&mut app), (String::new(), String::new()));
     }
 
@@ -2083,7 +2088,7 @@ mod tests {
     #[test]
     fn the_song_is_shown_with_its_artist_and_what_else_the_station_says() {
         let mut app = showing(TransportState::Playing);
-        app.track = Some(a_song());
+        *app.player.track_mut() = Some(a_song());
         assert_eq!(
             track_line(&mut app),
             "Thompson Twins – Hold Me Now  Greatest Hits (1996) · Pop Rock"
@@ -2112,7 +2117,7 @@ mod tests {
     #[test]
     fn a_station_that_puts_everything_in_the_title_is_shown_as_it_says() {
         let mut app = showing(TransportState::Playing);
-        app.track = Some(streamer_core::stream::TrackInfo {
+        *app.player.track_mut() = Some(streamer_core::stream::TrackInfo {
             title: Some("Three Days Grace - Break".to_string()),
             ..Default::default()
         });
@@ -2123,13 +2128,13 @@ mod tests {
     fn the_song_that_a_renderer_reports_is_shown_when_the_relay_has_none() {
         // a stream that goes straight to the renderer: the renderer read the song itself
         let mut app = showing(TransportState::Playing);
-        if let Some(p) = app.playing.as_mut() {
+        if let Some(p) = app.player.playing_mut().as_mut() {
             p.track = Some(a_song());
         }
-        app.track = None;
+        *app.player.track_mut() = None;
         assert!(track_line(&mut app).starts_with("Thompson Twins – Hold Me Now"));
         // and when both have one, the relay's, which is timed with the audio, is the one
-        app.track = Some(streamer_core::stream::TrackInfo {
+        *app.player.track_mut() = Some(streamer_core::stream::TrackInfo {
             artist: Some("Someone Else".to_string()),
             title: Some("Another Song".to_string()),
             ..Default::default()
@@ -2140,13 +2145,13 @@ mod tests {
     #[test]
     fn the_track_label_is_always_there_and_the_song_only_when_there_is_one() {
         let mut app = showing(TransportState::Playing);
-        app.track = None;
+        *app.player.track_mut() = None;
         assert_eq!(track_line(&mut app), "");
         // an empty song is no song
-        app.track = Some(streamer_core::stream::TrackInfo::default());
+        *app.player.track_mut() = Some(streamer_core::stream::TrackInfo::default());
         assert_eq!(track_line(&mut app), "");
         // nothing but the album: no headline, the details alone
-        app.track = Some(streamer_core::stream::TrackInfo {
+        *app.player.track_mut() = Some(streamer_core::stream::TrackInfo {
             album: Some("Only An Album".to_string()),
             ..Default::default()
         });
@@ -2162,7 +2167,7 @@ mod tests {
             ("album".to_string(), "\"\"".to_string()),
         ];
         let mut app = showing(TransportState::Playing);
-        app.track = Some(streamer_core::stream::TrackInfo::from_comments(&comments));
+        *app.player.track_mut() = Some(streamer_core::stream::TrackInfo::from_comments(&comments));
         assert_eq!(track_line(&mut app), "");
         assert!(
             !render(&mut app, 110, 14).contains("\"\""),
@@ -2179,10 +2184,10 @@ mod tests {
                 std::time::Duration::from_secs(5),
             ),
         ));
-        app.session = Some(std::sync::Arc::new(
+        *app.player.session_mut() = Some(std::sync::Arc::new(
             streamer_core::session::PcmSession::detached(live).await,
         ));
-        if let Some(p) = app.playing.as_mut() {
+        if let Some(p) = app.player.playing_mut().as_mut() {
             // the renderer reports the address of the stream, whatever is heard
             p.uri = Some("http://192.168.0.121:49173/stream.wav?start=3".to_string());
             p.station_url = Some("http://example.org/jazz".to_string());
@@ -2212,13 +2217,13 @@ mod tests {
     #[tokio::test]
     async fn while_a_station_starts_the_stream_is_blank() {
         let mut app = streamed().await;
-        app.set_starting("Jazz FM");
+        app.player.set_starting("Jazz FM");
         assert_eq!(quality_and_stream(&mut app).1, "");
     }
 
     /// A station that loads behind the playing one, at this buffer fill.
     fn loading_behind(app: &mut App, held_ms: u64) {
-        app.set_incoming(crate::app::Incoming {
+        app.player.set_incoming(streamer_core::player::Incoming {
             name: "Rock FM".to_string(),
             live: None,
             buffer: Some(status(held_ms, 0)),
@@ -2228,7 +2233,7 @@ mod tests {
     /// The same, once the stream has gone over and the station is heard in `wait`.
     fn handed_over(app: &mut App, wait: std::time::Duration) {
         loading_behind(app, 5000);
-        app.set_handover_in(wait);
+        app.player.set_handover_in(wait);
     }
 
     /// The top block's bottom border: a corner, dashes, a corner.
@@ -2289,7 +2294,7 @@ mod tests {
         assert!(line_of(&cells, 1).contains("Jazz FM"));
         assert!(buffer.contains("Buffer ██████████ 100%"), "{buffer:?}");
         // without a station behind it the row is the Track row alone
-        app.clear_playback();
+        app.player.clear_playback();
         let cells = render_cells(&mut app, 120, 14);
         assert!(!line_of(&cells, 4).contains("Next"));
         assert!(!line_of(&cells, 13).contains("Esc"));
@@ -2356,7 +2361,7 @@ mod tests {
     async fn a_long_track_gives_way_to_the_meter() {
         use streamer_core::stream::TrackInfo;
         let mut app = with_meters(50, status(5000, 0));
-        app.track = Some(TrackInfo {
+        *app.player.track_mut() = Some(TrackInfo {
             artist: Some("An Artist With A Very Long Name".to_string()),
             title: Some("A Song Whose Title Goes On And On And On For Quite Some Time".to_string()),
             album: Some("An Album".to_string()),
@@ -2373,7 +2378,7 @@ mod tests {
             "{row:?}"
         );
         // without the station behind it, the whole track is back
-        app.clear_playback();
+        app.player.clear_playback();
         let row = line_of(&render_cells(&mut app, 100, 14), 4);
         assert!(row.contains("An Album") || !row.contains('…'), "{row:?}");
     }
@@ -2381,7 +2386,7 @@ mod tests {
     #[tokio::test]
     async fn the_volume_stays_on_the_quality_row_and_the_text_gives_way() {
         let mut app = streamed().await;
-        if let Some(p) = app.playing.as_mut() {
+        if let Some(p) = app.player.playing_mut().as_mut() {
             p.quality = Some("24-bit/192 kHz | ~3790 kbps".to_string());
             p.container = Some("Ogg FLAC".to_string());
             p.volume = Some(35);
@@ -2421,7 +2426,7 @@ mod tests {
             (2500, Color::Yellow),
             (4900, Color::Green),
         ] {
-            app.set_incoming(crate::app::Incoming {
+            app.player.set_incoming(streamer_core::player::Incoming {
                 name: "Rock FM".to_string(),
                 live: None,
                 buffer: Some(status(held, 0)),
@@ -2435,7 +2440,7 @@ mod tests {
     fn a_stream_that_goes_straight_to_the_renderer_shows_the_address_of_the_station() {
         // no relay: the renderer plays the station's own address, and that is the stream
         let mut app = showing(TransportState::Playing);
-        if let Some(p) = app.playing.as_mut() {
+        if let Some(p) = app.player.playing_mut().as_mut() {
             p.uri = Some("http://example.org/jazz?token=abc".to_string());
         }
         assert_eq!(
@@ -2448,8 +2453,8 @@ mod tests {
     #[test]
     fn the_song_of_the_old_station_is_not_shown_while_a_new_one_starts() {
         let mut app = showing(TransportState::Playing);
-        app.track = Some(a_song());
-        app.set_starting("Rock FM");
+        *app.player.track_mut() = Some(a_song());
+        app.player.set_starting("Rock FM");
         assert_eq!(track_line(&mut app), "");
         assert!(!render(&mut app, 110, 14).contains("Hold Me Now"));
     }
@@ -2457,7 +2462,7 @@ mod tests {
     #[test]
     fn a_very_long_song_does_not_break_the_screen() {
         let mut app = showing(TransportState::Playing);
-        app.track = Some(streamer_core::stream::TrackInfo {
+        *app.player.track_mut() = Some(streamer_core::stream::TrackInfo {
             artist: Some("A".repeat(300)),
             title: Some("T".repeat(300)),
             ..Default::default()
@@ -2471,8 +2476,8 @@ mod tests {
     #[test]
     fn the_list_says_which_stations_name_their_songs() {
         let mut app = app();
-        app.list.stations[0].track_info = Some("yes".to_string());
-        app.list.stations[1].track_info = Some("no".to_string());
+        app.player.stations_mut()[0].track_info = Some("yes".to_string());
+        app.player.stations_mut()[1].track_info = Some("no".to_string());
         let screen = render(&mut app, 110, 14);
         let jazz = screen.lines().find(|l| l.contains("Jazz FM")).unwrap();
         let rock = screen.lines().find(|l| l.contains("Rock FM")).unwrap();
@@ -2494,8 +2499,8 @@ mod tests {
     fn the_dash_is_in_the_middle_of_the_column() {
         // a column as wide as "Track Info" (10): the dash is the 5th of 10 cells
         let mut app = app();
-        app.list.stations[0].track_info = Some("yes".to_string());
-        app.list.stations[1].track_info = Some("no".to_string());
+        app.player.stations_mut()[0].track_info = Some("yes".to_string());
+        app.player.stations_mut()[1].track_info = Some("no".to_string());
         let screen = render(&mut app, 110, 14);
         let jazz = screen.lines().find(|l| l.contains("Jazz FM")).unwrap();
         let rock = screen.lines().find(|l| l.contains("Rock FM")).unwrap();
@@ -2508,8 +2513,8 @@ mod tests {
     #[test]
     fn the_columns_are_song_information_then_the_container_then_the_quality_then_the_bitrate() {
         let mut app = app();
-        app.list.stations[0].track_info = Some("yes".to_string());
-        app.list.stations[0].container = Some("Ogg FLAC".to_string());
+        app.player.stations_mut()[0].track_info = Some("yes".to_string());
+        app.player.stations_mut()[0].container = Some("Ogg FLAC".to_string());
         let screen = render(&mut app, 120, 14);
         let jazz = screen.lines().find(|l| l.contains("Jazz FM")).unwrap();
         let track = column(jazz, "Track Info").unwrap();
@@ -2526,8 +2531,8 @@ mod tests {
     fn the_column_is_one_cell_wide_when_no_station_has_song_information() {
         // only dashes: the column is as wide as a dash
         let mut app = app();
-        app.list.stations[0].track_info = Some("no".to_string());
-        app.list.stations[1].track_info = Some("no".to_string());
+        app.player.stations_mut()[0].track_info = Some("no".to_string());
+        app.player.stations_mut()[1].track_info = Some("no".to_string());
         let screen = render(&mut app, 110, 14);
         assert!(!screen.contains("Track Info"));
         let jazz = screen.lines().find(|l| l.contains("Jazz FM")).unwrap();
@@ -2537,7 +2542,7 @@ mod tests {
     #[test]
     fn a_station_that_was_not_checked_has_a_blank_where_the_others_have_a_dash() {
         let mut app = app();
-        app.list.stations[0].track_info = Some("yes".to_string());
+        app.player.stations_mut()[0].track_info = Some("yes".to_string());
         // the second station: not checked
         let screen = render(&mut app, 110, 14);
         let rock = screen.lines().find(|l| l.contains("Rock FM")).unwrap();
@@ -2557,9 +2562,9 @@ mod tests {
     #[test]
     fn the_columns_stay_aligned_with_and_without_the_song_column() {
         let mut app = app();
-        app.list.stations[0].track_info = Some("yes".to_string());
-        app.list.stations[0].container = Some("Ogg FLAC".to_string());
-        app.list.stations[1].container = Some("Ogg FLAC".to_string());
+        app.player.stations_mut()[0].track_info = Some("yes".to_string());
+        app.player.stations_mut()[0].container = Some("Ogg FLAC".to_string());
+        app.player.stations_mut()[1].container = Some("Ogg FLAC".to_string());
         let screen = render(&mut app, 110, 14);
         let jazz = screen.lines().find(|l| l.contains("Jazz FM")).unwrap();
         let rock = screen.lines().find(|l| l.contains("Rock FM")).unwrap();
@@ -2607,14 +2612,14 @@ mod tests {
         playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
         playing.volume = Some(50);
         playing.muted = Some(false);
-        app.playing = Some(playing);
-        app.track = Some(TrackInfo {
+        *app.player.playing_mut() = Some(playing);
+        *app.player.track_mut() = Some(TrackInfo {
             artist: Some("Thompson Twins".to_string()),
             title: Some("Hold Me Now".to_string()),
             ..TrackInfo::default()
         });
-        app.buffer = Some(status(2500, 0));
-        app.set_incoming(crate::app::Incoming {
+        *app.player.buffer_mut() = Some(status(2500, 0));
+        app.player.set_incoming(streamer_core::player::Incoming {
             name: "Radio Club 80 | Retro".to_string(),
             live: None,
             buffer: Some(status(2500, 0)),
@@ -2679,14 +2684,14 @@ mod tests {
         let short = "Enter :Play  p :Pause  s :Stop  +/- :Volume  h :Help  q :Quit";
         for width in [120, 80] {
             let mut app = app();
-            app.playing = Some(playing_jazz());
+            *app.player.playing_mut() = Some(playing_jazz());
             let line = line_of(&render_cells(&mut app, width, 14), 13);
             assert_eq!(line.trim_end(), format!("    {short}"), "{width}");
         }
         let mut app = app();
         let mut paused = playing_jazz();
         paused.state = TransportState::Paused;
-        app.playing = Some(paused);
+        *app.player.playing_mut() = Some(paused);
         let line = line_of(&render_cells(&mut app, 80, 14), 13);
         assert!(
             line.contains("p :Resume") && !line.contains("p :Pause"),

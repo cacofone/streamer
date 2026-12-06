@@ -8,9 +8,10 @@ One Rust core, many front ends.
 
 | Path | What |
 | --- | --- |
-| `crates/core` | Shared Rust core: discovery, library browsing, playback control |
+| `crates/core` | Shared Rust core: discovery, library browsing, playback control, and the player that the TUI and the web interface show |
 | `crates/cli` | Command line interface (`streamer`) for Linux, macOS and Windows |
 | `crates/tui` | Terminal UI (`streamer-tui`) for Linux, macOS and Windows |
+| `crates/web` | Web interface (`streamer-web`): the same player in a browser, at `http://127.0.0.1:8080/` (`--listen 0.0.0.0:8080` to reach it from other devices) |
 | `apps/android` | Android app |
 | `apps/ios` | iOS app |
 | `apps/macos` | macOS app |

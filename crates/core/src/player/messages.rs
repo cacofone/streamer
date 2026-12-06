@@ -1,16 +1,16 @@
-//! The answers of the commands, and what the screen does with each.
+//! The answers of the commands, and what the player does with each.
 
 use std::sync::Arc;
 
-use streamer_core::check::Checked;
-use streamer_core::config::SavedState;
-use streamer_core::renderer::Renderer;
-use streamer_core::session::PcmSession;
-use streamer_core::stream::TrackInfo;
-use streamer_core::stream::live::Live;
-use streamer_core::upnp::TransportState;
+use crate::check::Checked;
+use crate::config::SavedState;
+use crate::renderer::Renderer;
+use crate::session::PcmSession;
+use crate::stream::TrackInfo;
+use crate::stream::live::Live;
+use crate::upnp::TransportState;
 
-use super::{App, Command, Handover, Playback, Search};
+use super::{Command, Event, Handover, Playback, Player, Search};
 
 /// An answer to a [`Command`].
 // The messages are sent one at a time over a channel: a smaller variant costs no more than a
@@ -24,7 +24,9 @@ pub enum Msg {
     Connected(Result<Box<Renderer>, String>),
     /// The state of the renderer with this uuid.
     Status {
+        /// The renderer's uuid.
         uuid: String,
+        /// What it is doing, or why that could not be read.
         result: Result<Playing, String>,
     },
     /// A station is being fetched and its buffer is filling. Sent while it is still loading,
@@ -35,6 +37,7 @@ pub enum Msg {
     Playing {
         /// The name of the station.
         station: String,
+        /// The stream the renderer plays.
         session: Arc<PcmSession>,
         /// The address of the station, in the playlist.
         station_url: String,
@@ -64,11 +67,19 @@ pub enum Msg {
     /// Playback was stopped.
     Stopped,
     /// A check is under way: this many of the streams are done.
-    CheckProgress { done: usize, total: usize },
-    /// A check is done. `updates` are the playlist attributes found for each stream URL.
+    CheckProgress {
+        /// How many are done.
+        done: usize,
+        /// Of how many.
+        total: usize,
+    },
+    /// A check is done.
     Checked {
+        /// The playlist attributes found for each stream URL.
         updates: Vec<(String, Vec<(String, String)>)>,
+        /// How many streams could be read.
         ok: usize,
+        /// How many could not.
         failed: usize,
         /// What was found, when a single station was checked: its quality, what it is, and
         /// whether it names its songs, with the song that it said as an example.
@@ -82,11 +93,15 @@ pub enum Msg {
     Done(Done),
     /// A start of this station did not work, and is tried again while the command still runs
     /// (the renderer may have been asleep).
-    Retrying { station: String },
+    Retrying {
+        /// The name of the station.
+        station: String,
+    },
     /// A start behind a station that plays failed: that one plays on.
     SwitchFailed {
         /// The name of the station that was asked for.
         station: String,
+        /// Why.
         failure: SwitchFailure,
     },
     /// A command failed.
@@ -96,6 +111,7 @@ pub enum Msg {
 /// What a command that worked has done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Done {
+    /// The renderer paused.
     Paused,
     /// A paused station plays again.
     Resumed,
@@ -110,9 +126,13 @@ pub enum Done {
 pub enum Action {
     /// Start a station, or resume one.
     Play,
+    /// Pause.
     Pause,
+    /// Stop.
     Stop,
+    /// Change the volume.
     Volume,
+    /// Mute or unmute.
     Mute,
 }
 
@@ -122,7 +142,12 @@ pub enum Failure {
     /// The renderer has no volume control.
     NoVolumeControl,
     /// The renderer, the network or the station said no.
-    Failed { action: Action, error: String },
+    Failed {
+        /// What it was asked to do.
+        action: Action,
+        /// What it said.
+        error: String,
+    },
     /// A command that has nothing to do with the renderer got to it.
     Unexpected,
 }
@@ -146,7 +171,7 @@ pub struct Playing {
     /// The stream URL, as the renderer reports it.
     pub uri: Option<String>,
     /// The song, as the renderer reports it: for a stream that goes straight to the renderer,
-    /// which reads what the station says itself. A relayed stream's song is `App::track`.
+    /// which reads what the station says itself. A relayed stream's song is [`Player::track`].
     pub track: Option<TrackInfo>,
     /// The address (in the playlist) of the station that is loaded, when it is one of them.
     pub station_url: Option<String>,
@@ -164,83 +189,7 @@ pub struct Playing {
     pub muted: Option<bool>,
 }
 
-/// What a check of one station found, as a line: `Jazz FM: 24-bit/96 kHz, Ogg FLAC, song
-/// information: yes (Thompson Twins – Hold Me Now)`.
-pub fn describe_check(checked: &Checked) -> String {
-    let name = &checked.station.name;
-    match &checked.result {
-        Err(error) => format!("{name}: {}", streamer_core::check::describe(error)),
-        Ok(info) => {
-            let mut parts = Vec::new();
-            let quality = streamer_core::check::quality(info);
-            if !quality.is_empty() {
-                parts.push(quality);
-            }
-            parts.push(info.container.label().to_string());
-            match info.names_songs() {
-                Some(true) => {
-                    let song = info
-                        .track
-                        .as_ref()
-                        .and_then(TrackInfo::headline)
-                        .unwrap_or_default();
-                    parts.push(format!("song information: yes ({song})"));
-                }
-                Some(false) => parts.push("song information: none".to_string()),
-                // a kind of stream that is not looked at
-                None => parts.push("song information: not checked for this kind".to_string()),
-            }
-            format!("{name}: {}", parts.join(", "))
-        }
-    }
-}
-
-impl Done {
-    /// What the status line says about it.
-    fn text(self) -> String {
-        match self {
-            Done::Paused => "Paused".to_string(),
-            Done::Resumed => "Playing".to_string(),
-            Done::Volume(level) => format!("Volume {level}"),
-            Done::Muted(true) => "Muted".to_string(),
-            Done::Muted(false) => "Unmuted".to_string(),
-        }
-    }
-}
-
-impl Failure {
-    /// What the status line says about it.
-    fn text(self) -> String {
-        match self {
-            Failure::NoVolumeControl => "This renderer has no volume control".to_string(),
-            Failure::Failed { action, error } => {
-                let what = match action {
-                    Action::Play => "start playback",
-                    Action::Pause => "pause",
-                    Action::Stop => "stop",
-                    Action::Volume => "change the volume",
-                    Action::Mute => "change mute",
-                };
-                format!("Cannot {what}: {error}")
-            }
-            Failure::Unexpected => "Unexpected command".to_string(),
-        }
-    }
-}
-
-impl SwitchFailure {
-    /// What the status line says about it, for the station that was asked for.
-    fn text(self, station: &str) -> String {
-        match self {
-            SwitchFailure::Station(error) => {
-                format!("Cannot start {station}: {error}. The station that was playing goes on")
-            }
-            SwitchFailure::Renderer(error) => format!("Cannot start playback: {error}"),
-        }
-    }
-}
-
-impl App {
+impl Player {
     /// Handles an answer and returns what to do next.
     pub fn on_msg(&mut self, msg: Msg) -> Vec<Command> {
         if matches!(msg, Msg::Status { .. }) {
@@ -267,7 +216,7 @@ impl App {
             } => self.on_checked(&updates, ok, failed, detail, saved),
             Msg::CheckFailed(error) => {
                 self.checking = None;
-                self.error(format!("Cannot check: {error}"));
+                self.emit(Event::CheckFailed(error));
                 Vec::new()
             }
             Msg::Playing {
@@ -293,15 +242,13 @@ impl App {
                 tracing::debug!(
                     ?lag,
                     lag_samples,
-                    "tui: the stream went over to the new station"
+                    "player: the stream went over to the new station"
                 );
                 self.on_switched(station, station_url, heard_at)
             }
             Msg::Stopped => self.on_stopped(),
             Msg::Retrying { station } => {
-                self.info(format!(
-                    "{station} did not start: trying again (the renderer may have been asleep)"
-                ));
+                self.emit(Event::Retrying { station });
                 Vec::new()
             }
             Msg::SwitchFailed { station, failure } => {
@@ -309,14 +256,14 @@ impl App {
                 if matches!(self.playback, Playback::Switching(_)) {
                     self.playback = Playback::Idle;
                 }
-                self.error(failure.text(&station));
+                self.emit(Event::SwitchFailed { station, failure });
                 Vec::new()
             }
             Msg::Done(done) => {
                 if matches!(self.playback, Playback::Resuming) {
                     self.playback = Playback::Idle;
                 }
-                self.info(done.text());
+                self.emit(Event::Done(done));
                 vec![Command::Refresh]
             }
             Msg::Failed(failure) => {
@@ -327,7 +274,7 @@ impl App {
                 ) {
                     self.playback = Playback::Idle;
                 }
-                self.error(failure.text());
+                self.emit(Event::Failed(failure));
                 Vec::new()
             }
         }
@@ -356,7 +303,7 @@ impl App {
             Err(error) if merging => {
                 // nothing is wrong with the renderer in use: the list is what it was
                 self.search = Search::Idle;
-                tracing::debug!(%error, "tui: the search for other renderers failed");
+                tracing::debug!(%error, "player: the search for other renderers failed");
             }
             Ok(renderers) => {
                 self.search = Search::Idle;
@@ -366,20 +313,20 @@ impl App {
                     keep.and_then(|uuid| self.renderers.iter().position(|r| r.uuid == uuid));
                 if self.active.is_none() {
                     self.playing = None;
-                    self.active = self.choose_renderer();
+                    self.active = self.choose_without_asking();
                 }
                 if self.renderers.is_empty() {
-                    self.error("No renderers found: press r to search again");
+                    self.emit(Event::NoRenderers);
                     return Vec::new();
                 }
                 match self.active {
                     Some(_) => return vec![Command::Refresh],
-                    None => self.open_picker(),
+                    None => self.emit(Event::ChooseRenderer),
                 }
             }
             Err(error) => {
                 self.search = Search::Idle;
-                self.error(format!("Search failed: {error}"));
+                self.emit(Event::SearchFailed(error));
             }
         }
         Vec::new()
@@ -403,7 +350,7 @@ impl App {
                     _ => String::new(),
                 };
                 tracing::debug!(%error, "the saved renderer was not found at its address");
-                self.info(format!("{name} was not at its saved address: searching..."));
+                self.emit(Event::SavedRendererMissing { name });
                 vec![Command::Scan]
             }
         }
@@ -422,28 +369,23 @@ impl App {
             }
             Ok(playing) => self.on_status_read(playing),
             Err(error) => {
-                self.error(format!("Cannot read the state: {error}"));
+                self.emit(Event::ReadFailed(error));
                 Vec::new()
             }
         }
     }
 
-    /// A station is loading behind the one that plays: the top block stays as it is, except for
+    /// A station is loading behind the one that plays: what is shown stays as it is, except for
     /// the volume, which can be changed.
     fn on_status_while_switching(&mut self, playing: &Playing) {
         if let Some(shown) = self.playing.as_mut() {
             shown.volume = playing.volume;
             shown.muted = playing.muted;
         }
-        // a renderer that has stopped is not hidden by the frozen block
+        // a renderer that has stopped is not hidden by what is shown meanwhile; it is told on every
+        // read, and a front end that shows it already leaves it as it is
         if playing.state.is_idle() {
-            let text = format!(
-                "The renderer reports {} while a station is loading",
-                playing.state
-            );
-            if self.notice.as_ref().is_none_or(|n| n.text != text) {
-                self.error(text);
-            }
+            self.emit(Event::IdleWhileLoading(playing.state.clone()));
         }
     }
 
@@ -455,7 +397,7 @@ impl App {
             && let Some(station) = self
                 .last_started
                 .as_deref()
-                .and_then(|url| self.list.stations.iter().find(|s| s.url == url))
+                .and_then(|url| self.stations.iter().find(|s| s.url == url))
         {
             playing.title = Some(station.name.clone());
             playing.quality = station.description.clone();
@@ -488,7 +430,7 @@ impl App {
         }
     }
 
-    /// A check is done: what it found goes into the stations and onto the status line.
+    /// A check is done: what it found goes into the stations.
     fn on_checked(
         &mut self,
         updates: &[(String, Vec<(String, String)>)],
@@ -499,21 +441,16 @@ impl App {
     ) -> Vec<Command> {
         self.checking = None;
         for (url, attributes) in updates {
-            if let Some(station) = self.list.stations.iter_mut().find(|s| &s.url == url) {
-                streamer_core::check::apply(station, attributes);
+            if let Some(station) = self.stations.iter_mut().find(|s| &s.url == url) {
+                crate::check::apply(station, attributes);
             }
         }
-        let counts = match (detail, failed) {
-            // one station: what was found, so that the answer is on the screen
-            (Some(detail), _) => describe_check(&detail),
-            (None, 0) => format!("Checked {ok}"),
-            (None, _) => format!("Checked {}: {ok} ok, {failed} not readable", ok + failed),
-        };
-        match saved {
-            Ok(true) => self.info(format!("{counts}. Playlist updated")),
-            Ok(false) => self.info(format!("{counts}. Playlist was already up to date")),
-            Err(error) => self.error(format!("{counts}, but the playlist was not saved: {error}")),
-        }
+        self.emit(Event::Checked {
+            ok,
+            failed,
+            detail: detail.map(Box::new),
+            saved,
+        });
         vec![Command::Refresh]
     }
 
@@ -524,18 +461,20 @@ impl App {
         station_url: String,
         heard_at: std::time::Instant,
     ) -> Vec<Command> {
-        // the renderer plays what it holds of the old station first: until then the top block
-        // shows the station that is heard
+        // the renderer plays what it holds of the old station first: until then the station that
+        // is heard is the one shown
         if heard_at > std::time::Instant::now()
             && let Playback::Switching(switch) = &mut self.playback
         {
-            let text = format!("Playing {station}");
+            let event = Event::Playing {
+                station: station.clone(),
+            };
             switch.handover = Some(Handover {
                 at: heard_at,
                 station,
                 station_url,
             });
-            self.info(text);
+            self.emit(event);
             return Vec::new();
         }
         self.apply_switched(&station, station_url, "immediate")
@@ -548,7 +487,7 @@ impl App {
         }
         self.station_state = SavedState::Stopped;
         self.session = None;
-        self.info("Stopped");
+        self.emit(Event::Stopped);
         vec![Command::Refresh]
     }
 }

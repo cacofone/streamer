@@ -1,0 +1,125 @@
+//! The words for what the player tells, as the page shows them under the controls.
+
+use streamer_core::player::{Action, Already, Done, Event, Failure, SaveTarget, SwitchFailure};
+
+/// What the page says about an event of the player, or `None` for one that is shown otherwise
+/// than as a message.
+pub fn event_text(event: &Event) -> Option<String> {
+    let text = match event {
+        Event::Playing { station } => format!("Playing {station}"),
+        Event::Loading { station } => {
+            format!("Loading {station}: what plays goes on until it is ready")
+        }
+        Event::SwitchCancelled => "Cancelled: the station that plays goes on".to_string(),
+        Event::NotStarted { station } => {
+            format!("Not starting {station}: the renderer is on something else")
+        }
+        Event::Held { station } => format!("{station} is paused: press Resume to play it"),
+        Event::ChooseRenderer => "Several renderers were found: choose one".to_string(),
+        Event::NoRenderers => "No renderers found: search again".to_string(),
+        Event::StillSearching => "Still searching for renderers...".to_string(),
+        Event::NoRendererSelected => {
+            "No renderer selected: choose one, or search again".to_string()
+        }
+        Event::SearchFailed(error) => format!("Search failed: {error}"),
+        Event::SavedRendererMissing { name } => {
+            format!("{name} was not at its saved address: searching...")
+        }
+        Event::ReadFailed(error) => format!("Cannot read the state: {error}"),
+        Event::IdleWhileLoading(state) => {
+            format!("The renderer reports {state} while a station is loading")
+        }
+        Event::Retrying { station } => {
+            format!("{station} did not start: trying again (the renderer may have been asleep)")
+        }
+        Event::SwitchFailed { station, failure } => match failure {
+            SwitchFailure::Station(error) => {
+                format!("Cannot start {station}: {error}. The station that was playing goes on")
+            }
+            SwitchFailure::Renderer(error) => format!("Cannot start playback: {error}"),
+        },
+        Event::Done(done) => match done {
+            Done::Paused => "Paused".to_string(),
+            Done::Resumed => "Playing".to_string(),
+            Done::Volume(level) => format!("Volume {level}"),
+            Done::Muted(true) => "Muted".to_string(),
+            Done::Muted(false) => "Unmuted".to_string(),
+        },
+        Event::Failed(failure) => match failure {
+            Failure::NoVolumeControl => "This renderer has no volume control".to_string(),
+            Failure::Failed { action, error } => {
+                let what = match action {
+                    Action::Play => "start playback",
+                    Action::Pause => "pause",
+                    Action::Stop => "stop",
+                    Action::Volume => "change the volume",
+                    Action::Mute => "change mute",
+                };
+                format!("Cannot {what}: {error}")
+            }
+            Failure::Unexpected => "Unexpected command".to_string(),
+        },
+        Event::Stopped => "Stopped".to_string(),
+        Event::CheckFailed(error) => format!("Cannot check: {error}"),
+        Event::Checked {
+            ok,
+            failed,
+            detail,
+            saved,
+        } => {
+            let counts = match (detail, failed) {
+                (Some(detail), _) => streamer_core::check::summary(detail),
+                (None, 0) => format!("Checked {ok}"),
+                (None, _) => format!("Checked {}: {ok} ok, {failed} not readable", ok + failed),
+            };
+            match saved {
+                Ok(true) => format!("{counts}. Playlist updated"),
+                Ok(false) => format!("{counts}. Playlist was already up to date"),
+                Err(error) => format!("{counts}, but the playlist was not saved: {error}"),
+            }
+        }
+        Event::CheckRunning => "A check is already running".to_string(),
+        Event::Already { station, state } => {
+            let word = match state {
+                Already::Starting => "starting",
+                Already::Resuming => "resuming",
+                Already::Playing => "playing",
+            };
+            format!("{station} is already {word}")
+        }
+        Event::GoingOverNow { station } => format!("Going over to {station} now"),
+        Event::HandoverUnderway => "Going over to the new station: wait a moment".to_string(),
+        Event::AlreadyResuming => "Already resuming".to_string(),
+        Event::SaveFailed { what, error } => match what {
+            SaveTarget::Renderer => format!("Could not save the renderer: {error}"),
+            SaveTarget::Station => format!("Could not save the station: {error}"),
+        },
+        // the station list shows it
+        Event::Selected { .. } => return None,
+    };
+    Some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_names_the_station() {
+        let text = event_text(&Event::Playing {
+            station: "Jazz".to_string(),
+        });
+        assert_eq!(text.as_deref(), Some("Playing Jazz"));
+    }
+
+    #[test]
+    fn a_selection_is_no_message() {
+        assert!(event_text(&Event::Selected { index: 2 }).is_none());
+    }
+
+    #[test]
+    fn the_messages_speak_of_buttons_not_keys() {
+        let text = event_text(&Event::NoRendererSelected).unwrap();
+        assert!(!text.contains("press d"), "{text}");
+    }
+}

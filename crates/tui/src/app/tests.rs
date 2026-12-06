@@ -1,7 +1,15 @@
 use super::notice::{FADE, hold_time};
 use super::*;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::sync::Arc;
 use streamer_core::check::Checked;
+use streamer_core::config::SavedState;
+use streamer_core::player::{
+    Action, Done, Failure, PauseAction, Playback, Playing, Search, SwitchFailure,
+};
+use streamer_core::renderer::Renderer;
+use streamer_core::session::PcmSession;
+use streamer_core::stream::TrackInfo;
 use streamer_core::stream::live::Live;
 use streamer_core::stream::live::LiveConfig;
 use streamer_core::stream::pcm::OutputFormat;
@@ -27,7 +35,7 @@ fn switch_failed(error: &str) -> Msg {
 /// Whether the buffer of the station that is starting is known already.
 fn is_loading_buffer(app: &App) -> bool {
     matches!(
-        app.playback,
+        app.player.playback(),
         Playback::Starting {
             loading: Some(_),
             ..
@@ -82,9 +90,9 @@ fn app_with_renderer() -> App {
 fn the_only_renderer_is_chosen_and_refreshed() {
     let mut app = App::new(vec![station("A")], None);
     let next = app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
-    assert_eq!(app.active, Some(0));
+    assert_eq!(app.player.active(), Some(0));
     assert_eq!(next, [Command::Refresh]);
-    assert_eq!(app.search, Search::Idle);
+    assert_eq!(*app.player.search(), Search::Idle);
 }
 
 #[test]
@@ -95,10 +103,10 @@ fn several_renderers_open_the_picker() {
         renderer("B", "u2"),
     ])));
     assert!(next.is_empty());
-    assert!(matches!(app.overlay, Overlay::Picker(_)) && app.active.is_none());
+    assert!(matches!(app.overlay, Overlay::Picker(_)) && app.player.active().is_none());
     app.on_key(key(KeyCode::Down));
     let next = app.on_key(key(KeyCode::Enter));
-    assert_eq!(app.active, Some(1));
+    assert_eq!(app.player.active(), Some(1));
     assert_eq!(app.overlay, Overlay::None);
     assert_eq!(next, [Command::Refresh]);
 }
@@ -138,7 +146,7 @@ fn the_station_that_was_started_last_starts_when_the_renderer_is_first_heard_fro
     let commands = app.on_msg(status(TransportState::Stopped));
     assert_eq!(commands, [Command::AutoPlay(station("Rock"))]);
     // the top block says it loads, and the list has it selected
-    assert_eq!(app.starting_name(), Some("Rock"));
+    assert_eq!(app.player.starting_name(), Some("Rock"));
     assert_eq!(app.list.selected, 1);
     // only once: the next state does not start it again
     assert!(app.on_msg(status(TransportState::Stopped)).is_empty());
@@ -149,12 +157,12 @@ fn a_note_about_a_start_that_is_tried_again_keeps_the_station_loading() {
     let mut app = app_with_renderer();
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
-    assert_eq!(app.starting_name(), Some("Rock"));
+    assert_eq!(app.player.starting_name(), Some("Rock"));
     let next = app.on_msg(Msg::Retrying {
         station: "Rock".to_string(),
     });
     assert!(next.is_empty());
-    assert_eq!(app.starting_name(), Some("Rock"), "still loading");
+    assert_eq!(app.player.starting_name(), Some("Rock"), "still loading");
     let notice = app.notice.as_ref().unwrap();
     assert!(!notice.error && notice.text.contains("trying again"));
 }
@@ -174,7 +182,7 @@ fn a_manual_start_is_not_an_automatic_one() {
         [Command::AutoPlay(station("Rock"))]
     );
     assert_eq!(
-        app.starting_name(),
+        app.player.starting_name(),
         Some("Rock"),
         "it shows loading meanwhile"
     );
@@ -185,7 +193,7 @@ fn nothing_is_started_when_the_renderer_is_playing_something() {
     for state in [TransportState::Playing, TransportState::Transitioning] {
         let mut app = app_that_starts("Rock");
         assert!(app.on_msg(status(state.clone())).is_empty(), "{state}");
-        assert!(app.starting_name().is_none());
+        assert!(app.player.starting_name().is_none());
         let notice = app.notice.as_ref().unwrap();
         assert!(notice.text.contains("Not starting Rock"), "{}", notice.text);
     }
@@ -201,7 +209,7 @@ fn a_station_that_is_not_in_the_playlist_any_more_is_not_started() {
         App::new(vec![station("Jazz")], None).with_saved_station(Some(last_station("Gone")), true);
     app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
     assert!(app.on_msg(status(TransportState::Stopped)).is_empty());
-    assert!(app.starting_name().is_none());
+    assert!(app.player.starting_name().is_none());
 }
 
 #[test]
@@ -221,7 +229,7 @@ fn the_filter_does_not_hide_the_station_that_starts() {
     app.on_msg(status(TransportState::Stopped));
     assert_eq!(app.list.filter, "");
     assert_eq!(
-        app.list.selected_station().map(|s| s.name.as_str()),
+        app.selected_station().map(|s| s.name.as_str()),
         Some("Rock")
     );
 }
@@ -244,25 +252,32 @@ fn a_status_of_another_renderer_does_not_start_the_station() {
 #[test]
 fn a_station_that_started_is_to_be_saved_once() {
     let mut app = app_with_renderer();
-    assert_eq!(app.station_to_save(), None, "nothing started yet");
-    app.last_started = Some(station("Rock").url);
-    let saved = app.station_to_save().expect("the station that started");
+    assert_eq!(app.player.station_to_save(), None, "nothing started yet");
+    *app.player.last_started_mut() = Some(station("Rock").url);
+    let saved = app
+        .player
+        .station_to_save()
+        .expect("the station that started");
     assert_eq!(
         (saved.name.as_str(), saved.url.as_str()),
         ("Rock", "http://example.org/Rock")
     );
-    assert_eq!(app.station_to_save(), None, "saved: nothing more to do");
+    assert_eq!(
+        app.player.station_to_save(),
+        None,
+        "saved: nothing more to do"
+    );
     // another one replaces it
-    app.last_started = Some(station("Jazz").url);
-    assert_eq!(app.station_to_save().unwrap().name, "Jazz");
+    *app.player.last_started_mut() = Some(station("Jazz").url);
+    assert_eq!(app.player.station_to_save().unwrap().name, "Jazz");
 }
 
 #[test]
 fn the_station_the_file_already_says_is_not_written_again() {
     let mut app =
         App::new(vec![station("Rock")], None).with_saved_station(Some(last_station("Rock")), true);
-    app.last_started = Some(station("Rock").url);
-    assert_eq!(app.station_to_save(), None);
+    *app.player.last_started_mut() = Some(station("Rock").url);
+    assert_eq!(app.player.station_to_save(), None);
 }
 
 fn saved(name: &str, uuid: &str) -> SavedRenderer {
@@ -277,22 +292,25 @@ fn saved(name: &str, uuid: &str) -> SavedRenderer {
 fn a_saved_renderer_is_looked_for_at_its_address_before_any_search() {
     let app =
         App::new(vec![station("A")], None).with_saved_renderer(Some(saved("Living Room", "u1")));
-    assert_eq!(app.search, Search::Connecting("Living Room".to_string()));
     assert_eq!(
-        app.first_command(),
+        *app.player.search(),
+        Search::Connecting("Living Room".to_string())
+    );
+    assert_eq!(
+        app.player.first_command(),
         Command::Connect(saved("Living Room", "u1"))
     );
     // nothing saved: search, as before
     let app = App::new(vec![station("A")], None).with_saved_renderer(None);
-    assert_eq!(app.first_command(), Command::Scan);
+    assert_eq!(app.player.first_command(), Command::Scan);
 }
 
 #[test]
 fn a_renderer_asked_for_on_the_command_line_wins_over_the_saved_one() {
     let app = App::new(vec![station("A")], Some("wiim".to_string()))
         .with_saved_renderer(Some(saved("Living Room", "u1")));
-    assert_eq!(app.search, Search::Scanning);
-    assert_eq!(app.first_command(), Command::Scan);
+    assert_eq!(*app.player.search(), Search::Scanning);
+    assert_eq!(app.player.first_command(), Command::Scan);
 }
 
 #[test]
@@ -301,10 +319,10 @@ fn the_saved_renderer_that_is_found_is_used_without_a_search_or_a_question() {
         App::new(vec![station("A")], None).with_saved_renderer(Some(saved("Living Room", "u1")));
     let next = app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
     assert_eq!(next, [Command::Refresh, Command::Scan]);
-    assert_eq!(app.active, Some(0));
+    assert_eq!(app.player.active(), Some(0));
     assert_eq!(app.overlay, Overlay::None);
-    assert_eq!(app.search, Search::Merging);
-    assert_eq!(app.active_renderer().unwrap().name, "Living Room");
+    assert_eq!(*app.player.search(), Search::Merging);
+    assert_eq!(app.player.active_renderer().unwrap().name, "Living Room");
 }
 
 #[test]
@@ -315,48 +333,52 @@ fn a_saved_renderer_that_is_not_found_leads_to_a_search() {
         "the renderer did not answer".to_string()
     )));
     assert_eq!(next, [Command::Scan]);
-    assert_eq!(app.search, Search::Scanning, "still searching");
+    assert_eq!(*app.player.search(), Search::Scanning, "still searching");
     let notice = app.notice.as_ref().unwrap();
     assert!(notice.text.contains("Living Room") && notice.text.contains("searching"));
     // and the search then goes as it always did
     app.on_msg(Msg::Scanned(Ok(vec![renderer("Living Room", "u1")])));
-    assert_eq!(app.active, Some(0));
+    assert_eq!(app.player.active(), Some(0));
 }
 
 #[test]
 fn the_renderer_in_use_is_to_be_saved_once_and_again_when_it_changes() {
     let mut app = App::new(vec![station("A")], None);
-    assert_eq!(app.renderer_to_save(), None, "no renderer yet");
+    assert_eq!(app.player.renderer_to_save(), None, "no renderer yet");
     app.on_msg(Msg::Scanned(Ok(vec![
         renderer("A", "u1"),
         renderer("B", "u2"),
     ])));
     assert_eq!(
-        app.renderer_to_save(),
+        app.player.renderer_to_save(),
         None,
         "none chosen yet: the picker is open"
     );
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
-    let now = app.renderer_to_save().expect("the chosen renderer");
+    let now = app.player.renderer_to_save().expect("the chosen renderer");
     assert_eq!((now.name.as_str(), now.uuid.as_str()), ("B", "u2"));
     assert_eq!(now.location, "http://192.0.2.5/desc.xml");
-    assert_eq!(app.renderer_to_save(), None, "saved: nothing more to do");
+    assert_eq!(
+        app.player.renderer_to_save(),
+        None,
+        "saved: nothing more to do"
+    );
 
     // the same device at another address (a search finds it again): saved again
     let mut moved = renderer("B", "u2");
     moved.location = "http://192.0.2.77/desc.xml".to_string();
     app.on_msg(Msg::Scanned(Ok(vec![renderer("A", "u1"), moved])));
-    let now = app.renderer_to_save().expect("the new address");
+    let now = app.player.renderer_to_save().expect("the new address");
     assert_eq!(now.location, "http://192.0.2.77/desc.xml");
-    assert_eq!(app.renderer_to_save(), None);
+    assert_eq!(app.player.renderer_to_save(), None);
 }
 
 #[test]
 fn what_the_file_already_says_is_not_written_again() {
     let mut app = App::new(vec![station("A")], None).with_saved_renderer(Some(saved("A", "u1")));
     app.on_msg(Msg::Connected(Ok(Box::new(renderer("A", "u1")))));
-    assert_eq!(app.renderer_to_save(), None);
+    assert_eq!(app.player.renderer_to_save(), None);
 }
 
 #[test]
@@ -366,7 +388,7 @@ fn the_device_hint_picks_a_renderer() {
         renderer("Living Room", "u1"),
         renderer("WiiM Mini", "u2"),
     ])));
-    assert_eq!(app.active, Some(1));
+    assert_eq!(app.player.active(), Some(1));
     assert_eq!(app.overlay, Overlay::None);
 }
 
@@ -381,7 +403,7 @@ fn enter_plays_the_selected_station() {
 #[test]
 fn commands_need_a_renderer() {
     let mut app = App::new(vec![station("A")], None);
-    app.search = Search::Idle;
+    *app.player.search_mut() = Search::Idle;
     assert!(app.on_key(key(KeyCode::Enter)).is_empty());
     assert!(app.notice.as_ref().unwrap().error);
     assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
@@ -391,14 +413,14 @@ fn commands_need_a_renderer() {
 fn p_pauses_when_playing_and_resumes_otherwise() {
     let mut app = app_with_renderer();
     assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Resume]);
-    app.playback = Playback::Idle; // the resume is over
-    app.playing = Some(Playing {
+    *app.player.playback_mut() = Playback::Idle; // the resume is over
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Playing,
         ..Playing::default()
     });
     assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Pause]);
     // paused: p resumes
-    app.playing = Some(Playing {
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Paused,
         ..Playing::default()
     });
@@ -416,32 +438,36 @@ fn the_space_bar_does_nothing() {
         TransportState::Playing,
         TransportState::Paused,
     ] {
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: state.clone(),
             ..Playing::default()
         });
         assert!(app.on_key(key(KeyCode::Char(' '))).is_empty(), "{state}");
     }
     assert_eq!(app.list.selected, selected);
-    assert!(!app.is_loading());
+    assert!(!app.player.is_loading());
     assert!(app.notice.is_none());
 }
 
 #[test]
 fn the_hint_for_p_follows_the_state() {
     let mut app = app_with_renderer();
-    assert_eq!(app.pause_key_action(), "resume", "nothing plays yet");
+    assert_eq!(
+        app.player.pause_action(),
+        PauseAction::Resume,
+        "nothing plays yet"
+    );
     for (state, hint) in [
-        (TransportState::Playing, "pause"),
-        (TransportState::Paused, "resume"),
-        (TransportState::Stopped, "resume"),
-        (TransportState::Transitioning, "resume"),
+        (TransportState::Playing, PauseAction::Pause),
+        (TransportState::Paused, PauseAction::Resume),
+        (TransportState::Stopped, PauseAction::Resume),
+        (TransportState::Transitioning, PauseAction::Resume),
     ] {
-        app.playing = Some(Playing {
+        *app.player.playing_mut() = Some(Playing {
             state: state.clone(),
             ..Playing::default()
         });
-        assert_eq!(app.pause_key_action(), hint, "{state}");
+        assert_eq!(app.player.pause_action(), hint, "{state}");
     }
 }
 
@@ -452,7 +478,7 @@ fn volume_mute_and_stop_keys() {
     assert_eq!(app.on_key(key(KeyCode::Char('-'))), [Command::Volume(-1)]);
     assert_eq!(app.on_key(key(KeyCode::Char('s'))), [Command::Stop]);
     assert_eq!(app.on_key(key(KeyCode::Char('m'))), [Command::Mute(true)]);
-    app.playing = Some(Playing {
+    *app.player.playing_mut() = Some(Playing {
         muted: Some(true),
         ..Playing::default()
     });
@@ -467,13 +493,13 @@ fn the_filter_narrows_the_list_and_escape_clears_it() {
     for c in "jazz".chars() {
         app.on_key(key(KeyCode::Char(c)));
     }
-    assert_eq!(app.list.visible(), [0, 2]);
+    assert_eq!(app.visible(), [0, 2]);
     app.on_key(key(KeyCode::Enter));
     assert_ne!(app.overlay, Overlay::Filter);
     app.on_key(key(KeyCode::Char('j')));
-    assert_eq!(app.list.selected_station().unwrap().name, "Jazz Live");
+    assert_eq!(app.selected_station().unwrap().name, "Jazz Live");
     app.on_key(key(KeyCode::Esc));
-    assert_eq!(app.list.visible().len(), 3);
+    assert_eq!(app.visible().len(), 3);
 }
 
 #[test]
@@ -502,19 +528,19 @@ fn the_arrow_keys_move_within_the_matches_of_the_search() {
         app.on_key(key(KeyCode::Char(c)));
     }
     // two matches: Jazz and Jazz Live
-    assert_eq!(app.list.selected_station().unwrap().name, "Jazz");
+    assert_eq!(app.selected_station().unwrap().name, "Jazz");
     app.on_key(key(KeyCode::Down));
-    assert_eq!(app.list.selected_station().unwrap().name, "Jazz Live");
+    assert_eq!(app.selected_station().unwrap().name, "Jazz Live");
     app.on_key(key(KeyCode::Down));
     assert_eq!(
-        app.list.selected_station().unwrap().name,
+        app.selected_station().unwrap().name,
         "Jazz Live",
         "no more matches"
     );
     // the selected match is what Enter keeps and then plays
     app.on_key(key(KeyCode::Enter));
     assert_ne!(app.overlay, Overlay::Filter);
-    assert_eq!(app.list.selected_station().unwrap().name, "Jazz Live");
+    assert_eq!(app.selected_station().unwrap().name, "Jazz Live");
     let commands = app.on_key(key(KeyCode::Enter));
     assert_eq!(commands, [Command::Play(station("Jazz Live"))]);
 }
@@ -561,12 +587,12 @@ fn status_of_another_renderer_is_ignored() {
         uuid: "other".to_string(),
         result: Ok(playing.clone()),
     });
-    assert!(app.playing.is_none());
+    assert!(app.player.playing().is_none());
     app.on_msg(Msg::Status {
         uuid: "u1".to_string(),
         result: Ok(playing.clone()),
     });
-    assert_eq!(app.playing, Some(playing));
+    assert_eq!(app.player.playing().cloned(), Some(playing));
 }
 
 #[test]
@@ -575,7 +601,7 @@ fn c_checks_the_selected_station_and_capital_c_all_of_them() {
     app.on_key(key(KeyCode::Down));
     let commands = app.on_key(key(KeyCode::Char('c')));
     assert_eq!(commands, [Command::Check(vec![(2, station("Rock"))])]);
-    assert_eq!(app.checking, Some((0, 1)));
+    assert_eq!(app.player.checking(), Some((0, 1)));
 
     let mut app = app_with_renderer();
     let commands = app.on_key(key(KeyCode::Char('C')));
@@ -584,7 +610,7 @@ fn c_checks_the_selected_station_and_capital_c_all_of_them() {
     };
     assert_eq!(all.len(), 3);
     assert_eq!(all[2].0, 3, "the numbers are those of the playlist");
-    assert_eq!(app.checking, Some((0, 3)));
+    assert_eq!(app.player.checking(), Some((0, 3)));
 }
 
 #[test]
@@ -606,7 +632,7 @@ fn only_one_check_runs_at_a_time() {
     assert!(app.on_key(key(KeyCode::Char('c'))).is_empty());
     assert!(app.on_key(key(KeyCode::Char('C'))).is_empty());
     assert_eq!(
-        app.checking,
+        app.player.checking(),
         Some((0, 3)),
         "the running check is not disturbed"
     );
@@ -617,7 +643,7 @@ fn progress_and_the_result_of_a_check_update_the_screen() {
     let mut app = app_with_renderer();
     app.on_key(key(KeyCode::Char('C')));
     app.on_msg(Msg::CheckProgress { done: 2, total: 3 });
-    assert_eq!(app.checking, Some((2, 3)));
+    assert_eq!(app.player.checking(), Some((2, 3)));
 
     let jazz_url = station("Jazz").url;
     let next = app.on_msg(Msg::Checked {
@@ -637,10 +663,13 @@ fn progress_and_the_result_of_a_check_update_the_screen() {
         detail: None,
         saved: Ok(true),
     });
-    assert_eq!(app.checking, None);
-    assert_eq!(app.list.stations[0].container.as_deref(), Some("Ogg FLAC"));
+    assert_eq!(app.player.checking(), None);
     assert_eq!(
-        app.list.stations[0].description.as_deref(),
+        app.player.stations()[0].container.as_deref(),
+        Some("Ogg FLAC")
+    );
+    assert_eq!(
+        app.player.stations()[0].description.as_deref(),
         Some("24-bit/96 kHz | ~1000 kbps")
     );
     let notice = app.notice.as_ref().unwrap();
@@ -672,10 +701,10 @@ fn a_playlist_that_cannot_be_saved_is_an_error_but_the_screen_is_still_updated()
             .text
             .contains("permission denied")
     );
-    assert_eq!(app.list.stations[0].status.as_deref(), Some("ok"));
+    assert_eq!(app.player.stations()[0].status.as_deref(), Some("ok"));
     app.on_key(key(KeyCode::Char('c')));
     assert!(
-        app.checking.is_some(),
+        app.player.checking().is_some(),
         "a new check can start after a failure"
     );
 }
@@ -708,7 +737,7 @@ fn a_check_that_found_nothing_is_told_as_the_reason() {
         result: Err(streamer_core::stream::StreamError::Timeout),
         ..checked_jazz()
     };
-    let line = describe_check(&checked);
+    let line = streamer_core::check::summary(&checked);
     assert!(line.starts_with("Jazz: "), "{line}");
     assert!(!line.contains("song information"), "{line}");
 }
@@ -737,19 +766,19 @@ fn a_check_that_cannot_start_frees_the_keys() {
     let mut app = app_with_renderer();
     app.on_key(key(KeyCode::Char('C')));
     app.on_msg(Msg::CheckFailed("no TLS".to_string()));
-    assert_eq!(app.checking, None);
+    assert_eq!(app.player.checking(), None);
     assert!(app.notice.as_ref().unwrap().error);
 }
 
 #[test]
 fn pressing_enter_starts_the_loading_state_until_the_station_plays() {
     let mut app = app_with_renderer();
-    assert!(!app.is_loading());
+    assert!(!app.player.is_loading());
     app.on_key(key(KeyCode::Down));
     let commands = app.on_key(key(KeyCode::Enter));
     assert_eq!(commands, [Command::Play(station("Rock"))]);
-    assert_eq!(app.starting_name(), Some("Rock"));
-    assert!(app.is_loading());
+    assert_eq!(app.player.starting_name(), Some("Rock"));
+    assert!(app.player.is_loading());
     // the spinner advances only while loading
     app.tick_spinner();
     app.tick_spinner();
@@ -769,7 +798,7 @@ fn loading_ends_when_the_station_plays_fails_or_is_stopped() {
     for end in 0..3 {
         let mut app = app_with_renderer();
         app.on_key(key(KeyCode::Enter));
-        assert!(app.is_loading());
+        assert!(app.player.is_loading());
         match end {
             0 => {
                 // the playback is a real relay-less one made by the main loop; the message
@@ -781,93 +810,96 @@ fn loading_ends_when_the_station_plays_fails_or_is_stopped() {
             }
             _ => {
                 app.on_key(key(KeyCode::Esc));
-                app.clear_playback();
+                app.player.clear_playback();
             }
         }
-        assert!(!app.is_loading(), "case {end}");
+        assert!(!app.player.is_loading(), "case {end}");
     }
 }
 
 #[test]
 fn a_renderer_that_reports_loading_counts_as_loading() {
     let mut app = app_with_renderer();
-    app.playing = Some(Playing {
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Transitioning,
         ..Playing::default()
     });
-    assert!(app.is_loading());
-    app.playing = Some(Playing {
+    assert!(app.player.is_loading());
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Playing,
         ..Playing::default()
     });
-    assert!(!app.is_loading());
+    assert!(!app.player.is_loading());
 }
 
 #[test]
 fn enter_without_a_renderer_does_not_start_loading() {
     let mut app = App::new(vec![station("A")], None);
-    app.search = Search::Idle;
+    *app.player.search_mut() = Search::Idle;
     app.on_key(key(KeyCode::Enter));
-    assert!(!app.is_loading());
+    assert!(!app.player.is_loading());
 }
 
 #[test]
 fn p_to_resume_shows_resuming_until_it_is_done() {
     let mut app = app_with_renderer();
-    app.playing = Some(Playing {
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Paused,
         ..Playing::default()
     });
     assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Resume]);
-    assert!(app.is_resuming());
-    assert!(app.is_loading(), "so that the spinner turns");
-    assert!(app.starting_name().is_none(), "this is not a new station");
+    assert!(app.player.is_resuming());
+    assert!(app.player.is_loading(), "so that the spinner turns");
+    assert!(
+        app.player.starting_name().is_none(),
+        "this is not a new station"
+    );
     // the command is done: Resuming goes away
     app.on_msg(Msg::Done(Done::Resumed));
-    assert!(!app.is_resuming() && !app.is_loading());
+    assert!(!app.player.is_resuming() && !app.player.is_loading());
 }
 
 #[test]
 fn p_to_pause_is_not_a_loading_state() {
     let mut app = app_with_renderer();
-    app.playing = Some(Playing {
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Playing,
         ..Playing::default()
     });
     assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Pause]);
-    assert!(!app.is_resuming() && !app.is_loading());
+    assert!(!app.player.is_resuming() && !app.player.is_loading());
 }
 
 #[test]
 fn a_failed_resume_ends_the_resuming_state() {
     let mut app = app_with_renderer();
     app.on_key(key(KeyCode::Char('p')));
-    assert!(app.is_resuming());
+    assert!(app.player.is_resuming());
     app.on_msg(failed("no"));
-    assert!(!app.is_resuming());
+    assert!(!app.player.is_resuming());
 }
 
 #[test]
 fn nothing_resumes_without_a_renderer() {
     let mut app = App::new(vec![station("A")], None);
-    app.search = Search::Idle;
+    *app.player.search_mut() = Search::Idle;
     assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
-    assert!(!app.is_resuming());
+    assert!(!app.player.is_resuming());
 }
 
 #[test]
 fn p_does_nothing_while_a_station_is_starting() {
     let mut app = app_with_renderer();
     app.on_key(key(KeyCode::Enter));
-    assert!(app.starting_name().is_some());
+    assert!(app.player.starting_name().is_some());
     assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
-    assert!(!app.is_resuming());
+    assert!(!app.player.is_resuming());
 }
 
 /// An app whose renderer plays the station with this name.
 fn playing_station(name: &str) -> App {
     let mut app = app_with_renderer();
-    app.playing = Some(Playing {
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Playing,
         station_url: Some(station(name).url),
         ..Playing::default()
@@ -879,18 +911,18 @@ fn playing_station(name: &str) -> App {
 fn enter_on_the_station_that_is_playing_does_nothing_and_says_so_on_the_status_line() {
     let mut app = playing_station("Jazz");
     // the selected row is Jazz
-    assert_eq!(app.list.selected_station().unwrap().name, "Jazz");
+    assert_eq!(app.selected_station().unwrap().name, "Jazz");
     let commands = app.on_key(key(KeyCode::Enter));
     assert!(commands.is_empty(), "nothing is sent to the renderer");
     assert!(
-        app.starting_name().is_none() && !app.is_loading(),
+        app.player.starting_name().is_none() && !app.player.is_loading(),
         "and nothing starts loading"
     );
     let notice = app.notice.as_ref().expect("the user is told");
     assert_eq!(notice.text, "Jazz is already playing");
     assert!(!notice.error, "it is information, not a failure");
     // the buffer and the relay of the playing station are left alone
-    assert_eq!(app.playing.as_ref().unwrap().state, TransportState::Playing);
+    assert_eq!(app.player.playing().unwrap().state, TransportState::Playing);
 }
 
 #[test]
@@ -900,9 +932,9 @@ fn enter_on_another_station_loads_it_behind_the_one_that_plays() {
     let commands = app.on_key(key(KeyCode::Enter));
     assert_eq!(commands, [Command::Switch(station("Rock"))]);
     // the top block goes on showing what plays: nothing is "starting"
-    assert!(app.starting_name().is_none() && !app.is_loading());
-    assert_eq!(app.incoming().unwrap().name, "Rock");
-    assert_eq!(app.playing.as_ref().unwrap().state, TransportState::Playing);
+    assert!(app.player.starting_name().is_none() && !app.player.is_loading());
+    assert_eq!(app.player.incoming().unwrap().name, "Rock");
+    assert_eq!(app.player.playing().unwrap().state, TransportState::Playing);
 }
 
 #[test]
@@ -923,9 +955,9 @@ fn the_new_station_failing_leaves_the_one_that_plays_alone() {
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     assert!(app.on_msg(switch_failed("Cannot start Rock")).is_empty());
-    assert!(app.incoming().is_none());
+    assert!(app.player.incoming().is_none());
     assert!(app.notice.as_ref().unwrap().error);
-    assert_eq!(app.playing.as_ref().unwrap().state, TransportState::Playing);
+    assert_eq!(app.player.playing().unwrap().state, TransportState::Playing);
 }
 
 #[test]
@@ -934,7 +966,7 @@ fn stopping_ends_a_station_that_is_loading_behind() {
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     app.on_msg(Msg::Stopped);
-    assert!(app.incoming().is_none());
+    assert!(app.player.incoming().is_none());
 }
 
 #[test]
@@ -945,7 +977,7 @@ fn enter_on_a_paused_or_stopped_station_starts_it_again() {
         TransportState::NoMediaPresent,
     ] {
         let mut app = playing_station("Jazz");
-        app.playing.as_mut().unwrap().state = state.clone();
+        app.player.playing_mut().as_mut().unwrap().state = state.clone();
         let commands = app.on_key(key(KeyCode::Enter));
         assert_eq!(commands, [Command::Play(station("Jazz"))], "{state}");
     }
@@ -955,7 +987,7 @@ fn enter_on_a_paused_or_stopped_station_starts_it_again() {
 fn enter_on_the_station_that_is_starting_or_resuming_does_nothing_either() {
     let mut app = app_with_renderer();
     app.on_key(key(KeyCode::Enter));
-    assert_eq!(app.starting_name(), Some("Jazz"));
+    assert_eq!(app.player.starting_name(), Some("Jazz"));
     // pressed again while it loads
     assert!(app.on_key(key(KeyCode::Enter)).is_empty());
     assert_eq!(
@@ -964,9 +996,9 @@ fn enter_on_the_station_that_is_starting_or_resuming_does_nothing_either() {
     );
 
     let mut app = playing_station("Jazz");
-    app.playing.as_mut().unwrap().state = TransportState::Paused;
+    app.player.playing_mut().as_mut().unwrap().state = TransportState::Paused;
     app.on_key(key(KeyCode::Char('p')));
-    assert!(app.is_resuming());
+    assert!(app.player.is_resuming());
     assert!(app.on_key(key(KeyCode::Enter)).is_empty());
     assert_eq!(
         app.notice.as_ref().unwrap().text,
@@ -978,7 +1010,7 @@ fn enter_on_the_station_that_is_starting_or_resuming_does_nothing_either() {
 fn a_station_that_is_not_in_the_playlist_does_not_block_enter() {
     // the renderer plays something else (not a station of the list): no row matches
     let mut app = app_with_renderer();
-    app.playing = Some(Playing {
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Playing,
         station_url: None,
         ..Playing::default()
@@ -1002,12 +1034,12 @@ fn the_message_goes_away_with_the_next_key() {
 fn a_second_press_of_p_while_resuming_does_not_start_a_second_resume() {
     // seen in a log: two presses 2 seconds apart started the stream twice
     let mut app = playing_station("Jazz");
-    app.playing.as_mut().unwrap().state = TransportState::Paused;
+    app.player.playing_mut().as_mut().unwrap().state = TransportState::Paused;
     assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Resume]);
-    assert!(app.is_resuming());
+    assert!(app.player.is_resuming());
     assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
     assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
-    assert!(app.is_resuming(), "the first resume goes on");
+    assert!(app.player.is_resuming(), "the first resume goes on");
     // told on the status line, as information
     // (the notice goes away with the next key, so look at it right after a press)
     app.on_key(key(KeyCode::Char('p')));
@@ -1015,32 +1047,32 @@ fn a_second_press_of_p_while_resuming_does_not_start_a_second_resume() {
     assert!(!app.notice.as_ref().unwrap().error);
     // when it is done, p works again
     app.on_msg(Msg::Done(Done::Resumed));
-    assert!(!app.is_resuming());
+    assert!(!app.player.is_resuming());
 }
 
 #[test]
 fn starting_a_station_clears_the_song_of_the_old_one() {
     let mut app = playing_station("Jazz");
-    app.playing.as_mut().unwrap().state = TransportState::Stopped;
-    app.track = Some(TrackInfo {
+    app.player.playing_mut().as_mut().unwrap().state = TransportState::Stopped;
+    *app.player.track_mut() = Some(TrackInfo {
         title: Some("Old Song".to_string()),
         ..TrackInfo::default()
     });
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
-    assert!(app.track.is_none());
+    assert!(app.player.track().is_none());
 }
 
 #[test]
 fn the_song_of_the_station_that_plays_stays_while_another_loads() {
     let mut app = playing_station("Jazz");
-    app.track = Some(TrackInfo {
+    *app.player.track_mut() = Some(TrackInfo {
         title: Some("Old Song".to_string()),
         ..TrackInfo::default()
     });
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
-    assert!(app.track.is_some());
+    assert!(app.player.track().is_some());
 }
 
 /// A station's buffer that nothing fills.
@@ -1059,9 +1091,9 @@ async fn a_session() -> Arc<PcmSession> {
 #[tokio::test]
 async fn through_the_stream_what_the_renderer_reports_is_never_the_song() {
     let mut app = app_with_renderer();
-    app.session = Some(a_session().await);
+    *app.player.session_mut() = Some(a_session().await);
     // the renderer says what it was told: the name of the stream, as a title
-    app.playing = Some(Playing {
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Playing,
         track: Some(TrackInfo {
             title: Some("Cacofone".to_string()),
@@ -1070,17 +1102,20 @@ async fn through_the_stream_what_the_renderer_reports_is_never_the_song() {
         ..Playing::default()
     });
     // the station names no song: nothing is shown
-    app.track = None;
-    assert!(app.current_track().is_none(), "the echo is not a song");
-    app.track = Some(TrackInfo::default());
-    assert!(app.current_track().is_none());
+    *app.player.track_mut() = None;
+    assert!(
+        app.player.current_track().is_none(),
+        "the echo is not a song"
+    );
+    *app.player.track_mut() = Some(TrackInfo::default());
+    assert!(app.player.current_track().is_none());
     // the stream has one: that is the song
-    app.track = Some(TrackInfo {
+    *app.player.track_mut() = Some(TrackInfo {
         title: Some("Hold Me Now".to_string()),
         ..TrackInfo::default()
     });
     assert_eq!(
-        app.current_track().unwrap().title.as_deref(),
+        app.player.current_track().unwrap().title.as_deref(),
         Some("Hold Me Now")
     );
 }
@@ -1089,7 +1124,7 @@ async fn through_the_stream_what_the_renderer_reports_is_never_the_song() {
 fn the_buffer_is_taken_as_soon_as_the_station_loads() {
     let mut app = app_with_renderer();
     app.on_key(key(KeyCode::Enter));
-    assert!(app.starting_name().is_some() && !is_loading_buffer(&app));
+    assert!(app.player.starting_name().is_some() && !is_loading_buffer(&app));
     let next = app.on_msg(Msg::Loading(a_live()));
     assert!(next.is_empty());
     assert!(
@@ -1097,7 +1132,7 @@ fn the_buffer_is_taken_as_soon_as_the_station_loads() {
         "so its buffer can be shown at once"
     );
     assert!(
-        app.is_loading() && app.starting_name().is_some(),
+        app.player.is_loading() && app.player.starting_name().is_some(),
         "and it is still starting"
     );
 }
@@ -1105,11 +1140,11 @@ fn the_buffer_is_taken_as_soon_as_the_station_loads() {
 #[tokio::test]
 async fn starting_another_station_drops_the_session_of_the_old_one() {
     let mut app = app_with_renderer();
-    app.session = Some(a_session().await);
+    *app.player.session_mut() = Some(a_session().await);
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
-    assert!(app.session.is_none());
-    assert!(app.buffer.is_none());
+    assert!(app.player.session().is_none());
+    assert!(app.player.buffer().is_none());
 }
 
 #[test]
@@ -1118,17 +1153,17 @@ fn a_station_that_fails_to_start_leaves_no_buffer() {
     app.on_key(key(KeyCode::Enter));
     app.on_msg(Msg::Loading(a_live()));
     app.on_msg(failed("the renderer would not play"));
-    assert!(app.starting_name().is_none());
+    assert!(app.player.starting_name().is_none());
     assert!(!is_loading_buffer(&app));
 }
 
 #[tokio::test]
 async fn another_failure_does_not_take_the_stream_of_a_station_that_plays() {
     let mut app = app_with_renderer();
-    app.session = Some(a_session().await);
+    *app.player.session_mut() = Some(a_session().await);
     // nothing is starting: a failed volume change, say
     app.on_msg(failed("cannot set the volume"));
-    assert!(app.session.is_some());
+    assert!(app.player.session().is_some());
 }
 
 #[test]
@@ -1140,11 +1175,14 @@ fn a_start_that_replaces_a_loading_one_makes_its_own_buffer_the_main_one() {
         [Command::Switch(station("Rock"))]
     );
     // the renderer stopped playing meanwhile: another station is chosen
-    app.playing.as_mut().unwrap().state = TransportState::Transitioning;
+    app.player.playing_mut().as_mut().unwrap().state = TransportState::Transitioning;
     app.on_key(key(KeyCode::Down));
     let commands = app.on_key(key(KeyCode::Enter));
     assert_eq!(commands, [Command::Play(station("Jazz Live"))]);
-    assert!(app.incoming().is_none(), "nothing loads behind any more");
+    assert!(
+        app.player.incoming().is_none(),
+        "nothing loads behind any more"
+    );
     app.on_msg(Msg::Loading(a_live()));
     assert!(is_loading_buffer(&app), "its buffer is the main one");
 }
@@ -1155,7 +1193,7 @@ fn the_buffer_that_arrives_while_loading_behind_is_the_new_ones() {
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     app.on_msg(Msg::Loading(a_live()));
-    assert!(app.incoming().unwrap().live.is_some());
+    assert!(app.player.incoming().unwrap().live.is_some());
     assert!(!is_loading_buffer(&app), "the playing one is not replaced");
 }
 
@@ -1172,7 +1210,7 @@ fn switched(heard_in: std::time::Duration) -> Msg {
 /// An app that plays Jazz and has been asked for Rock.
 fn tuning() -> App {
     let mut app = playing_station("Jazz");
-    app.list.stations.push(station("Rock"));
+    app.player.stations_mut().push(station("Rock"));
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     app
@@ -1182,19 +1220,23 @@ fn tuning() -> App {
 fn renderers_found_after_a_direct_connection_are_added_and_the_active_one_stays() {
     let mut app = App::new(vec![station("A")], None);
     app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
-    assert_eq!(app.renderers.len(), 1);
+    assert_eq!(app.player.renderers().len(), 1);
     let next = app.on_msg(Msg::Scanned(Ok(vec![
         renderer("WiiM", "u2"),
         renderer("Living Room", "u1"),
     ])));
     assert!(next.is_empty());
-    assert_eq!(app.renderers.len(), 2, "the Marantz is not listed twice");
-    assert_eq!(app.active, Some(0));
-    assert_eq!(app.active_renderer().unwrap().uuid, "u1");
+    assert_eq!(
+        app.player.renderers().len(),
+        2,
+        "the Marantz is not listed twice"
+    );
+    assert_eq!(app.player.active(), Some(0));
+    assert_eq!(app.player.active_renderer().unwrap().uuid, "u1");
     // a search that finds nothing, or fails, takes nothing away
-    app.search = Search::Merging;
+    *app.player.search_mut() = Search::Merging;
     app.on_msg(Msg::Scanned(Err("no network".to_string())));
-    assert_eq!(app.renderers.len(), 2);
+    assert_eq!(app.player.renderers().len(), 2);
     assert!(app.notice.is_none() || !app.notice.as_ref().unwrap().error);
 }
 
@@ -1203,21 +1245,21 @@ fn d_opens_the_list_and_searches_again_in_the_background() {
     let mut app = App::new(vec![station("A")], None);
     app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
     app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u2")])));
-    assert!(!app.is_searching());
+    assert!(!app.player.is_searching());
     let commands = app.on_key(key(KeyCode::Char('d')));
     assert!(
         matches!(app.overlay, Overlay::Picker(_)),
         "the known renderers are listed at once"
     );
-    assert_eq!(app.renderers.len(), 2);
+    assert_eq!(app.player.renderers().len(), 2);
     assert_eq!(commands, [Command::Scan]);
-    assert!(app.is_searching());
+    assert!(app.player.is_searching());
     // a second press while it runs does not start another
     app.on_key(key(KeyCode::Esc));
     assert!(app.on_key(key(KeyCode::Char('d'))).is_empty());
     // what it finds is added to the open list
     app.on_msg(Msg::Scanned(Ok(vec![renderer("Kitchen", "u3")])));
-    assert_eq!(app.renderers.len(), 3);
+    assert_eq!(app.player.renderers().len(), 3);
 }
 
 #[test]
@@ -1225,13 +1267,13 @@ fn the_renderers_are_looked_for_again_now_and_then_without_losing_any() {
     let mut app = App::new(vec![station("A")], None);
     app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
     app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u2")])));
-    assert!(!app.background_scan_due(), "not yet: one just ran");
-    app.last_scan -= std::time::Duration::from_secs(61);
-    assert!(app.background_scan_due());
-    assert!(!app.background_scan_due(), "one runs: not another");
+    assert!(!app.player.background_scan_due(), "not yet: one just ran");
+    *app.player.last_scan_mut() -= std::time::Duration::from_secs(61);
+    assert!(app.player.background_scan_due());
+    assert!(!app.player.background_scan_due(), "one runs: not another");
     // this time the WiiM does not answer: it stays known
     app.on_msg(Msg::Scanned(Ok(vec![])));
-    assert_eq!(app.renderers.len(), 2);
+    assert_eq!(app.player.renderers().len(), 2);
 }
 
 #[test]
@@ -1241,23 +1283,26 @@ fn a_renderer_found_at_another_address_is_known_by_the_new_one() {
     app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u2")])));
     let mut moved = renderer("WiiM", "u2");
     moved.address = "192.168.0.99".to_string();
-    app.search = Search::Merging;
+    *app.player.search_mut() = Search::Merging;
     app.on_msg(Msg::Scanned(Ok(vec![moved])));
-    assert_eq!(app.renderers[1].address, "192.168.0.99");
-    assert_eq!(app.renderers.len(), 2);
+    assert_eq!(app.player.renderers()[1].address, "192.168.0.99");
+    assert_eq!(app.player.renderers().len(), 2);
 }
 
 #[tokio::test]
 async fn a_station_given_to_the_renderer_as_it_is_ends_the_stream_of_ours() {
     let mut app = tuning();
-    app.session = Some(a_session().await);
+    *app.player.session_mut() = Some(a_session().await);
     app.on_msg(Msg::PlayingDirect {
         station: "Rock".to_string(),
         station_url: station("Rock").url,
     });
-    assert!(app.session.is_none());
-    assert!(app.incoming().is_none() && app.plays_in().is_none());
-    assert_eq!(app.last_started, Some(station("Rock").url));
+    assert!(app.player.session().is_none());
+    assert!(app.player.incoming().is_none() && app.player.plays_in().is_none());
+    assert_eq!(
+        app.player.last_started(),
+        Some(station("Rock").url.as_str())
+    );
 }
 
 #[test]
@@ -1265,21 +1310,30 @@ fn the_whole_block_stays_the_old_station_until_the_new_one_is_heard() {
     let mut app = tuning();
     app.on_msg(switched(std::time::Duration::from_secs(60)));
     assert!(
-        app.plays_in().is_some() && app.incoming().is_some(),
+        app.player.plays_in().is_some() && app.player.incoming().is_some(),
         "not yet"
     );
-    assert!(!app.is_tuning(), "the stream has gone over already");
-    assert!(app.plays_in().unwrap() > std::time::Duration::from_secs(50));
-    assert_ne!(app.last_started, Some(station("Rock").url));
+    assert!(!app.player.is_tuning(), "the stream has gone over already");
+    assert!(app.player.plays_in().unwrap() > std::time::Duration::from_secs(50));
+    assert_ne!(
+        app.player.last_started(),
+        Some(station("Rock").url.as_str())
+    );
     // the time has come: the whole block changes at once
-    let Playback::Switching(switch) = &mut app.playback else {
+    let Playback::Switching(switch) = app.player.playback_mut() else {
         panic!("a station is loading behind");
     };
     switch.handover.as_mut().unwrap().at -= std::time::Duration::from_secs(120);
     app.tick_spinner();
-    assert!(app.incoming().is_none() && app.plays_in().is_none());
-    assert_eq!(app.last_started, Some(station("Rock").url));
-    assert!(app.refresh_wanted, "the renderer is read again at once");
+    assert!(app.player.incoming().is_none() && app.player.plays_in().is_none());
+    assert_eq!(
+        app.player.last_started(),
+        Some(station("Rock").url.as_str())
+    );
+    assert!(
+        *app.player.refresh_wanted_mut(),
+        "the renderer is read again at once"
+    );
 }
 
 #[test]
@@ -1292,14 +1346,17 @@ fn a_time_that_has_passed_shows_the_new_station_at_once() {
         lag: std::time::Duration::ZERO,
         lag_samples: 0,
     });
-    assert!(app.plays_in().is_none() && app.incoming().is_none());
-    assert_eq!(app.last_started, Some(station("Rock").url));
+    assert!(app.player.plays_in().is_none() && app.player.incoming().is_none());
+    assert_eq!(
+        app.player.last_started(),
+        Some(station("Rock").url.as_str())
+    );
 }
 
 #[tokio::test]
 async fn the_renderers_constant_address_never_brings_the_old_station_back() {
     let mut app = tuning();
-    app.session = Some(a_session().await);
+    *app.player.session_mut() = Some(a_session().await);
     app.on_msg(switched(std::time::Duration::ZERO));
     // the renderer reports the same address of the stream whatever is heard
     app.on_msg(status_of(
@@ -1307,7 +1364,7 @@ async fn the_renderers_constant_address_never_brings_the_old_station_back() {
         "http://h:1/stream.wav",
         40,
     ));
-    let shown = app.playing.as_ref().unwrap();
+    let shown = app.player.playing().unwrap();
     assert_eq!(shown.title.as_deref(), Some(station("Rock").name.as_str()));
     assert_eq!(
         shown.station_url.as_deref(),
@@ -1318,11 +1375,14 @@ async fn the_renderers_constant_address_never_brings_the_old_station_back() {
 #[test]
 fn esc_gives_up_the_station_that_loads_and_the_old_one_goes_on() {
     let mut app = tuning();
-    assert!(app.is_tuning());
+    assert!(app.player.is_tuning());
     let commands = app.on_key(key(KeyCode::Esc));
     assert_eq!(commands, [Command::CancelSwitch]);
-    assert!(app.incoming().is_none());
-    assert_ne!(app.last_started, Some(station("Rock").url));
+    assert!(app.player.incoming().is_none());
+    assert_ne!(
+        app.player.last_started(),
+        Some(station("Rock").url.as_str())
+    );
     assert!(!app.notice.as_ref().unwrap().error);
     // with nothing loading, Esc is for the filter again
     assert!(app.on_key(key(KeyCode::Esc)).is_empty());
@@ -1335,7 +1395,7 @@ fn enter_on_the_station_that_loads_goes_over_without_waiting_for_its_buffer() {
     app.on_msg(Msg::Loading(Arc::clone(&live)));
     let commands = app.on_key(key(KeyCode::Enter));
     assert!(commands.is_empty());
-    assert!(app.is_tuning());
+    assert!(app.player.is_tuning());
     assert!(
         app.notice.as_ref().unwrap().text.contains("Going over"),
         "{:?}",
@@ -1349,7 +1409,10 @@ fn enter_on_a_third_station_starts_loading_that_one_instead() {
     app.on_key(key(KeyCode::Down));
     let commands = app.on_key(key(KeyCode::Enter));
     assert_eq!(commands, [Command::Switch(station("Jazz Live"))]);
-    assert_eq!(app.incoming().unwrap().name, station("Jazz Live").name);
+    assert_eq!(
+        app.player.incoming().unwrap().name,
+        station("Jazz Live").name
+    );
 }
 
 #[test]
@@ -1358,7 +1421,7 @@ fn enter_while_the_stream_goes_over_is_asked_to_wait() {
     app.on_msg(switched(std::time::Duration::from_secs(60)));
     app.on_key(key(KeyCode::Down));
     assert!(app.on_key(key(KeyCode::Enter)).is_empty());
-    assert!(app.plays_in().is_some());
+    assert!(app.player.plays_in().is_some());
 }
 
 #[test]
@@ -1385,7 +1448,7 @@ fn status_of(state: TransportState, uri: &str, volume: u8) -> Msg {
 #[test]
 fn what_the_renderer_reports_does_not_change_the_top_block_while_a_station_loads_behind() {
     let mut app = playing_station("Jazz");
-    app.playing.as_mut().unwrap().quality = Some("16-bit/44.1 kHz".to_string());
+    app.player.playing_mut().as_mut().unwrap().quality = Some("16-bit/44.1 kHz".to_string());
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     // the renderer already reports the new address, which is not known yet, and a state
@@ -1395,7 +1458,7 @@ fn what_the_renderer_reports_does_not_change_the_top_block_while_a_station_loads
         "http://192.0.2.1:1/new.flac",
         40,
     ));
-    let shown = app.playing.as_ref().unwrap();
+    let shown = app.player.playing().unwrap();
     assert_eq!(shown.state, TransportState::Playing);
     assert_eq!(shown.quality.as_deref(), Some("16-bit/44.1 kHz"));
     assert!(
@@ -1410,7 +1473,7 @@ fn what_the_renderer_reports_does_not_change_the_top_block_while_a_station_loads
         "http://192.0.2.1:1/new.flac",
         40,
     ));
-    assert_eq!(app.playing.as_ref().unwrap().state, TransportState::Stopped);
+    assert_eq!(app.player.playing().unwrap().state, TransportState::Stopped);
 }
 
 #[test]
@@ -1421,18 +1484,18 @@ fn a_renderer_that_stops_while_a_station_loads_behind_is_an_error() {
         app.on_key(key(KeyCode::Enter));
         app.on_msg(status_of(state.clone(), "http://192.0.2.1:1/x.flac", 40));
         assert!(app.notice.as_ref().unwrap().error, "{state}");
-        assert!(app.incoming().is_some(), "the switch goes on");
-        assert_eq!(app.playing.as_ref().unwrap().state, TransportState::Playing);
+        assert!(app.player.incoming().is_some(), "the switch goes on");
+        assert_eq!(app.player.playing().unwrap().state, TransportState::Playing);
         app.on_msg(switch_failed("no"));
-        assert!(app.incoming().is_none());
+        assert!(app.player.incoming().is_none());
     }
 }
 
 #[test]
 fn the_song_comes_from_the_relay_or_else_from_what_the_renderer_reports() {
     let mut app = app_with_renderer();
-    assert!(app.current_track().is_none());
-    app.playing = Some(Playing {
+    assert!(app.player.current_track().is_none());
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Playing,
         track: Some(TrackInfo {
             title: Some("Reported".to_string()),
@@ -1441,21 +1504,21 @@ fn the_song_comes_from_the_relay_or_else_from_what_the_renderer_reports() {
         ..Playing::default()
     });
     assert_eq!(
-        app.current_track().unwrap().title.as_deref(),
+        app.player.current_track().unwrap().title.as_deref(),
         Some("Reported")
     );
-    app.track = Some(TrackInfo {
+    *app.player.track_mut() = Some(TrackInfo {
         title: Some("From the relay".to_string()),
         ..TrackInfo::default()
     });
     assert_eq!(
-        app.current_track().unwrap().title.as_deref(),
+        app.player.current_track().unwrap().title.as_deref(),
         Some("From the relay")
     );
     // a song with nothing in it is none
-    app.track = Some(TrackInfo::default());
+    *app.player.track_mut() = Some(TrackInfo::default());
     assert_eq!(
-        app.current_track().unwrap().title.as_deref(),
+        app.player.current_track().unwrap().title.as_deref(),
         Some("Reported")
     );
 }
@@ -1517,7 +1580,7 @@ fn h_is_typed_into_the_filter_and_does_nothing_in_the_picker() {
 fn a_station_chosen_while_another_input_plays_starts_afresh() {
     // the renderer plays its optical input: nothing of ours, so nothing loads behind it
     let mut app = app_with_renderer();
-    app.playing = Some(Playing {
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Playing,
         uri: Some("http://127.0.0.1:8015/analoginput/analog/analog/0/opticalin1".to_string()),
         ..Playing::default()
@@ -1527,21 +1590,24 @@ fn a_station_chosen_while_another_input_plays_starts_afresh() {
         matches!(commands.as_slice(), [Command::Play(_)]),
         "{commands:?}"
     );
-    assert!(app.incoming().is_none());
-    assert!(app.starting_name().is_some());
+    assert!(app.player.incoming().is_none());
+    assert!(app.player.starting_name().is_some());
 }
 
 #[test]
 fn the_saved_station_is_not_started_on_a_renderer_that_has_something_else_loaded() {
     let saved = |state, uri: &str| {
         let mut app = app_with_renderer();
-        app.autostart = Some((station("Jazz").url, SavedState::Playing));
+        *app.player.autostart_mut() = Some((station("Jazz").url, SavedState::Playing));
         let playing = Playing {
             state,
             uri: Some(uri.to_string()),
             ..Playing::default()
         };
-        let commands = app.autostart(&station("Jazz").url, SavedState::Playing, &playing);
+        let commands = app.on_msg(Msg::Status {
+            uuid: "u1".to_string(),
+            result: Ok(playing),
+        });
         (commands, app)
     };
     let optical = "http://127.0.0.1:8015/analoginput/analog/analog/0/opticalin1";
@@ -1552,7 +1618,7 @@ fn the_saved_station_is_not_started_on_a_renderer_that_has_something_else_loaded
     ] {
         let (commands, app) = saved(state.clone(), optical);
         assert!(commands.is_empty(), "{state}");
-        assert!(app.starting_name().is_none(), "{state}");
+        assert!(app.player.starting_name().is_none(), "{state}");
     }
     // what was left by this program, or by a station of the list, is ours
     let (commands, _) = saved(
@@ -1599,16 +1665,16 @@ fn a_station_left_paused_is_shown_paused_and_not_started() {
         .with_saved_station(Some(paused_station("Rock")), true);
     app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
     assert!(app.on_msg(status(TransportState::Stopped)).is_empty());
-    assert_eq!(app.list.selected_station().unwrap().name, "Rock");
-    let playing = app.playing.as_ref().unwrap();
+    assert_eq!(app.selected_station().unwrap().name, "Rock");
+    let playing = app.player.playing().unwrap();
     assert_eq!(playing.state, TransportState::Paused);
     assert_eq!(playing.station_url, Some(station("Rock").url));
-    assert!(app.starting_name().is_none());
+    assert!(app.player.starting_name().is_none());
     // the next status does not undo it
     app.on_msg(status(TransportState::Stopped));
-    assert_eq!(app.playing.as_ref().unwrap().state, TransportState::Paused);
+    assert_eq!(app.player.playing().unwrap().state, TransportState::Paused);
     // nothing was started, so the file is left as it is
-    assert_eq!(app.station_to_save(), None);
+    assert_eq!(app.player.station_to_save(), None);
 }
 
 #[test]
@@ -1621,7 +1687,7 @@ fn the_resume_key_starts_a_station_that_was_left_paused() {
         app.on_key(key(KeyCode::Char('p'))),
         [Command::Play(station("Rock"))]
     );
-    assert!(!matches!(app.playback, Playback::Held(_)));
+    assert!(!matches!(app.player.playback(), Playback::Held(_)));
 }
 
 #[test]
@@ -1634,15 +1700,18 @@ fn a_station_left_stopped_is_selected_and_not_started() {
         .with_saved_station(Some(saved), true);
     app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
     assert!(app.on_msg(status(TransportState::Stopped)).is_empty());
-    assert_eq!(app.list.selected_station().unwrap().name, "Rock");
-    assert!(!matches!(app.playback, Playback::Held(_)));
+    assert_eq!(app.selected_station().unwrap().name, "Rock");
+    assert!(!matches!(app.player.playback(), Playback::Held(_)));
 }
 
 #[test]
 fn pausing_what_was_started_here_is_remembered() {
     let mut app = app_with_renderer();
-    app.last_started = Some(station("Rock").url);
-    assert_eq!(app.station_to_save().unwrap().state, SavedState::Playing);
+    *app.player.last_started_mut() = Some(station("Rock").url);
+    assert_eq!(
+        app.player.station_to_save().unwrap().state,
+        SavedState::Playing
+    );
     app.on_msg(Msg::Status {
         uuid: "u1".to_string(),
         result: Ok(Playing {
@@ -1651,10 +1720,20 @@ fn pausing_what_was_started_here_is_remembered() {
             ..Playing::default()
         }),
     });
-    assert_eq!(app.station_to_save().unwrap().state, SavedState::Paused);
-    assert_eq!(app.station_to_save(), None, "saved: nothing more to do");
+    assert_eq!(
+        app.player.station_to_save().unwrap().state,
+        SavedState::Paused
+    );
+    assert_eq!(
+        app.player.station_to_save(),
+        None,
+        "saved: nothing more to do"
+    );
     app.on_msg(Msg::Stopped);
-    assert_eq!(app.station_to_save().unwrap().state, SavedState::Stopped);
+    assert_eq!(
+        app.player.station_to_save().unwrap().state,
+        SavedState::Stopped
+    );
 }
 
 #[test]
@@ -1676,12 +1755,12 @@ fn a_buffer_that_arrives_after_its_station_was_given_up_is_dropped() {
     let mut app = app_with_renderer();
     app.on_key(key(KeyCode::Enter));
     app.on_msg(failed("boom"));
-    assert!(matches!(app.playback, Playback::Idle));
+    assert!(matches!(app.player.playback(), Playback::Idle));
     app.on_msg(Msg::Loading(a_live()));
     assert!(!is_loading_buffer(&app));
-    app.sync_meters();
+    app.player.sync_meters();
     assert!(
-        app.buffer.is_none(),
+        app.player.buffer().is_none(),
         "no buffer of a station that is not loading"
     );
 }
@@ -1689,16 +1768,19 @@ fn a_buffer_that_arrives_after_its_station_was_given_up_is_dropped() {
 #[test]
 fn a_start_replaces_a_resume_and_only_one_of_them_is_going_on() {
     let mut app = playing_station("Jazz");
-    app.playing.as_mut().unwrap().state = TransportState::Paused;
+    app.player.playing_mut().as_mut().unwrap().state = TransportState::Paused;
     app.on_key(key(KeyCode::Char('p')));
-    assert!(app.is_resuming());
+    assert!(app.player.is_resuming());
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
-    assert_eq!(app.starting_name(), Some("Rock"));
-    assert!(!app.is_resuming(), "the new station is what loads now");
+    assert_eq!(app.player.starting_name(), Some("Rock"));
+    assert!(
+        !app.player.is_resuming(),
+        "the new station is what loads now"
+    );
     // a command that is done does not end the start of a station
     app.on_msg(Msg::Done(Done::Paused));
-    assert_eq!(app.starting_name(), Some("Rock"));
+    assert_eq!(app.player.starting_name(), Some("Rock"));
 }
 
 #[test]
@@ -1710,12 +1792,12 @@ fn choosing_another_renderer_gives_up_what_was_being_started() {
     ])));
     app.on_key(key(KeyCode::Enter)); // renderer A
     app.on_key(key(KeyCode::Enter)); // station A
-    assert!(app.starting_name().is_some());
+    assert!(app.player.starting_name().is_some());
     app.on_key(key(KeyCode::Char('d')));
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
-    assert_eq!(app.active, Some(1));
-    assert!(matches!(app.playback, Playback::Idle));
+    assert_eq!(app.player.active(), Some(1));
+    assert!(matches!(app.player.playback(), Playback::Idle));
 }
 
 #[test]
@@ -1792,21 +1874,24 @@ fn a_station_that_started_is_told_by_its_name() {
 #[test]
 fn a_read_of_the_renderer_that_is_under_way_is_not_asked_for_again() {
     let mut app = app_with_renderer();
-    assert_eq!(app.admit(vec![Command::Refresh]), [Command::Refresh]);
-    assert!(app.admit(vec![Command::Refresh]).is_empty(), "under way");
+    assert_eq!(app.player.admit(vec![Command::Refresh]), [Command::Refresh]);
+    assert!(
+        app.player.admit(vec![Command::Refresh]).is_empty(),
+        "under way"
+    );
     // other commands are not held back by it
-    assert_eq!(app.admit(vec![Command::Stop]), [Command::Stop]);
+    assert_eq!(app.player.admit(vec![Command::Stop]), [Command::Stop]);
     // the answer frees it
     app.on_msg(status(TransportState::Stopped));
-    assert_eq!(app.admit(vec![Command::Refresh]), [Command::Refresh]);
+    assert_eq!(app.player.admit(vec![Command::Refresh]), [Command::Refresh]);
 }
 
 #[test]
 fn a_station_that_went_over_by_itself_is_read_at_once_and_only_once() {
     let mut app = app_with_renderer();
-    app.refresh_wanted = true;
-    assert_eq!(app.admit(Vec::new()), [Command::Refresh]);
-    assert!(app.admit(Vec::new()).is_empty());
+    *app.player.refresh_wanted_mut() = true;
+    assert_eq!(app.player.admit(Vec::new()), [Command::Refresh]);
+    assert!(app.player.admit(Vec::new()).is_empty());
 }
 
 #[test]
@@ -1841,15 +1926,15 @@ fn the_renderer_and_the_station_in_use_are_written_to_the_configuration_file() {
     ));
     let _ = std::fs::remove_file(&path);
     let mut app = app_with_renderer().with_config_path(Some(path.clone()));
-    app.last_started = Some(station("Rock").url);
-    app.save_config();
+    *app.player.last_started_mut() = Some(station("Rock").url);
+    app.player.save_config();
     let config = streamer_core::config::Config::load(&path).unwrap();
     assert_eq!(config.renderer.unwrap().uuid, "u1");
     assert_eq!(config.station.unwrap().name, "Rock");
     assert!(app.notice.is_none());
     // nothing changed: nothing is written, and nothing is said
     std::fs::remove_file(&path).unwrap();
-    app.save_config();
+    app.player.save_config();
     assert!(!path.exists());
     let _ = std::fs::remove_file(&path);
 }
@@ -1864,7 +1949,8 @@ fn a_configuration_file_that_cannot_be_written_is_an_error_on_the_status_line() 
     ));
     std::fs::write(&blocked, "").unwrap();
     let mut app = app_with_renderer().with_config_path(Some(blocked.join("config.toml")));
-    app.save_config();
+    app.player.save_config();
+    app.show_events();
     let notice = app.notice.as_ref().expect("the user is told");
     assert!(
         notice.error && notice.text.contains("Could not save"),
@@ -1876,7 +1962,7 @@ fn a_configuration_file_that_cannot_be_written_is_an_error_on_the_status_line() 
 #[test]
 fn a_notice_that_has_faded_is_taken_off() {
     let mut app = App::new(Vec::new(), None);
-    app.info("Paused");
+    app.notice = Some(Notice::new("Paused", false));
     app.tick_spinner();
     assert!(app.notice.is_some());
     app.notice.as_mut().unwrap().shown -= std::time::Duration::from_secs(60);
@@ -1910,9 +1996,17 @@ fn no_key_is_bound_twice_and_every_key_of_the_help_does_something() {
         KeyCode::Char('h'),
     ] {
         let mut app = app_with_renderer();
-        let before = (app.overlay, app.checking, app.search.clone());
+        let before = (
+            app.overlay,
+            app.player.checking(),
+            app.player.search().clone(),
+        );
         let commands = app.on_key(key(code));
-        let after = (app.overlay, app.checking, app.search.clone());
+        let after = (
+            app.overlay,
+            app.player.checking(),
+            app.player.search().clone(),
+        );
         assert!(
             !commands.is_empty() || before != after,
             "{code:?} does nothing"
@@ -1942,7 +2036,7 @@ fn the_line_of_hints_follows_the_table_and_the_state() {
             "q Quit"
         ]
     );
-    app.playing = Some(Playing {
+    *app.player.playing_mut() = Some(Playing {
         state: TransportState::Playing,
         ..Playing::default()
     });

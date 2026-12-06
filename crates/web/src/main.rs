@@ -1,0 +1,190 @@
+//! Web interface of Cacofone Streamer: pick a renderer and a radio station in a browser, then
+//! play, pause, stop and change the volume.
+//!
+//! This file holds the arguments and the start. What plays, and what the commands do on the
+//! network, are the core's player; [`engine`] runs it, [`view`] reads what the page shows from it,
+//! [`notice`] has the words for what it tells, and [`server`] serves the page and takes its
+//! requests.
+
+mod engine;
+mod notice;
+mod server;
+mod view;
+
+use std::future::IntoFuture;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use clap::Parser;
+use streamer_core::player::{Effects, Player};
+use streamer_core::playlist;
+use streamer_core::session::{HandoffMode, PcmOptions};
+use tokio::sync::{mpsc, watch};
+
+/// Plays radio stations on speakers and receivers on your network, from a browser.
+#[derive(Debug, Parser)]
+#[command(name = "streamer-web", version, about)]
+struct Args {
+    /// M3U playlist with the radio stations
+    #[arg(
+        long,
+        value_name = "FILE",
+        default_value = "stations/cacofone-hifi-radio.m3u"
+    )]
+    playlist: PathBuf,
+
+    /// The address to serve the page at. The default is reached from this computer only: give
+    /// 0.0.0.0:8080 to reach it from other devices of the network
+    #[arg(long, value_name = "ADDRESS", default_value = "127.0.0.1:8080")]
+    listen: SocketAddr,
+
+    /// Use this renderer without asking: its name (or part of it) or its UUID
+    #[arg(long, short, value_name = "NAME_OR_UUID")]
+    device: Option<String>,
+
+    /// The configuration file, which keeps the renderer that was used last so that the next start
+    /// does not have to search for it (default: the user's configuration folder of the system)
+    #[arg(long, value_name = "FILE")]
+    config: Option<PathBuf>,
+
+    /// Do not start the station that was started last when the program starts
+    #[arg(long)]
+    no_autoplay: bool,
+
+    /// Write what the program does (and what the relay does) to this file, for finding problems
+    #[arg(long, value_name = "FILE")]
+    log: Option<PathBuf>,
+
+    /// Every station is decoded here: wait for this many seconds of audio before it is played
+    /// or switched to, and keep up to four times as much
+    #[arg(long, default_value_t = 5, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(0..=60))]
+    buffer: u64,
+
+    /// Do not hand a station straight to the renderer when it can play it as it is: every
+    /// station then goes through this computer (decoded, and sent as WAV)
+    #[arg(long)]
+    no_direct: bool,
+
+    /// How the renderer is told the station, its logo and the song: `gapless` gives it the
+    /// stream again as its next stream at each switch and each new song, `fresh` starts the new
+    /// station on the renderer at a switch, `off` tells it "Cacofone" once and nothing else
+    #[arg(long, value_enum, default_value_t = HandoffArg::Gapless)]
+    handoff: HandoffArg,
+}
+
+/// How the renderer is told about a new station: see `--handoff`.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum HandoffArg {
+    Fresh,
+    Gapless,
+    Off,
+}
+
+impl From<HandoffArg> for HandoffMode {
+    fn from(arg: HandoffArg) -> HandoffMode {
+        match arg {
+            HandoffArg::Fresh => HandoffMode::FreshStart,
+            HandoffArg::Gapless => HandoffMode::Gapless,
+            HandoffArg::Off => HandoffMode::Off,
+        }
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
+    let args = Args::parse();
+    let stations = match playlist::load(&args.playlist) {
+        Ok(stations) => stations,
+        Err(error) => {
+            eprintln!("error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match &args.log {
+        Some(path) => match std::fs::File::create(path) {
+            Ok(file) => {
+                let _ = tracing_subscriber::fmt()
+                    .with_max_level(tracing::Level::DEBUG)
+                    .with_writer(std::sync::Mutex::new(file))
+                    .with_ansi(false)
+                    .try_init();
+            }
+            Err(error) => {
+                eprintln!("error: cannot write {}: {error}", path.display());
+                return ExitCode::FAILURE;
+            }
+        },
+        None => {
+            let _ = tracing_subscriber::fmt()
+                .with_max_level(tracing::Level::WARN)
+                .with_writer(std::io::stderr)
+                .try_init();
+        }
+    }
+
+    let config_path = args
+        .config
+        .clone()
+        .or_else(streamer_core::config::default_config_path);
+    let mut player = Player::new(stations, args.device).with_config_path(config_path.clone());
+    if let Some(path) = &config_path {
+        match streamer_core::config::Config::load(path) {
+            Ok(config) => {
+                player = player
+                    .with_saved_renderer(config.renderer)
+                    .with_saved_station(config.station, !args.no_autoplay);
+            }
+            Err(error) => eprintln!("warning: ignoring the configuration: {error}"),
+        }
+    }
+    let options = PcmOptions {
+        prefill: Duration::from_secs(args.buffer),
+        handoff: args.handoff.into(),
+        direct: !args.no_direct,
+        ..PcmOptions::default()
+    };
+
+    let listener = match tokio::net::TcpListener::bind(args.listen).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            eprintln!("error: cannot listen on {}: {error}", args.listen);
+            return ExitCode::FAILURE;
+        }
+    };
+    let (requests, received) = mpsc::channel(32);
+    let (view_tx, view) = watch::channel(view::View::default());
+    let (stations_tx, stations) = watch::channel(player.stations().to_vec());
+    let effects = Effects::new(&player, args.playlist.clone(), options);
+    let engine = tokio::spawn(engine::run(
+        player,
+        effects,
+        received,
+        engine::Published {
+            view: view_tx,
+            stations: stations_tx,
+        },
+    ));
+    let app = server::router(server::Shared {
+        requests,
+        view,
+        stations,
+    });
+    let address = listener.local_addr().unwrap_or(args.listen);
+    println!("Cacofone Streamer is at http://{address}/  (Ctrl-C to quit)");
+    // the streams of changes that pages keep open never end by themselves: Ctrl-C ends the
+    // server without waiting for them
+    let served = tokio::select! {
+        served = axum::serve(listener, app).into_future() => served,
+        _ = tokio::signal::ctrl_c() => Ok(()),
+    };
+    engine.abort();
+    match served {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

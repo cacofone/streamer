@@ -1,12 +1,14 @@
 //! Shared core of Cacofone Streamer.
 //!
-//! Every front end (CLI, TUI and the native apps) talks to this crate.
+//! Every front end (CLI, TUI, web and the native apps) talks to this crate. What a front end
+//! that controls playback does is in [`player`]; the front end itself only shows it.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 pub mod check;
 pub mod config;
+pub mod player;
 pub mod playlist;
 pub mod renderer;
 pub mod session;

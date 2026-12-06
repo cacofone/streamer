@@ -1,0 +1,29 @@
+[package]
+name = "cacofone-streamer-web"
+description = "Web interface for Cacofone Streamer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "streamer-web"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "json", "query"] }
+cacofone-streamer-core.workspace = true
+clap = { version = "4.6.10", features = ["derive"] }
+futures-util = { version = "0.3.34", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "macros", "signal", "sync", "time", "net"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }
+
+[dev-dependencies]
+cacofone-streamer-core = { workspace = true, features = ["testing"] }
+http-body-util = "0.1.5"
+tower = { version = "0.5.3", features = ["util"] }

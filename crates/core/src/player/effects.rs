@@ -1,18 +1,21 @@
 //! What the commands do on the network: searching, connecting, starting and switching stations
 //! (with their retries), the transport and volume controls, checking streams, and reading the
-//! state of the renderer. Every answer goes back to the screen as a [`Msg`].
+//! state of the renderer. Every answer goes back to the player as a [`Msg`].
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use streamer_core::check::{self, CheckOptions, check_stations, today};
-use streamer_core::playlist::{self, Station};
-use streamer_core::renderer::{self, Renderer, discover_renderers};
-use streamer_core::session::{PcmOptions, PcmSession};
-use streamer_core::upnp::VolumeChange;
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::task::JoinHandle;
 
-use crate::app::{Action, App, Command, Done, Failure, Msg, Playing, SwitchFailure};
+use crate::check::{self, CheckOptions, check_stations, today};
+use crate::playlist::{self, Station};
+use crate::renderer::{self, Renderer, discover_renderers};
+use crate::session::{PcmOptions, PcmSession};
+use crate::upnp::VolumeChange;
+
+use super::{Action, Command, Done, Failure, Msg, Player, Playing, SwitchFailure};
 
 /// How long a search for renderers takes.
 const SCAN_TIME: Duration = Duration::from_secs(4);
@@ -30,10 +33,135 @@ const AUTOSTART_RETRY_AFTER: Duration = Duration::from_secs(5);
 const MANUAL_TRIES: u32 = 2;
 const MANUAL_RETRY_AFTER: Duration = Duration::from_secs(3);
 
+/// How often the state of the renderer is read.
+const REFRESH_EVERY: Duration = Duration::from_secs(2);
+
+/// What [`Effects::next`] waited for.
+// one is made at a time, and handed on at once: the size of the answer does not matter
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug)]
+pub enum Input {
+    /// The answer of a command.
+    Msg(Msg),
+    /// Time to read the renderer again, and now and then to look for renderers again.
+    Tick,
+}
+
+/// Runs the [`Command`]s of a [`Player`] on the network, and brings their answers back.
+///
+/// The loop of a front end calls [`Effects::run`] with what the player asked for, and waits on
+/// [`Effects::next`] (next to its own inputs) for an answer, which it hands to
+/// [`Effects::apply`]:
+///
+/// ```no_run
+/// # async fn front_end(mut player: streamer_core::player::Player, mut effects: streamer_core::player::Effects) {
+/// let mut pending = vec![player.first_command()];
+/// loop {
+///     effects.run(&mut player, std::mem::take(&mut pending));
+///     // ... show the player ...
+///     let input = effects.next().await;
+///     pending = effects.apply(&mut player, input);
+/// }
+/// # }
+/// ```
+pub struct Effects {
+    tx: UnboundedSender<Msg>,
+    rx: UnboundedReceiver<Msg>,
+    /// The stations that the renderer's state is matched against.
+    stations: Arc<Vec<Station>>,
+    /// The playlist file, where checks record what they find.
+    playlist: PathBuf,
+    options: PcmOptions,
+    /// An automatic start, which may be waiting to try again.
+    autoplay: Option<JoinHandle<()>>,
+    ticker: tokio::time::Interval,
+}
+
+impl Effects {
+    /// Runs the commands of `player`, whose stations come from the file `playlist`. Must be
+    /// called inside a Tokio runtime.
+    pub fn new(player: &Player, playlist: PathBuf, options: PcmOptions) -> Effects {
+        let (tx, rx) = unbounded_channel();
+        let mut ticker = tokio::time::interval(REFRESH_EVERY);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        Effects {
+            tx,
+            rx,
+            stations: Arc::new(player.stations().to_vec()),
+            playlist,
+            options,
+            autoplay: None,
+            ticker,
+        }
+    }
+
+    /// Starts what the player asked for (what of it the player admits: see
+    /// [`Player::admit`]), and writes what changed into the configuration file.
+    pub fn run(&mut self, player: &mut Player, commands: Vec<Command>) {
+        for command in player.admit(commands) {
+            // an automatic start that is waiting to try again must not come back later and
+            // replace what the user has started or stopped meanwhile
+            if command.replaces_automatic_start()
+                && let Some(task) = self.autoplay.take()
+            {
+                task.abort();
+            }
+            let is_auto = command.is_automatic();
+            let task = spawn(
+                command,
+                player,
+                &self.stations,
+                &self.playlist,
+                self.options,
+                &self.tx,
+            );
+            if is_auto {
+                self.autoplay = task;
+            }
+        }
+        player.save_config();
+    }
+
+    /// Waits for the next answer, or for the time to read the renderer again. Cancel-safe: it
+    /// can be one branch of a `tokio::select!`.
+    pub async fn next(&mut self) -> Input {
+        tokio::select! {
+            Some(msg) = self.rx.recv() => Input::Msg(msg),
+            _ = self.ticker.tick() => Input::Tick,
+        }
+    }
+
+    /// Hands what [`Effects::next`] gave to the player, and returns what to do next.
+    pub fn apply(&mut self, player: &mut Player, input: Input) -> Vec<Command> {
+        match input {
+            Input::Msg(msg) => {
+                let checked = matches!(msg, Msg::Checked { .. });
+                let commands = player.on_msg(msg);
+                if checked {
+                    // what the renderer's state is matched against has changed
+                    self.stations = Arc::new(player.stations().to_vec());
+                }
+                commands
+            }
+            Input::Tick => {
+                let mut commands = Vec::new();
+                if player.active_renderer().is_some() {
+                    commands.push(Command::Refresh);
+                }
+                // now and then the network is looked at again, in the background
+                if player.background_scan_due() {
+                    commands.push(Command::Scan);
+                }
+                commands
+            }
+        }
+    }
+}
+
 /// Runs a command in the background; its answer arrives as a [`Msg`].
-pub fn spawn(
+fn spawn(
     command: Command,
-    app: &App,
+    player: &Player,
     stations: &Arc<Vec<Station>>,
     playlist: &std::path::Path,
     options: PcmOptions,
@@ -41,8 +169,8 @@ pub fn spawn(
 ) -> Option<tokio::task::JoinHandle<()>> {
     let tx = tx.clone();
     if command == Command::CancelSwitch {
-        // nothing to run: the screen gave the station up, and a start that waits to try again
-        // has been taken back by the loop
+        // nothing to run: the player gave the station up, and a start that waits to try again
+        // has been taken back by `Effects::run`
         return None;
     }
     if let Command::Check(selected) = command {
@@ -71,9 +199,9 @@ pub fn spawn(
         });
         return None;
     }
-    let renderer = app.active_renderer().cloned()?;
+    let renderer = player.active_renderer().cloned()?;
     let stations = Arc::clone(stations);
-    let session = app.session.clone();
+    let session = player.session().cloned();
     Some(tokio::spawn(async move {
         let msg = execute(
             command,
@@ -153,7 +281,7 @@ async fn start_station(
                 });
             }
             Err(error) => {
-                tracing::debug!(%error, "tui: the renderer would not play the station itself: relaying it");
+                tracing::debug!(%error, "player: the renderer would not play the station itself: relaying it");
             }
         }
     }
@@ -203,7 +331,7 @@ where
         match attempt().await {
             Ok(value) => return Ok(value),
             Err(error) if done < tries && retry_if(&error) => {
-                tracing::debug!(attempt = done, %error, "tui: the start failed, trying again");
+                tracing::debug!(attempt = done, %error, "player: the start failed, trying again");
                 before_retry(done, &error);
                 tokio::time::sleep(wait).await;
                 done += 1;
@@ -218,11 +346,11 @@ where
 fn renderer_stayed_stopped(error: &renderer::PlayError) -> bool {
     matches!(
         error,
-        renderer::PlayError::Control(streamer_core::upnp::ControlError::DidNotStart)
+        renderer::PlayError::Control(crate::upnp::ControlError::DidNotStart)
     )
 }
 
-/// Tells the screen that a start is being tried again.
+/// Tells the player that a start is being tried again.
 fn tell_retry(events: &UnboundedSender<Msg>, station: &Station) {
     let _ = events.send(Msg::Retrying {
         station: station.name.clone(),
@@ -246,7 +374,7 @@ async fn execute(
     let transport = &renderer.transport;
     {
         let what = format!("{command:?}");
-        tracing::debug!(command = %what.chars().take(40).collect::<String>(), "tui: command");
+        tracing::debug!(command = %what.chars().take(40).collect::<String>(), "player: command");
     }
     match command {
         Command::Play(station) => {
@@ -265,14 +393,14 @@ async fn execute(
         }
         Command::Switch(station) => {
             let asked = std::time::Instant::now();
-            tracing::debug!(station = %station.name, "tui: switch asked");
+            tracing::debug!(station = %station.name, "player: switch asked");
             let started =
                 start_station(&renderer, &station, &options, control.session, events).await;
             tracing::debug!(
                 station = %station.name,
                 ok = started.is_ok(),
                 took = ?asked.elapsed(),
-                "tui: switch finished"
+                "player: switch finished"
             );
             match started {
                 Ok(msg) => msg,
@@ -303,7 +431,7 @@ async fn execute(
         }
         Command::Pause => match transport.pause().await {
             Ok(()) => {
-                tracing::debug!(streamed = control.session.is_some(), "tui: paused");
+                tracing::debug!(streamed = control.session.is_some(), "player: paused");
                 Msg::Done(Done::Paused)
             }
             Err(e) => failed(Action::Pause, &e),
@@ -311,12 +439,15 @@ async fn execute(
         Command::Resume => {
             // the stream goes on from the live point: the renderer is given a fresh address of
             // it, so that what waited in its buffers is not played
-            tracing::debug!(streamed = control.session.is_some(), "tui: resume pressed");
+            tracing::debug!(
+                streamed = control.session.is_some(),
+                "player: resume pressed"
+            );
             let result = match control.session {
                 Some(session) => session.restart().await,
                 None => renderer::resume(transport, stations).await,
             };
-            tracing::debug!(ok = result.is_ok(), "tui: resume done");
+            tracing::debug!(ok = result.is_ok(), "player: resume done");
             match result {
                 Ok(()) => Msg::Done(Done::Resumed),
                 Err(e) => failed(Action::Play, &e),
@@ -377,7 +508,7 @@ async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing
         state = status.state.as_str(),
         uri = status.uri.as_deref().unwrap_or(""),
         known = known.map(|s| s.name.as_str()).unwrap_or(""),
-        "tui: the renderer was read"
+        "player: the renderer was read"
     );
     // What the renderer says it plays. When it has learned no song from the stream, it says the
     // name of the station, as it was told: that is no song, and is left out. It is compared with
@@ -389,7 +520,7 @@ async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing
             .iter()
             .any(|s| s.name.trim().eq_ignore_ascii_case(text))
     };
-    let reported = streamer_core::stream::TrackInfo {
+    let reported = crate::stream::TrackInfo {
         artist: status.artist.clone().filter(|a| !is_a_station_name(a)),
         title: status.title.clone().filter(|t| !is_a_station_name(t)),
         album: status.album.clone().filter(|a| !is_a_station_name(a)),
@@ -401,10 +532,9 @@ async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing
         state: status.state,
         // the name of the station, or what the renderer says it plays (without the quotation
         // marks that a renderer may report for what it does not know)
-        title: known.map(|s| s.name.clone()).or(status
-            .title
-            .as_deref()
-            .and_then(streamer_core::stream::clean_value)),
+        title: known
+            .map(|s| s.name.clone())
+            .or(status.title.as_deref().and_then(crate::stream::clean_value)),
         quality: known.and_then(|s| s.description.clone()),
         container: known.and_then(|s| s.container.clone()),
         station_url: known.map(|s| s.url.clone()),
@@ -420,12 +550,11 @@ async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::describe_check;
-    use streamer_core::session::HandoffMode;
+    use crate::session::HandoffMode;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
-    const OGG_FLAC: &[u8] = include_bytes!("../../core/tests/fixtures/flac/tone440.oga");
+    const OGG_FLAC: &[u8] = include_bytes!("../../tests/fixtures/flac/tone440.oga");
 
     /// [`super::execute`] for the tests that do not look at the messages sent meanwhile.
     async fn execute(
@@ -565,18 +694,18 @@ mod tests {
                 });
             }
         });
-        let service = streamer_core::upnp::Service {
+        let service = crate::upnp::Service {
             service_type: "urn:schemas-upnp-org:service:AVTransport:1".to_string(),
-            kind: streamer_core::upnp::ServiceKind::AVTransport,
+            kind: crate::upnp::ServiceKind::AVTransport,
             version: 1,
             service_id: String::new(),
             scpd_url: format!("http://127.0.0.1:{port}/scpd"),
             control_url: format!("http://127.0.0.1:{port}/ctl"),
             event_sub_url: None,
         };
-        let connection_service = streamer_core::upnp::Service {
+        let connection_service = crate::upnp::Service {
             service_type: "urn:schemas-upnp-org:service:ConnectionManager:1".to_string(),
-            kind: streamer_core::upnp::ServiceKind::ConnectionManager,
+            kind: crate::upnp::ServiceKind::ConnectionManager,
             ..service.clone()
         };
         let renderer = Renderer {
@@ -585,13 +714,9 @@ mod tests {
             uuid: "fake".to_string(),
             address: "127.0.0.1".to_string(),
             location: "http://127.0.0.1/desc.xml".to_string(),
-            transport: streamer_core::upnp::AvTransport::new(&service, "127.0.0.1").unwrap(),
+            transport: crate::upnp::AvTransport::new(&service, "127.0.0.1").unwrap(),
             volume: None,
-            connection: streamer_core::upnp::ConnectionManager::new(
-                &connection_service,
-                "127.0.0.1",
-            )
-            .ok(),
+            connection: crate::upnp::ConnectionManager::new(&connection_service, "127.0.0.1").ok(),
         };
         (renderer, actions)
     }
@@ -601,7 +726,7 @@ mod tests {
         PcmOptions {
             prefill: Duration::from_millis(100),
             load_limit: Duration::from_secs(3),
-            relay: streamer_core::stream::wavrelay::RelayOptions {
+            relay: crate::stream::wavrelay::RelayOptions {
                 port: 0,
                 ..Default::default()
             },
@@ -727,7 +852,7 @@ mod tests {
         );
         assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 0);
 
-        // one that is accepted is tried again once, and the screen is told before the wait
+        // one that is accepted is tried again once, and the player is told before the wait
         let tries = std::sync::atomic::AtomicU32::new(0);
         let told = std::sync::atomic::AtomicU32::new(0);
         let result: Result<u32, String> = super::retried(
@@ -755,7 +880,7 @@ mod tests {
 
     #[test]
     fn only_a_renderer_that_took_the_stream_and_stayed_stopped_counts_as_not_ready() {
-        use streamer_core::upnp::ControlError;
+        use crate::upnp::ControlError;
         assert!(super::renderer_stayed_stopped(
             &renderer::PlayError::Control(ControlError::DidNotStart)
         ));
@@ -763,7 +888,7 @@ mod tests {
             &renderer::PlayError::Unsupported("no".to_string())
         ));
         assert!(!super::renderer_stayed_stopped(
-            &renderer::PlayError::Stream(streamer_core::stream::StreamError::Timeout)
+            &renderer::PlayError::Stream(crate::stream::StreamError::Timeout)
         ));
     }
 
@@ -1208,7 +1333,7 @@ mod tests {
 
     fn temporary_playlist(text: &str) -> std::path::PathBuf {
         let path = std::env::temp_dir().join(format!(
-            "streamer-tui-check-{}-{:?}.m3u",
+            "streamer-player-check-{}-{:?}.m3u",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -1243,7 +1368,7 @@ mod tests {
         };
         assert_eq!((ok, failed, saved), (1, 0, Ok(true)));
         // a single station: the answer in words (this fixture has an encoder tag only)
-        let detail = describe_check(&detail.expect("one station: a detail"));
+        let detail = check::summary(&detail.expect("one station: a detail"));
         assert!(detail.contains("16-bit/44.1 kHz, Ogg FLAC"), "{detail}");
         assert!(detail.contains("song information: none"), "{detail}");
         assert_eq!(updates.len(), 1);
@@ -1291,14 +1416,14 @@ mod tests {
 
     fn detail_of(msg: Msg) -> String {
         match msg {
-            Msg::Checked { detail, .. } => describe_check(&detail.expect("a detail")),
+            Msg::Checked { detail, .. } => check::summary(&detail.expect("a detail")),
             other => panic!("expected a result, got {other:?}"),
         }
     }
 
     #[tokio::test]
     async fn a_check_says_whether_the_stream_names_its_songs_and_what_one_is() {
-        let songs: &'static [u8] = include_bytes!("../../core/tests/fixtures/flac/songs.oga");
+        let songs: &'static [u8] = include_bytes!("../../tests/fixtures/flac/songs.oga");
         let (msg, written) = check_one(songs).await;
         let detail = detail_of(msg);
         assert!(
@@ -1323,7 +1448,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_kind_of_stream_that_is_not_looked_at_records_nothing_about_songs() {
-        let plain: &'static [u8] = include_bytes!("../../core/tests/fixtures/flac/tone440.flac");
+        let plain: &'static [u8] = include_bytes!("../../tests/fixtures/flac/tone440.flac");
         let (msg, written) = check_one(plain).await;
         assert!(detail_of(msg).contains("not checked for this kind"));
         assert!(!written.contains("x-track-info"), "{written}");
@@ -1342,7 +1467,7 @@ mod tests {
             url,
             ..Station::default()
         };
-        let missing = std::env::temp_dir().join("streamer-tui-no-such-dir/none.m3u");
+        let missing = std::env::temp_dir().join("streamer-player-no-such-dir/none.m3u");
         let Msg::Checked { ok, saved, .. } =
             run_check(vec![(1, station)], &missing, &options, &tx).await
         else {

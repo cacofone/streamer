@@ -1,0 +1,146 @@
+//! What the player tells the front end: what happened, as data. The front end writes the words.
+
+use crate::check::Checked;
+use crate::upnp::TransportState;
+
+use super::{Already, Done, Failure, SwitchFailure};
+
+/// What could not be written into the configuration file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveTarget {
+    /// The renderer in use.
+    Renderer,
+    /// The station started last.
+    Station,
+}
+
+/// Something that happened, for the front end to tell the user. See [`Event::is_problem`] for
+/// which ones are failures.
+#[derive(Debug)]
+pub enum Event {
+    /// This station plays now.
+    Playing {
+        /// Its name.
+        station: String,
+    },
+    /// This station loads behind the one that plays, which goes on until it is ready.
+    Loading {
+        /// Its name.
+        station: String,
+    },
+    /// The station that loaded behind the one that plays was given up: that one goes on.
+    SwitchCancelled,
+    /// The station started last was not started again: the renderer is on something else.
+    NotStarted {
+        /// Its name.
+        station: String,
+    },
+    /// The station started last was paused then: it is shown as paused, and pause/resume starts
+    /// it.
+    Held {
+        /// Its name.
+        station: String,
+    },
+    /// The station with this index in the playlist is the one in use now (it started by itself):
+    /// a list should show it, even when a filter would hide it.
+    Selected {
+        /// Its index in [`super::Player::stations`].
+        index: usize,
+    },
+    /// Several renderers were found and none could be picked without asking: one is to be chosen.
+    ChooseRenderer,
+    /// A search found no renderer.
+    NoRenderers,
+    /// The renderers are still being looked for.
+    StillSearching,
+    /// No renderer is chosen, so nothing can be played.
+    NoRendererSelected,
+    /// A search failed.
+    SearchFailed(String),
+    /// The renderer used last was not at its saved address: it is searched for.
+    SavedRendererMissing {
+        /// Its name.
+        name: String,
+    },
+    /// The state of the renderer could not be read.
+    ReadFailed(String),
+    /// The renderer went idle (in this state) while a station loads behind the one that played.
+    IdleWhileLoading(TransportState),
+    /// A start did not work, and is tried again (the renderer may have been asleep).
+    Retrying {
+        /// The station.
+        station: String,
+    },
+    /// A station could not be switched to.
+    SwitchFailed {
+        /// The station that was asked for.
+        station: String,
+        /// Why.
+        failure: SwitchFailure,
+    },
+    /// A command worked.
+    Done(Done),
+    /// A command failed.
+    Failed(Failure),
+    /// Playback was stopped.
+    Stopped,
+    /// A check could not start.
+    CheckFailed(String),
+    /// A check is done.
+    Checked {
+        /// How many streams could be read.
+        ok: usize,
+        /// How many could not.
+        failed: usize,
+        /// What was found, when a single station was checked.
+        detail: Option<Box<Checked>>,
+        /// Whether the playlist was changed, or why it could not be written.
+        saved: Result<bool, String>,
+    },
+    /// A check is running already.
+    CheckRunning,
+    /// The station asked for is in this state already: nothing was done.
+    Already {
+        /// Its name.
+        station: String,
+        /// What it is doing.
+        state: Already,
+    },
+    /// The station that loads behind the one that plays was asked for again: the stream goes over
+    /// to it now, without waiting for its buffer to fill.
+    GoingOverNow {
+        /// Its name.
+        station: String,
+    },
+    /// The stream has gone over to a new station already, and the old one is played out: a new
+    /// station has to wait a moment.
+    HandoverUnderway,
+    /// A paused station is being resumed already.
+    AlreadyResuming,
+    /// The configuration file could not be written.
+    SaveFailed {
+        /// What was to be saved.
+        what: SaveTarget,
+        /// Why it failed.
+        error: String,
+    },
+}
+
+impl Event {
+    /// Whether this is a failure, to be shown as one.
+    pub fn is_problem(&self) -> bool {
+        match self {
+            Event::NoRenderers
+            | Event::NoRendererSelected
+            | Event::SearchFailed(_)
+            | Event::ReadFailed(_)
+            | Event::IdleWhileLoading(_)
+            | Event::SwitchFailed { .. }
+            | Event::Failed(_)
+            | Event::CheckFailed(_)
+            | Event::SaveFailed { .. } => true,
+            Event::Checked { saved, .. } => saved.is_err(),
+            _ => false,
+        }
+    }
+}

@@ -149,6 +149,18 @@ pub fn find_by_url<'a>(stations: &'a [Station], reported: &str) -> Option<&'a St
     stations.iter().find(|s| same_address(&s.url, reported))
 }
 
+/// The indices of the stations whose name contains `filter`, whatever its case, in the order of
+/// the playlist. An empty filter lets every station through.
+pub fn matching(stations: &[Station], filter: &str) -> Vec<usize> {
+    let filter = filter.to_lowercase();
+    stations
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| filter.is_empty() || s.name.to_lowercase().contains(&filter))
+        .map(|(i, _)| i)
+        .collect()
+}
+
 /// Whether two stream addresses are the same, ignoring how they are written (a trailing slash on
 /// a bare host, the case of the host).
 pub fn same_address(a: &str, b: &str) -> bool {
@@ -381,6 +393,14 @@ http://10.0.0.1:8000/jazz\n\
 file:///etc/passwd\n\
 ftp://example.org/x\n\
 http://example.org/noinfo\n";
+
+    #[test]
+    fn a_filter_matches_part_of_a_name_whatever_its_case() {
+        let stations = parse_m3u(SAMPLE).unwrap();
+        assert_eq!(matching(&stations, ""), [0, 1, 2]);
+        assert_eq!(matching(&stations, "jAZ"), [1]);
+        assert!(matching(&stations, "rock").is_empty());
+    }
 
     #[test]
     fn reads_names_attributes_and_urls() {

@@ -33,6 +33,10 @@ run = "cargo run -p cacofone-streamer-cli --"
 description = "Run the TUI"
 run = "cargo run -p cacofone-streamer-tui --"
 
+[tasks.web]
+description = "Run the web interface (http://127.0.0.1:8080/)"
+run = "cargo run -p cacofone-streamer-web --"
+
 # Local install and test scripts. macOS and Linux run the .sh scripts, Windows the .bat scripts.
 # Pass options after `--`, for example: mise run install-cli -- --prefix /opt/streamer
 

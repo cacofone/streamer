@@ -1,0 +1,251 @@
+//! The HTTP side: the page, what it shows (as JSON, and as a stream of changes), and what it asks
+//! for, which goes to the player's loop as a [`Request`].
+
+use std::convert::Infallible;
+
+use axum::Router;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{MethodRouter, get, post};
+use futures_util::Stream;
+use serde::Deserialize;
+use streamer_core::playlist::{self, Station};
+use tokio::sync::{mpsc, watch};
+
+use crate::engine::Request;
+use crate::view::{StationRow, View};
+
+const INDEX_HTML: &str = include_str!("../assets/index.html");
+const APP_JS: &str = include_str!("../assets/app.js");
+const STYLE_CSS: &str = include_str!("../assets/style.css");
+
+/// The header that every request that changes something carries. A page of another site cannot
+/// send it without the browser asking this server first, which it does not answer: so only this
+/// page can control the player.
+pub const REQUEST_HEADER: &str = "x-streamer";
+
+/// What the handlers share.
+#[derive(Clone)]
+pub struct Shared {
+    pub requests: mpsc::Sender<Request>,
+    pub view: watch::Receiver<View>,
+    pub stations: watch::Receiver<Vec<Station>>,
+}
+
+/// The routes.
+pub fn router(shared: Shared) -> Router {
+    Router::new()
+        .route(
+            "/",
+            get(|| async { page(INDEX_HTML, "text/html; charset=utf-8") }),
+        )
+        .route(
+            "/app.js",
+            get(|| async { page(APP_JS, "text/javascript; charset=utf-8") }),
+        )
+        .route(
+            "/style.css",
+            get(|| async { page(STYLE_CSS, "text/css; charset=utf-8") }),
+        )
+        .route("/api/state", get(state))
+        .route("/api/events", get(events))
+        .route("/api/stations", get(stations))
+        .route("/api/play/{index}", post(play))
+        .route("/api/pause", simple(Request::PauseOrResume))
+        .route("/api/stop", simple(Request::Stop))
+        .route("/api/volume/up", simple(Request::VolumeUp))
+        .route("/api/volume/down", simple(Request::VolumeDown))
+        .route("/api/mute", simple(Request::ToggleMute))
+        .route("/api/cancel", simple(Request::CancelSwitch))
+        .route("/api/check", simple(Request::CheckAll))
+        .route("/api/check/{index}", post(check))
+        .route("/api/renderers/search", simple(Request::SearchAgain))
+        .route("/api/renderers/list", simple(Request::ListRenderers))
+        .route("/api/renderers/{index}", post(choose))
+        .with_state(shared)
+}
+
+fn page(body: &'static str, kind: &'static str) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, kind),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+async fn state(State(shared): State<Shared>) -> Response {
+    axum::Json(shared.view.borrow().clone()).into_response()
+}
+
+/// What the page shows, each time it changes, as server-sent events.
+async fn events(
+    State(shared): State<Shared>,
+) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
+    let mut view = shared.view;
+    // the first one is what is shown now
+    view.mark_changed();
+    let stream = futures_util::stream::unfold(view, |mut view| async move {
+        view.changed().await.ok()?;
+        let json = serde_json::to_string(&*view.borrow_and_update()).unwrap_or_default();
+        Some((Ok(SseEvent::default().data(json)), view))
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+#[derive(Deserialize)]
+struct Filter {
+    #[serde(default)]
+    filter: String,
+}
+
+/// The stations whose name contains `filter`.
+async fn stations(State(shared): State<Shared>, Query(query): Query<Filter>) -> Response {
+    let stations = shared.stations.borrow();
+    let rows: Vec<StationRow> = playlist::matching(&stations, &query.filter)
+        .into_iter()
+        .map(|index| StationRow::of(index, &stations[index]))
+        .collect();
+    axum::Json(rows).into_response()
+}
+
+/// The route of a request that needs nothing from the URL.
+fn simple(request: Request) -> MethodRouter<Shared> {
+    post(move |State(shared): State<Shared>, headers: HeaderMap| send(shared, headers, request))
+}
+
+async fn play(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Path(index): Path<usize>,
+) -> StatusCode {
+    send(shared, headers, Request::Play(index)).await
+}
+
+async fn check(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Path(index): Path<usize>,
+) -> StatusCode {
+    send(shared, headers, Request::Check(index)).await
+}
+
+async fn choose(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Path(index): Path<usize>,
+) -> StatusCode {
+    send(shared, headers, Request::ChooseRenderer(index)).await
+}
+
+/// Hands a request to the player's loop. What comes of it shows in the state.
+async fn send(shared: Shared, headers: HeaderMap, request: Request) -> StatusCode {
+    if !headers.contains_key(REQUEST_HEADER) {
+        return StatusCode::FORBIDDEN;
+    }
+    match shared.requests.send(request).await {
+        Ok(()) => StatusCode::ACCEPTED,
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request as HttpRequest;
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    fn station(name: &str) -> Station {
+        Station {
+            name: name.to_string(),
+            url: format!("http://example.org/{name}"),
+            ..Station::default()
+        }
+    }
+
+    fn app() -> (Router, mpsc::Receiver<Request>) {
+        let (requests, received) = mpsc::channel(8);
+        let (_, view) = watch::channel(View::default());
+        let (_, stations) =
+            watch::channel(vec![station("Jazz"), station("Rock"), station("Jazz Live")]);
+        (
+            router(Shared {
+                requests,
+                view,
+                stations,
+            }),
+            received,
+        )
+    }
+
+    async fn body(response: Response) -> String {
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_page_is_served() {
+        let (app, _) = app();
+        let response = app
+            .oneshot(HttpRequest::get("/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(body(response).await.contains("<title>"));
+    }
+
+    #[tokio::test]
+    async fn the_stations_are_filtered_by_name() {
+        let (app, _) = app();
+        let response = app
+            .oneshot(
+                HttpRequest::get("/api/stations?filter=jazz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let rows: serde_json::Value = serde_json::from_str(&body(response).await).unwrap();
+        let names: Vec<&str> = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["Jazz", "Jazz Live"]);
+        assert_eq!(rows[1]["index"], 2);
+    }
+
+    #[tokio::test]
+    async fn a_button_becomes_a_request_for_the_player() {
+        let (app, mut received) = app();
+        let response = app
+            .oneshot(
+                HttpRequest::post("/api/play/1")
+                    .header(REQUEST_HEADER, "1")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+        assert_eq!(received.recv().await, Some(Request::Play(1)));
+    }
+
+    #[tokio::test]
+    async fn a_request_without_the_header_of_the_page_is_refused() {
+        let (app, mut received) = app();
+        let response = app
+            .oneshot(HttpRequest::post("/api/stop").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(received.try_recv().is_err());
+    }
+}

@@ -131,6 +131,37 @@ pub fn describe(error: &StreamError) -> String {
     }
 }
 
+/// What a check of one station found, as a line: `Jazz FM: 24-bit/96 kHz, Ogg FLAC, song
+/// information: yes (Thompson Twins – Hold Me Now)`.
+pub fn summary(checked: &Checked) -> String {
+    let name = &checked.station.name;
+    match &checked.result {
+        Err(error) => format!("{name}: {}", describe(error)),
+        Ok(info) => {
+            let mut parts = Vec::new();
+            let quality = quality(info);
+            if !quality.is_empty() {
+                parts.push(quality);
+            }
+            parts.push(info.container.label().to_string());
+            match info.names_songs() {
+                Some(true) => {
+                    let song = info
+                        .track
+                        .as_ref()
+                        .and_then(crate::stream::TrackInfo::headline)
+                        .unwrap_or_default();
+                    parts.push(format!("song information: yes ({song})"));
+                }
+                Some(false) => parts.push("song information: none".to_string()),
+                // a kind of stream that is not looked at
+                None => parts.push("song information: not checked for this kind".to_string()),
+            }
+            format!("{name}: {}", parts.join(", "))
+        }
+    }
+}
+
 /// The playlist attributes to record for one station: the exact format in `tvg-desc` (FLAC
 /// only), `x-container`, `x-status` (`ok` or why not) and `x-checked`. A stream that could not
 /// be read only gets the status and the date: what was known stays.

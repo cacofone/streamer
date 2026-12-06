@@ -1,0 +1,156 @@
+//! The loop that owns the player: it takes what the page asks for, runs the player's commands
+//! through the core's [`Effects`], and publishes what the page shows after every change.
+
+use std::time::Duration;
+
+use streamer_core::player::{Command, Effects, Event, Player};
+use tokio::sync::{mpsc, watch};
+
+use crate::notice::event_text;
+use crate::view::{Cue, Extras, Notice, View};
+
+/// How often time moves on for the player (a station whose hand-over time has come) and the
+/// meters are read again.
+const CLOCK_EVERY: Duration = Duration::from_millis(100);
+
+/// What the page asks for. Every one is a call on the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Request {
+    /// Play the station with this index in the playlist.
+    Play(usize),
+    PauseOrResume,
+    Stop,
+    VolumeUp,
+    VolumeDown,
+    ToggleMute,
+    /// Give up the station that loads behind the one that plays.
+    CancelSwitch,
+    /// Check the stream of the station with this index.
+    Check(usize),
+    CheckAll,
+    /// Search for renderers from scratch.
+    SearchAgain,
+    /// Look for more renderers, while the list is looked at.
+    ListRenderers,
+    /// Control the renderer with this index.
+    ChooseRenderer(usize),
+}
+
+impl Request {
+    /// What the player does with it.
+    fn apply(self, player: &mut Player) -> Vec<Command> {
+        match self {
+            Request::Play(index) => player.play_index(index),
+            Request::PauseOrResume => player.pause_or_resume(),
+            Request::Stop => player.stop(),
+            Request::VolumeUp => player.volume_up(),
+            Request::VolumeDown => player.volume_down(),
+            Request::ToggleMute => player.toggle_mute(),
+            Request::CancelSwitch => player.cancel_switch(),
+            Request::Check(index) => player.check(&[index]),
+            Request::CheckAll => player.check_all(),
+            Request::SearchAgain => player.search_again(),
+            Request::ListRenderers => player.list_renderers(),
+            Request::ChooseRenderer(index) => player.choose_renderer(index),
+        }
+    }
+}
+
+/// What the loop publishes: what the page shows, and the stations, which change only after a
+/// check.
+pub struct Published {
+    pub view: watch::Sender<View>,
+    pub stations: watch::Sender<Vec<streamer_core::playlist::Station>>,
+}
+
+/// Runs the player until the page's side of `requests` is gone.
+pub async fn run(
+    mut player: Player,
+    mut effects: Effects,
+    mut requests: mpsc::Receiver<Request>,
+    published: Published,
+) {
+    let mut extras = Extras::default();
+    let mut counter = 0u64;
+    let mut pending = vec![player.first_command()];
+    let mut clock = tokio::time::interval(CLOCK_EVERY);
+    clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        effects.run(&mut player, std::mem::take(&mut pending));
+        for event in player.take_events() {
+            counter += 1;
+            match &event {
+                Event::Selected { index } => {
+                    extras.selected = Some(Cue {
+                        id: counter,
+                        index: *index,
+                    });
+                }
+                Event::Checked { .. } => {
+                    extras.stations_rev += 1;
+                    published.stations.send_replace(player.stations().to_vec());
+                }
+                _ => {}
+            }
+            if let Some(text) = event_text(&event) {
+                extras.notice = Some(Notice {
+                    id: counter,
+                    text,
+                    error: event.is_problem(),
+                });
+            }
+        }
+        player.sync_meters();
+        let view = View::of(&player, &extras);
+        published.view.send_if_modified(|shown| {
+            let changed = *shown != view;
+            if changed {
+                *shown = view;
+            }
+            changed
+        });
+        tokio::select! {
+            request = requests.recv() => match request {
+                Some(request) => pending = request.apply(&mut player),
+                None => return,
+            },
+            input = effects.next() => pending = effects.apply(&mut player, input),
+            _ = clock.tick() => player.tick(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use streamer_core::playlist::Station;
+
+    fn station(name: &str) -> Station {
+        Station {
+            name: name.to_string(),
+            url: format!("http://example.org/{name}"),
+            ..Station::default()
+        }
+    }
+
+    #[test]
+    fn a_request_without_a_renderer_does_nothing_but_say_so() {
+        let mut player = Player::new(vec![station("Jazz")], None);
+        *player.search_mut() = streamer_core::player::Search::Idle;
+        assert!(Request::Play(0).apply(&mut player).is_empty());
+        let events = player.take_events();
+        assert!(
+            matches!(events.as_slice(), [Event::NoRendererSelected]),
+            "{events:?}"
+        );
+    }
+
+    #[test]
+    fn a_check_asks_for_the_station_with_its_number() {
+        let mut player = Player::new(vec![station("Jazz"), station("Rock")], None);
+        assert_eq!(
+            Request::Check(1).apply(&mut player),
+            [Command::Check(vec![(2, station("Rock"))])]
+        );
+    }
+}

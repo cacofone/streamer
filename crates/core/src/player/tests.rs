@@ -1,0 +1,164 @@
+//! The player on its own, without a front end: what it asks for and what it tells. The terminal
+//! UI's tests go through it with keys as well.
+
+use super::*;
+use crate::upnp::{Service, ServiceKind, TransportState};
+
+fn station(name: &str) -> Station {
+    Station {
+        name: name.to_string(),
+        url: format!("http://example.org/{name}"),
+        ..Station::default()
+    }
+}
+
+fn renderer(name: &str, uuid: &str) -> Renderer {
+    let service = Service {
+        service_type: "urn:schemas-upnp-org:service:AVTransport:1".to_string(),
+        kind: ServiceKind::AVTransport,
+        version: 1,
+        service_id: String::new(),
+        scpd_url: "http://192.0.2.5/scpd".to_string(),
+        control_url: "http://192.0.2.5/ctl".to_string(),
+        event_sub_url: None,
+    };
+    Renderer {
+        name: name.to_string(),
+        model: None,
+        uuid: uuid.to_string(),
+        address: "192.0.2.5".to_string(),
+        location: "http://192.0.2.5/desc.xml".to_string(),
+        transport: crate::upnp::AvTransport::new(&service, "192.0.2.5").unwrap(),
+        volume: None,
+        connection: None,
+    }
+}
+
+fn status(state: TransportState) -> Msg {
+    Msg::Status {
+        uuid: "u1".to_string(),
+        result: Ok(Playing {
+            state,
+            ..Playing::default()
+        }),
+    }
+}
+
+fn player_with_renderer() -> Player {
+    let mut player = Player::new(vec![station("Jazz"), station("Rock")], None);
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    player.take_events();
+    player
+}
+
+#[test]
+fn nothing_is_played_without_a_renderer_and_the_front_end_is_told_why() {
+    let mut player = Player::new(vec![station("Jazz")], None);
+    assert!(player.play_index(0).is_empty());
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::StillSearching]
+    ));
+    *player.search_mut() = Search::Idle;
+    assert!(player.stop().is_empty());
+    let events = player.take_events();
+    assert!(matches!(events.as_slice(), [Event::NoRendererSelected]));
+    assert!(events[0].is_problem());
+}
+
+#[test]
+fn several_renderers_are_to_be_chosen_from_and_the_choice_is_read_at_once() {
+    let mut player = Player::new(vec![station("Jazz")], None);
+    player.on_msg(Msg::Scanned(Ok(vec![
+        renderer("A", "u1"),
+        renderer("B", "u2"),
+    ])));
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::ChooseRenderer]
+    ));
+    assert_eq!(player.choose_renderer(1), [Command::Refresh]);
+    assert_eq!(player.active_renderer().unwrap().name, "B");
+    assert!(player.choose_renderer(5).is_empty(), "no such renderer");
+}
+
+#[test]
+fn a_station_is_played_and_then_said_to_be_on_already() {
+    let mut player = player_with_renderer();
+    assert_eq!(player.play_index(1), [Command::Play(station("Rock"))]);
+    assert_eq!(player.starting_name(), Some("Rock"));
+    assert!(player.play_index(1).is_empty());
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::Already {
+            state: Already::Starting,
+            ..
+        }]
+    ));
+}
+
+#[test]
+fn the_station_started_last_starts_when_the_renderer_is_first_heard_and_is_selected() {
+    let saved = SavedStation {
+        name: "Rock".to_string(),
+        url: station("Rock").url,
+        state: SavedState::Playing,
+    };
+    let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
+        .with_saved_station(Some(saved), true);
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    assert_eq!(
+        player.on_msg(status(TransportState::Stopped)),
+        [Command::AutoPlay(station("Rock"))]
+    );
+    assert!(
+        player
+            .take_events()
+            .iter()
+            .any(|e| matches!(e, Event::Selected { index: 1 }))
+    );
+}
+
+#[test]
+fn pause_and_resume_follow_what_the_renderer_does() {
+    let mut player = player_with_renderer();
+    player.on_msg(status(TransportState::Playing));
+    assert_eq!(player.pause_action(), PauseAction::Pause);
+    assert_eq!(player.pause_or_resume(), [Command::Pause]);
+    player.on_msg(status(TransportState::Paused));
+    assert_eq!(player.pause_or_resume(), [Command::Resume]);
+    assert!(player.is_resuming());
+}
+
+#[test]
+fn a_cancel_does_nothing_when_nothing_loads_behind() {
+    let mut player = player_with_renderer();
+    assert!(player.cancel_switch().is_empty());
+    assert!(player.take_events().is_empty());
+}
+
+#[test]
+fn a_check_numbers_the_stations_as_the_playlist_does_and_runs_once_at_a_time() {
+    let mut player = player_with_renderer();
+    assert_eq!(
+        player.check_all(),
+        [Command::Check(vec![
+            (1, station("Jazz")),
+            (2, station("Rock"))
+        ])]
+    );
+    assert_eq!(player.checking(), Some((0, 2)));
+    assert!(player.check(&[0]).is_empty());
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::CheckRunning]
+    ));
+}
+
+#[test]
+fn the_volume_and_mute_are_asked_of_the_renderer() {
+    let mut player = player_with_renderer();
+    assert_eq!(player.volume_up(), [Command::Volume(VOLUME_STEP)]);
+    assert_eq!(player.volume_down(), [Command::Volume(-VOLUME_STEP)]);
+    assert_eq!(player.toggle_mute(), [Command::Mute(true)]);
+}

@@ -2,11 +2,10 @@
 //! stop and change the volume with the keyboard.
 //!
 //! This file holds the arguments and the start. The state and what the keys do are in [`app`],
-//! the drawing in [`ui`], the event loop in [`runtime`] and what the commands do on the network
-//! in [`effects`].
+//! the drawing in [`ui`] and the event loop in [`runtime`]. What plays and what the commands do
+//! on the network are the core's player.
 
 mod app;
-mod effects;
 mod glyphs;
 mod runtime;
 mod ui;

@@ -1,0 +1,427 @@
+// The page: it draws what the server says the player shows, and sends what is clicked. Nothing is
+// decided here: every button is a request to the player, and what comes of it arrives as a new
+// state.
+"use strict";
+
+const byId = (id) => document.getElementById(id);
+
+let view = null;
+let stations = [];
+let stationsRev = -1;
+let lastNotice = 0;
+let lastCue = 0;
+let noticeTimer = null;
+let speakersKey = "";
+let filterTimer = null;
+let layout = localStorage.getItem("layout") === "list" ? "list" : "grid";
+
+/** Sends a request to the player. The header tells the server it comes from this page. */
+async function send(path) {
+  try {
+    await fetch(path, { method: "POST", headers: { "x-streamer": "1" } });
+  } catch (error) {
+    showNotice({ id: -1, text: `The server cannot be reached: ${error}`, error: true });
+  }
+}
+
+// ---- the state ----
+
+function connect() {
+  const events = new EventSource("/api/events");
+  events.onmessage = (message) => draw(JSON.parse(message.data));
+  events.onerror = () => {
+    byId("search-status").textContent = "Reconnecting to the server...";
+  };
+}
+
+function draw(next) {
+  view = next;
+  document.body.classList.toggle("is-playing", view.now.state === "playing" && view.now.phase === "state");
+  drawSpeakers();
+  drawPlayer();
+  if (view.notice && view.notice.id !== lastNotice) {
+    lastNotice = view.notice.id;
+    showNotice(view.notice);
+  }
+  byId("checking").textContent = view.checking ? `${view.checking[0]}/${view.checking[1]}` : "";
+  byId("check-all").disabled = !!view.checking;
+  if (view.stations_rev !== stationsRev) {
+    stationsRev = view.stations_rev;
+    loadStations();
+  } else {
+    markPlaying();
+  }
+  if (view.selected && view.selected.id !== lastCue) {
+    lastCue = view.selected.id;
+    // the player chose this station by itself: it is shown, whatever the search
+    byId("filter").value = "";
+    loadStations(view.selected.index);
+  }
+}
+
+// ---- speakers ----
+
+function drawSpeakers() {
+  const active = view.renderers.find((r) => r.active);
+  let status = "";
+  if (view.search === "connecting") status = `Connecting to ${view.connecting_to}...`;
+  else if (view.search !== "idle") status = "Searching for speakers...";
+  else if (!view.renderers.length) status = "No speakers found";
+  byId("search-status").textContent = status;
+
+  const key = JSON.stringify([view.renderers, view.search]);
+  if (key !== speakersKey) {
+    speakersKey = key;
+    byId("speakers").replaceChildren(
+      ...view.renderers.map((r) => {
+        const item = document.createElement("li");
+        item.append(speakerButton(r, "speaker"));
+        return item;
+      }),
+    );
+    byId("pick-list").replaceChildren(...view.renderers.map((r) => speakerButton(r, "")));
+  }
+  // no speaker is in use: the page asks for one, as soon as there is one to pick
+  const ask = !active && view.renderers.length > 0;
+  byId("pick").hidden = !ask;
+}
+
+function speakerButton(renderer, className) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `${className}${renderer.active ? " active" : ""}`.trim();
+  if (className) {
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    const names = document.createElement("span");
+    names.className = "names";
+    const name = document.createElement("b");
+    name.textContent = renderer.name;
+    const where = document.createElement("small");
+    where.textContent = [renderer.model, renderer.address].filter(Boolean).join(" · ");
+    names.append(name, where);
+    button.append(dot, names);
+  } else {
+    button.textContent = renderer.name;
+  }
+  button.addEventListener("click", () => {
+    closeSide();
+    send(`/api/renderers/${renderer.index}`);
+  });
+  return button;
+}
+
+// ---- the player bar ----
+
+function drawPlayer() {
+  const now = view.now;
+  const hasRenderer = view.renderers.some((r) => r.active);
+  for (const id of ["pause", "stop", "volume-down", "volume-up", "mute"]) byId(id).disabled = !hasRenderer;
+
+  byId("spinner").hidden = !(now.phase === "loading" || now.phase === "resuming");
+  let title = "Nothing playing";
+  if (now.phase === "reading") title = "Reading the speaker...";
+  else if (now.phase === "none") title = hasRenderer ? "Nothing playing" : "Choose a speaker";
+  else if (now.title) title = now.title;
+  byId("title").textContent = title;
+
+  const track = now.phase === "loading" ? null : now.track;
+  const trackLine = track ? [track.headline, track.details].filter(Boolean).join(" · ") : "";
+  const time = now.position ? (now.duration ? `${now.position} / ${now.duration}` : now.position) : "";
+  byId("subtitle").textContent = trackLine || time || (now.container && now.quality ? `${now.container} · ${now.quality}` : "");
+
+  setArt(byId("np-art"), now.title || "", now.logo);
+
+  let word = "";
+  let kind = "";
+  if (now.phase === "loading") [word, kind] = ["Loading", "loading"];
+  else if (now.phase === "resuming") [word, kind] = ["Resuming", "resuming"];
+  else if (now.phase === "state") [word, kind] = [now.state || "", now.state || ""];
+  byId("state").textContent = word;
+  byId("state").className = `state ${kind}`;
+  byId("pause").firstElementChild.firstElementChild.setAttribute(
+    "href",
+    now.pause_action === "pause" ? "#i-pause" : "#i-play",
+  );
+  byId("pause").setAttribute("aria-label", now.pause_action === "pause" ? "Pause" : "Resume");
+
+  bar(byId("buffer-fill"), now.buffer, now.buffer == null ? null : bufferLevel(now.buffer));
+  byId("buffer-val").textContent = now.buffer == null ? "" : `${now.buffer}%`;
+
+  drawTags(now);
+  drawVolume(now);
+  drawNext(now);
+}
+
+function drawTags(now) {
+  const tags = [];
+  if (now.container) tags.push([now.container, ""]);
+  if (now.quality) {
+    for (const part of now.quality.split("|")) tags.push([part.trim(), "hi"]);
+  }
+  if (now.output) tags.push([`⮕ ${now.output}`, "out"]);
+  const spans = tags.map(([text, kind]) => {
+    const span = document.createElement("span");
+    span.className = `badge ${kind}`.trim();
+    span.textContent = text;
+    return span;
+  });
+  byId("tags").replaceChildren(...spans);
+  byId("tags").title = now.stream || "";
+}
+
+function drawVolume(now) {
+  const box = byId("volume");
+  box.classList.toggle("muted-on", now.muted);
+  bar(byId("volume-fill"), now.volume, null);
+  byId("volume-val").textContent = now.volume == null ? "" : now.muted ? "mute" : String(now.volume);
+  byId("mute").firstElementChild.firstElementChild.setAttribute("href", now.muted ? "#i-mute" : "#i-vol");
+  byId("mute").setAttribute("aria-label", now.muted ? "Unmute" : "Mute");
+}
+
+function drawNext(now) {
+  const next = now.next;
+  byId("next").hidden = !next;
+  if (!next) return;
+  const counting = next.plays_in != null;
+  byId("next-name").textContent = next.name;
+  bar(byId("next-fill"), counting ? 100 : next.buffer, null);
+  byId("next-count").textContent = counting ? `${next.plays_in}s` : "";
+  byId("cancel").hidden = !now.can_cancel;
+}
+
+/** Fills a bar `percent` wide; `level` colours it (a buffer is green when it is well filled). */
+function bar(fill, percent, level) {
+  fill.style.width = `${Math.max(0, Math.min(100, percent || 0))}%`;
+  fill.className = level || "";
+}
+
+function bufferLevel(percent) {
+  return percent >= 60 ? "good" : percent >= 30 ? "low" : "empty";
+}
+
+function showNotice(notice) {
+  const element = byId("notice");
+  element.textContent = notice.text;
+  element.className = `toast show${notice.error ? " error" : ""}`;
+  clearTimeout(noticeTimer);
+  // time to read it, longer for an error, then it fades
+  const hold = 3000 + 45 * notice.text.length + (notice.error ? 4000 : 0);
+  noticeTimer = setTimeout(() => element.classList.remove("show"), hold);
+}
+
+// ---- the stations ----
+
+/** Fetches the stations the search lets through; `show` is the index of one to bring into view. */
+async function loadStations(show) {
+  const filter = byId("filter").value;
+  try {
+    const response = await fetch(`/api/stations?filter=${encodeURIComponent(filter)}`);
+    stations = await response.json();
+  } catch {
+    return;
+  }
+  drawStations();
+  if (show != null) {
+    const card = document.querySelector(`.card[data-index="${show}"]`);
+    if (card) card.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+}
+
+function hue(text) {
+  let hash = 0;
+  for (const ch of text) hash = (hash * 31 + ch.codePointAt(0)) % 360;
+  return hash;
+}
+
+function initials(name) {
+  const words = name.replace(/[|·–-]/g, " ").split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || "?").slice(0, 2)).toUpperCase();
+}
+
+/** The artwork of a station: its logo over a colour made from its name, which shows without it. */
+function setArt(element, name, logo) {
+  element.style.setProperty("--hue", hue(name));
+  const mark = document.createElement("span");
+  mark.className = "initials";
+  mark.textContent = name ? initials(name) : "♪";
+  const parts = [mark];
+  if (logo) {
+    const image = document.createElement("img");
+    image.alt = "";
+    image.loading = "lazy";
+    image.referrerPolicy = "no-referrer";
+    image.src = logo;
+    // the colour and the initials show until the logo has arrived, or for good when it does not
+    image.className = "logo";
+    image.addEventListener("load", () => image.classList.add("loaded"));
+    image.addEventListener("error", () => image.remove());
+    parts.push(image);
+  }
+  element.replaceChildren(...parts);
+}
+
+function drawStations() {
+  const grid = byId("grid");
+  grid.className = `grid${layout === "list" ? " list" : ""}`;
+  grid.replaceChildren(...stations.map(card));
+  byId("count").textContent = `${stations.length} station${stations.length === 1 ? "" : "s"}`;
+  byId("nav-count").textContent = String(stations.length);
+  byId("empty").hidden = stations.length > 0;
+  markPlaying();
+}
+
+function card(station) {
+  const article = document.createElement("article");
+  article.className = "card";
+  article.dataset.index = station.index;
+  article.dataset.url = station.url;
+  article.title = station.url;
+
+  const art = document.createElement("div");
+  art.className = "art";
+  setArt(art, station.name, station.logo);
+  const eq = document.createElement("span");
+  eq.className = "eq";
+  eq.append(document.createElement("i"), document.createElement("i"), document.createElement("i"));
+  const play = document.createElement("button");
+  play.type = "button";
+  play.className = "play";
+  play.setAttribute("aria-label", `Play ${station.name}`);
+  play.innerHTML = '<svg><use href="#i-play"/></svg>';
+  art.append(eq, play);
+
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  const name = document.createElement("h3");
+  name.className = "name";
+  name.textContent = station.name;
+  const sub = document.createElement("p");
+  sub.className = "sub";
+  sub.textContent = station.container;
+  const badges = document.createElement("div");
+  badges.className = "badges";
+  for (const [text, kind] of [
+    [station.format, "hi"],
+    [station.rate, ""],
+    [station.songs === "yes" ? "♪ Track info" : "", "songs"],
+  ]) {
+    if (!text) continue;
+    const badge = document.createElement("span");
+    badge.className = `badge ${kind}`.trim();
+    badge.textContent = text;
+    badges.append(badge);
+  }
+  meta.append(name, sub, badges);
+
+  const check = document.createElement("button");
+  check.type = "button";
+  check.className = "check";
+  check.title = "Check this stream and record what is found";
+  check.setAttribute("aria-label", `Check ${station.name}`);
+  check.innerHTML = '<svg><use href="#i-check"/></svg>';
+
+  article.append(art, meta, check);
+  article.addEventListener("click", (event) => {
+    if (event.target.closest(".check")) {
+      send(`/api/check/${station.index}`);
+    } else {
+      send(`/api/play/${station.index}`);
+    }
+  });
+  return article;
+}
+
+function markPlaying() {
+  const url = view ? view.playing_url : null;
+  for (const element of byId("grid").children) {
+    element.classList.toggle("playing", !!url && element.dataset.url === url);
+  }
+}
+
+// ---- the side bar on small screens ----
+
+function openSide() {
+  byId("side").classList.add("open");
+  byId("scrim").hidden = false;
+  // the list is what has been found; one more search runs while it is open
+  send("/api/renderers/list");
+}
+
+function closeSide() {
+  byId("side").classList.remove("open");
+  byId("scrim").hidden = true;
+}
+
+// ---- wiring ----
+
+function setLayout(next) {
+  layout = next;
+  localStorage.setItem("layout", layout);
+  byId("view-grid").setAttribute("aria-pressed", String(layout === "grid"));
+  byId("view-list").setAttribute("aria-pressed", String(layout === "list"));
+  byId("grid").className = `grid${layout === "list" ? " list" : ""}`;
+}
+
+function wire() {
+  byId("pause").addEventListener("click", () => send("/api/pause"));
+  byId("stop").addEventListener("click", () => send("/api/stop"));
+  byId("volume-up").addEventListener("click", () => send("/api/volume/up"));
+  byId("volume-down").addEventListener("click", () => send("/api/volume/down"));
+  byId("mute").addEventListener("click", () => send("/api/mute"));
+  byId("cancel").addEventListener("click", () => send("/api/cancel"));
+  byId("check-all").addEventListener("click", () => send("/api/check"));
+  byId("search-again").addEventListener("click", () => send("/api/renderers/search"));
+  byId("open-side").addEventListener("click", openSide);
+  byId("close-side").addEventListener("click", closeSide);
+  byId("scrim").addEventListener("click", closeSide);
+  byId("view-grid").addEventListener("click", () => setLayout("grid"));
+  byId("view-list").addEventListener("click", () => setLayout("list"));
+  byId("filter").addEventListener("input", () => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(() => loadStations(), 120);
+  });
+  byId("filter").addEventListener("keydown", (event) => {
+    // Enter plays the first station that the search found
+    if (event.key === "Enter" && stations.length) {
+      send(`/api/play/${stations[0].index}`);
+      byId("filter").blur();
+    }
+  });
+  document.addEventListener("keydown", onKey);
+  setLayout(layout);
+}
+
+function onKey(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const typing = event.target === byId("filter");
+  if (event.key === "Escape") {
+    if (byId("side").classList.contains("open")) return closeSide();
+    if (view && view.now.can_cancel) return send("/api/cancel");
+    if (byId("filter").value) {
+      byId("filter").value = "";
+      loadStations();
+    }
+    byId("filter").blur();
+    return;
+  }
+  if (typing) return;
+  const actions = {
+    p: "/api/pause",
+    s: "/api/stop",
+    "+": "/api/volume/up",
+    "=": "/api/volume/up",
+    "-": "/api/volume/down",
+    m: "/api/mute",
+  };
+  if (event.key === "/") {
+    event.preventDefault();
+    byId("filter").focus();
+  } else if (actions[event.key]) {
+    send(actions[event.key]);
+  }
+}
+
+wire();
+loadStations();
+connect();

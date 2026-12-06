@@ -2,10 +2,9 @@
 //! the line of hints under the lists and the help box, so that they cannot disagree.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use streamer_core::playlist::Station;
+use streamer_core::player::{Command, PauseAction};
 
-use super::playback::{Already, Playback, Switch};
-use super::{App, Command, Overlay, Search, VOLUME_STEP};
+use super::{App, Overlay};
 
 /// What a key does in the list of stations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -285,7 +284,7 @@ pub fn key_hints(app: &App) -> Vec<(&'static str, String)> {
         Overlay::None | Overlay::Help => {
             let mut hints = Vec::new();
             // while a station loads behind the one that plays, Esc gives it up
-            if app.is_tuning() {
+            if app.player.is_tuning() {
                 hints.push(("Esc", "Cancel".to_string()));
             }
             for binding in BINDINGS {
@@ -295,7 +294,10 @@ pub fn key_hints(app: &App) -> Vec<(&'static str, String)> {
                 let text = match hint {
                     Hint::Text(text) => text.to_string(),
                     // `p` says what it does now: pause while playing, resume when paused
-                    Hint::PauseOrResume => capitalized(app.pause_key_action()),
+                    Hint::PauseOrResume => match app.player.pause_action() {
+                        PauseAction::Pause => "Pause".to_string(),
+                        PauseAction::Resume => "Resume".to_string(),
+                    },
                 };
                 hints.push((*key, text));
             }
@@ -304,22 +306,21 @@ pub fn key_hints(app: &App) -> Vec<(&'static str, String)> {
     }
 }
 
-fn capitalized(word: &str) -> String {
-    let mut chars = word.chars();
-    chars
-        .next()
-        .map(|first| first.to_uppercase().collect::<String>() + chars.as_str())
-        .unwrap_or_default()
-}
-
 /// Whether this is Ctrl-C.
 fn is_ctrl_c(key: KeyEvent) -> bool {
     key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c')
 }
 
 impl App {
-    /// Handles a key and returns what to do on the network.
+    /// Handles a key and returns what to do on the network. What the player tells meanwhile is
+    /// shown.
     pub fn on_key(&mut self, key: KeyEvent) -> Vec<Command> {
+        let commands = self.on_key_only(key);
+        self.show_events();
+        commands
+    }
+
+    fn on_key_only(&mut self, key: KeyEvent) -> Vec<Command> {
         // the help box takes every key: it closes, or quits, and nothing else happens behind it
         if self.overlay == Overlay::Help {
             self.on_help_key(key);
@@ -360,170 +361,75 @@ impl App {
 
     /// Does what a key of the list of stations stands for.
     fn on_intent(&mut self, intent: Intent) -> Vec<Command> {
+        let stations = self.player.stations();
         match intent {
             Intent::Quit => self.should_quit = true,
-            Intent::Up => self.list.move_selection(-1),
-            Intent::Down => self.list.move_selection(1),
-            Intent::PageUp => self.list.move_selection(-10),
-            Intent::PageDown => self.list.move_selection(10),
+            Intent::Up => self.list.move_selection(-1, stations),
+            Intent::Down => self.list.move_selection(1, stations),
+            Intent::PageUp => self.list.move_selection(-10, stations),
+            Intent::PageDown => self.list.move_selection(10, stations),
             Intent::First => self.list.reset(),
-            Intent::Last => self.list.select_last(),
+            Intent::Last => self.list.select_last(stations),
             Intent::Filter => self.overlay = Overlay::Filter,
             Intent::Help => self.overlay = Overlay::Help,
             Intent::Escape => return self.on_escape(),
             // the list is what the background searches have found; one more runs while it is open
             Intent::Devices => {
-                self.open_picker();
-                return self.search_in_background(true);
+                let commands = self.player.list_renderers();
+                if !self.player.renderers().is_empty() {
+                    self.overlay = Overlay::Picker(self.player.active().unwrap_or(0));
+                }
+                return commands;
             }
-            Intent::SearchAgain => {
-                self.search = Search::Scanning;
-                return vec![Command::Scan];
+            Intent::SearchAgain => return self.player.search_again(),
+            Intent::Check => {
+                return match self.list.selected_index(stations) {
+                    Some(index) => self.player.check(&[index]),
+                    None => Vec::new(),
+                };
             }
-            Intent::Check => return self.check(false),
-            Intent::CheckAll => return self.check(true),
-            Intent::Play => return self.with_renderer(App::play_selected),
-            Intent::PauseResume => return self.on_pause_key(),
-            Intent::Stop => return self.with_renderer(|_| vec![Command::Stop]),
-            Intent::VolumeUp => {
-                return self.with_renderer(|_| vec![Command::Volume(VOLUME_STEP)]);
+            Intent::CheckAll => return self.player.check_all(),
+            Intent::Play => {
+                let commands = match self.selected_station().cloned() {
+                    Some(station) => self.player.play(&station),
+                    None => Vec::new(),
+                };
+                return self.spin_from_start(commands);
             }
-            Intent::VolumeDown => {
-                return self.with_renderer(|_| vec![Command::Volume(-VOLUME_STEP)]);
+            Intent::PauseResume => {
+                let commands = self.player.pause_or_resume();
+                return self.spin_from_start(commands);
             }
-            Intent::Mute => {
-                let muted = self.playing.as_ref().and_then(|p| p.muted).unwrap_or(false);
-                return self.with_renderer(|_| vec![Command::Mute(!muted)]);
-            }
+            Intent::Stop => return self.player.stop(),
+            Intent::VolumeUp => return self.player.volume_up(),
+            Intent::VolumeDown => return self.player.volume_down(),
+            Intent::Mute => return self.player.toggle_mute(),
         }
         Vec::new()
+    }
+
+    /// A start or a resume shows the spinner from its first frame.
+    fn spin_from_start(&mut self, commands: Vec<Command>) -> Vec<Command> {
+        if !commands.is_empty() {
+            self.spinner_frame = 0;
+        }
+        commands
     }
 
     /// Esc: while a station loads behind the one that plays it gives it up, otherwise it clears
     /// the filter.
     fn on_escape(&mut self) -> Vec<Command> {
-        if self.is_tuning() {
-            return self.cancel_switch();
+        if self.player.is_tuning() {
+            return self.player.cancel_switch();
         }
         self.list.filter.clear();
         self.list.reset();
         Vec::new()
     }
 
-    /// Enter: starts the selected station, unless it is on already.
-    fn play_selected(&mut self) -> Vec<Command> {
-        // the station that is already playing (or starting, or being resumed) is not started
-        // again: the user is told on the status line, and nothing happens
-        if let Some(station) = self.list.selected_station()
-            && let Some(state) = self.already(station)
-        {
-            // the station that loads behind the one that plays: Enter does not wait for its
-            // buffer to fill
-            if state == Already::Starting
-                && let Playback::Switching(Switch {
-                    incoming,
-                    handover: None,
-                    ..
-                }) = &self.playback
-                && let Some(live) = &incoming.live
-            {
-                live.release();
-                let text = format!("Going over to {} now", station.name);
-                self.info(text);
-                return Vec::new();
-            }
-            let text = format!("{} is already {}", station.name, state.word());
-            self.info(text);
-            return Vec::new();
-        }
-        if self.plays_in().is_some() {
-            // the stream has gone over already: the old station is only played out
-            self.info("Going over to the new station: wait a moment");
-            return Vec::new();
-        }
-        self.list
-            .selected_station()
-            .cloned()
-            .map(|station| self.start(station))
-            .into_iter()
-            .collect()
-    }
-
-    /// `p` pauses what plays and resumes what is paused. The space bar does nothing: it felt like
-    /// it started the highlighted station, not like a pause.
-    fn on_pause_key(&mut self) -> Vec<Command> {
-        // a station that was left paused has nothing loaded: it is started, from live
-        if let Playback::Held(url) = &self.playback
-            && let Some(station) = self.list.stations.iter().find(|s| s.url == *url).cloned()
-        {
-            return self.with_renderer(|app| vec![app.start(station)]);
-        }
-        match self.playback {
-            // nothing to pause or resume yet
-            Playback::Starting { .. } => return Vec::new(),
-            Playback::Resuming => {
-                // a second resume would start the stream again while it is starting again
-                self.info("Already resuming");
-                return Vec::new();
-            }
-            _ => {}
-        }
-        let command = if self.is_playing() {
-            Command::Pause
-        } else {
-            Command::Resume
-        };
-        self.with_renderer(|app| {
-            // a resume shows "Resuming" next to the spinner, with the details staying
-            if command == Command::Resume && !matches!(app.playback, Playback::Switching(_)) {
-                app.playback = Playback::Resuming;
-            }
-            app.spinner_frame = 0;
-            vec![command]
-        })
-    }
-
-    /// Starts a check of the selected station, or of all stations.
-    fn check(&mut self, all: bool) -> Vec<Command> {
-        if self.checking.is_some() {
-            self.info("A check is already running");
-            return Vec::new();
-        }
-        let stations: Vec<(usize, Station)> = if all {
-            self.list
-                .stations
-                .iter()
-                .cloned()
-                .enumerate()
-                .map(|(i, s)| (i + 1, s))
-                .collect()
-        } else {
-            let visible = self.list.visible();
-            match visible.get(self.list.selected) {
-                Some(&i) => vec![(i + 1, self.list.stations[i].clone())],
-                None => return Vec::new(),
-            }
-        };
-        self.checking = Some((0, stations.len()));
-        vec![Command::Check(stations)]
-    }
-
-    /// Runs `commands` only when a renderer is chosen; otherwise says what to do.
-    fn with_renderer(&mut self, commands: impl FnOnce(&mut App) -> Vec<Command>) -> Vec<Command> {
-        if self.active_renderer().is_none() {
-            if self.search == Search::Idle {
-                self.error("No renderer selected: press d to choose one, or r to search again");
-            } else {
-                self.info("Still searching for renderers...");
-            }
-            return Vec::new();
-        }
-        commands(self)
-    }
-
     /// The renderer list: it moves, closes, or picks.
     fn on_picker_key(&mut self, key: KeyEvent, row: usize) -> Vec<Command> {
-        let last = self.renderers.len().saturating_sub(1);
+        let last = self.player.renderers().len().saturating_sub(1);
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => {
                 self.overlay = Overlay::Picker(row.saturating_sub(1));
@@ -534,17 +440,7 @@ impl App {
             KeyCode::Esc | KeyCode::Char('q' | 'd') => self.overlay = Overlay::None,
             KeyCode::Enter => {
                 self.overlay = Overlay::None;
-                if self.active != Some(row) {
-                    self.active = Some(row);
-                    self.playing = None;
-                    self.session = None;
-                    // what was being started belonged to the renderer that was left; a station
-                    // left paused is shown on the new one as well
-                    if !matches!(self.playback, Playback::Held(_)) {
-                        self.playback = Playback::Idle;
-                    }
-                }
-                return vec![Command::Refresh];
+                return self.player.choose_renderer(row);
             }
             _ => {}
         }
@@ -553,13 +449,14 @@ impl App {
 
     /// The filter: letters go to it, the arrow keys move.
     fn on_filter_key(&mut self, key: KeyEvent) {
+        let stations = self.player.stations();
         match key.code {
             // the list can be walked while typing: letters go to the filter, so only the
             // arrow keys move
-            KeyCode::Up => self.list.move_selection(-1),
-            KeyCode::Down => self.list.move_selection(1),
-            KeyCode::PageUp => self.list.move_selection(-10),
-            KeyCode::PageDown => self.list.move_selection(10),
+            KeyCode::Up => self.list.move_selection(-1, stations),
+            KeyCode::Down => self.list.move_selection(1, stations),
+            KeyCode::PageUp => self.list.move_selection(-10, stations),
+            KeyCode::PageDown => self.list.move_selection(10, stations),
             KeyCode::Enter => self.overlay = Overlay::None,
             KeyCode::Esc => {
                 self.overlay = Overlay::None;

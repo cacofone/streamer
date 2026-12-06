@@ -1,0 +1,742 @@
+//! The player: what a front end controls. It keeps the renderers that were found and the one in
+//! use, the stations, what is being started on the renderer and what the renderer said last, and
+//! it decides what happens when the user asks for something or when an answer comes back.
+//!
+//! A front end (the terminal UI, the web interface) only turns what the user does into calls
+//! here, and shows the state and the [`Event`]s. Nothing in here draws or reads keys, and nothing
+//! in here touches the network either: every call answers with [`Command`]s, which [`Effects`]
+//! runs, and their answers come back as [`Msg`]s to [`Player::on_msg`]. That keeps all of it
+//! testable without a renderer.
+//!
+//! The parts: the state and the user's actions are here, the starting and switching of stations
+//! in `playback`, the answers in `messages`, the events in `events` and the network side in
+//! `effects`.
+
+mod effects;
+mod events;
+mod messages;
+mod playback;
+#[cfg(test)]
+mod tests;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crate::config::{SavedRenderer, SavedState, SavedStation};
+use crate::playlist::Station;
+use crate::renderer::Renderer;
+use crate::session::PcmSession;
+use crate::stream::TrackInfo;
+use crate::stream::live::LiveStatus;
+
+pub use effects::{Effects, Input};
+pub use events::{Event, SaveTarget};
+pub use messages::{Action, Done, Failure, Msg, Playing, SwitchFailure};
+pub use playback::{Already, Handover, Incoming, Playback, Switch};
+
+/// How much one step of the volume changes it.
+pub const VOLUME_STEP: i16 = 1;
+
+/// How often a search runs in the background while nothing else asks for one.
+const BACKGROUND_SCAN_EVERY: Duration = Duration::from_secs(60);
+
+/// Something to do on the network. [`Effects`] runs it and answers with a [`Msg`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// Search for renderers.
+    Scan,
+    /// Find the renderer that was used last at the address saved for it, without searching.
+    Connect(SavedRenderer),
+    /// Load a station and play it.
+    Play(Station),
+    /// Load a station and play it as the program starts, trying again when the renderer was
+    /// not ready (it may have been asleep).
+    AutoPlay(Station),
+    /// Start a station while another one plays: it is fetched behind the one that plays, and
+    /// the stream goes over to it when it is ready.
+    Switch(Station),
+    /// Give up the station that is loading behind the one that plays.
+    CancelSwitch,
+    /// Pause.
+    Pause,
+    /// Resume what is loaded.
+    Resume,
+    /// Stop.
+    Stop,
+    /// Change the volume by this much.
+    Volume(i16),
+    /// Mute (`true`) or unmute.
+    Mute(bool),
+    /// Read the state of the renderer.
+    Refresh,
+    /// Look at the real streams of these stations (with their numbers in the playlist) and
+    /// record what is found in the playlist.
+    Check(Vec<(usize, Station)>),
+}
+
+impl Command {
+    /// Whether this command replaces what an automatic start that waits to try again would do:
+    /// the user has started or stopped something meanwhile, so that start must not come back.
+    pub fn replaces_automatic_start(&self) -> bool {
+        matches!(
+            self,
+            Command::Play(_)
+                | Command::AutoPlay(_)
+                | Command::Switch(_)
+                | Command::CancelSwitch
+                | Command::Stop
+        )
+    }
+
+    /// Whether this is a start that the program makes by itself, and can be taken back by
+    /// [`Command::replaces_automatic_start`].
+    pub fn is_automatic(&self) -> bool {
+        matches!(self, Command::AutoPlay(_) | Command::Switch(_))
+    }
+}
+
+/// Where the player is in finding renderers.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Search {
+    /// The saved renderer is being waited for at its saved address (its name), before any search.
+    Connecting(String),
+    /// A search runs, and the renderer in use is not known before it ends.
+    Scanning,
+    /// A search runs after the saved renderer was reached directly: what it finds is added to
+    /// the list, and the renderer in use stays as it is.
+    Merging,
+    /// Nothing is looked for.
+    #[default]
+    Idle,
+}
+
+/// What the pause button does now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PauseAction {
+    /// The renderer plays: it pauses.
+    Pause,
+    /// The renderer does not play: it resumes.
+    Resume,
+}
+
+/// The player: the renderers, the stations, what plays, and what to do next.
+pub struct Player {
+    stations: Vec<Station>,
+    renderers: Vec<Renderer>,
+    /// Index into `renderers` of the renderer being controlled.
+    active: Option<usize>,
+    search: Search,
+    /// What is being started on the renderer.
+    playback: Playback,
+    /// What the renderer said last.
+    playing: Option<Playing>,
+    /// How full the buffer of the station is. Read again by [`Player::sync_meters`].
+    buffer: Option<LiveStatus>,
+    /// The song that is heard, from the session. Read again by [`Player::sync_meters`], because
+    /// a song changes at a moment of its own.
+    track: Option<TrackInfo>,
+    /// A check of streams is running: (done, total).
+    checking: Option<(usize, usize)>,
+    /// The stream the renderer is played to, kept for as long as it plays. Every station goes
+    /// through it, so the renderer's own report never says which one is heard.
+    session: Option<Arc<PcmSession>>,
+    /// What happened, for the front end to show; taken by [`Player::take_events`].
+    events: Vec<Event>,
+    /// Set when the renderer's state should be read again at once.
+    refresh_wanted: bool,
+    /// A read of the renderer's state is under way: another is not started meanwhile.
+    refresh_in_flight: bool,
+    /// The configuration file, which keeps the renderer and the station that were used last.
+    config_path: Option<PathBuf>,
+    /// A renderer that was asked for by name or uuid.
+    device_hint: Option<String>,
+    /// The renderer that the configuration file holds (the one that was used last).
+    saved: Option<SavedRenderer>,
+    /// When a search last started, for the one that runs now and then in the background.
+    last_scan: Instant,
+    /// The station that the configuration file holds (the one started last).
+    saved_station: Option<SavedStation>,
+    /// The address of the station to start when the renderer's state is first known, if it is
+    /// not playing anything then: the one that was started last.
+    autostart: Option<(String, SavedState)>,
+    /// The address of the station that was started last from here.
+    last_started: Option<String>,
+    /// What that station was doing last, as far as this program knows.
+    station_state: SavedState,
+}
+
+impl Player {
+    /// A new player. `device_hint` picks the renderer without asking once it is found.
+    pub fn new(stations: Vec<Station>, device_hint: Option<String>) -> Player {
+        Player {
+            stations,
+            renderers: Vec::new(),
+            active: None,
+            search: Search::Scanning,
+            playback: Playback::Idle,
+            playing: None,
+            buffer: None,
+            track: None,
+            checking: None,
+            session: None,
+            events: Vec::new(),
+            refresh_wanted: false,
+            refresh_in_flight: false,
+            config_path: None,
+            device_hint,
+            saved: None,
+            last_scan: Instant::now(),
+            saved_station: None,
+            autostart: None,
+            last_started: None,
+            station_state: SavedState::Playing,
+        }
+    }
+
+    /// Tells the player where the configuration file is: what is learned about the renderer and
+    /// the station in use is written there by [`Player::save_config`].
+    pub fn with_config_path(mut self, path: Option<PathBuf>) -> Player {
+        self.config_path = path;
+        self
+    }
+
+    /// Tells the player about the renderer that was used last (from the configuration file).
+    /// Unless a renderer was asked for by name, it is looked for at its saved address first,
+    /// which takes a moment where a search takes seconds.
+    pub fn with_saved_renderer(mut self, saved: Option<SavedRenderer>) -> Player {
+        if self.device_hint.is_none()
+            && let Some(saved) = &saved
+        {
+            self.search = Search::Connecting(saved.name.clone());
+        }
+        self.saved = saved;
+        self
+    }
+
+    /// Tells the player about the station that was started last (from the configuration file).
+    /// With `start` it is started again, once the renderer's state is first known and shows that
+    /// it is not playing something else.
+    pub fn with_saved_station(mut self, saved: Option<SavedStation>, start: bool) -> Player {
+        if start {
+            self.autostart = saved.as_ref().map(|s| (s.url.clone(), s.state));
+        }
+        self.saved_station = saved;
+        self
+    }
+
+    /// What to do first: find the saved renderer, or else search.
+    pub fn first_command(&self) -> Command {
+        match (&self.search, &self.saved) {
+            (Search::Connecting(_), Some(saved)) => Command::Connect(saved.clone()),
+            _ => Command::Scan,
+        }
+    }
+
+    // ---- what the front end shows ----
+
+    /// The stations of the playlist, with what checks have found.
+    pub fn stations(&self) -> &[Station] {
+        &self.stations
+    }
+
+    /// The renderers that were found.
+    pub fn renderers(&self) -> &[Renderer] {
+        &self.renderers
+    }
+
+    /// The index in [`Player::renderers`] of the renderer being controlled.
+    pub fn active(&self) -> Option<usize> {
+        self.active
+    }
+
+    /// The renderer being controlled.
+    pub fn active_renderer(&self) -> Option<&Renderer> {
+        self.active.and_then(|i| self.renderers.get(i))
+    }
+
+    /// Where the player is in finding renderers.
+    pub fn search(&self) -> &Search {
+        &self.search
+    }
+
+    /// Whether a search for renderers is running now.
+    pub fn is_searching(&self) -> bool {
+        self.search != Search::Idle
+    }
+
+    /// What is being started on the renderer.
+    pub fn playback(&self) -> &Playback {
+        &self.playback
+    }
+
+    /// What the renderer is doing, as it was read last (with the station that this program put
+    /// in its stream).
+    pub fn playing(&self) -> Option<&Playing> {
+        self.playing.as_ref()
+    }
+
+    /// How full the buffer of the station is, as of the last [`Player::sync_meters`].
+    pub fn buffer(&self) -> Option<&LiveStatus> {
+        self.buffer.as_ref()
+    }
+
+    /// The song from the stream of this program, as of the last [`Player::sync_meters`]. See
+    /// [`Player::current_track`] for the song to show.
+    pub fn track(&self) -> Option<&TrackInfo> {
+        self.track.as_ref()
+    }
+
+    /// The stream the renderer is played to, while one plays.
+    pub fn session(&self) -> Option<&Arc<PcmSession>> {
+        self.session.as_ref()
+    }
+
+    /// A check of streams that is running: how many are done, of how many.
+    pub fn checking(&self) -> Option<(usize, usize)> {
+        self.checking
+    }
+
+    /// The address of the station that was started last from here.
+    pub fn last_started(&self) -> Option<&str> {
+        self.last_started.as_deref()
+    }
+
+    /// Whether the renderer is muted, as it was read last.
+    pub fn is_muted(&self) -> bool {
+        self.playing.as_ref().and_then(|p| p.muted).unwrap_or(false)
+    }
+
+    /// What happened since the last call, oldest first, for the front end to show.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    pub(crate) fn emit(&mut self, event: Event) {
+        self.events.push(event);
+    }
+
+    // ---- what the user does ----
+
+    /// Starts this station, unless it is on already; while it loads behind the one that plays, a
+    /// second ask goes over to it without waiting for its buffer to fill.
+    pub fn play(&mut self, station: &Station) -> Vec<Command> {
+        let station = station.clone();
+        self.with_renderer(|player| player.play_now(station))
+    }
+
+    /// Starts the station with this index in [`Player::stations`].
+    pub fn play_index(&mut self, index: usize) -> Vec<Command> {
+        match self.stations.get(index).cloned() {
+            Some(station) => self.play(&station),
+            None => Vec::new(),
+        }
+    }
+
+    fn play_now(&mut self, station: Station) -> Vec<Command> {
+        // the station that is already playing (or starting, or being resumed) is not started
+        // again: the user is told, and nothing happens
+        if let Some(state) = self.already(&station) {
+            // the station that loads behind the one that plays: a second ask does not wait for
+            // its buffer to fill
+            if state == Already::Starting
+                && let Playback::Switching(Switch {
+                    incoming,
+                    handover: None,
+                    ..
+                }) = &self.playback
+                && let Some(live) = &incoming.live
+            {
+                live.release();
+                self.emit(Event::GoingOverNow {
+                    station: station.name,
+                });
+                return Vec::new();
+            }
+            self.emit(Event::Already {
+                station: station.name,
+                state,
+            });
+            return Vec::new();
+        }
+        if self.plays_in().is_some() {
+            // the stream has gone over already: the old station is only played out
+            self.emit(Event::HandoverUnderway);
+            return Vec::new();
+        }
+        vec![self.start(station)]
+    }
+
+    /// Pauses what plays and resumes what is paused. A station that was left paused when the
+    /// program was left last is started, from live.
+    pub fn pause_or_resume(&mut self) -> Vec<Command> {
+        if let Playback::Held(url) = &self.playback
+            && let Some(station) = self.stations.iter().find(|s| s.url == *url).cloned()
+        {
+            return self.with_renderer(|player| vec![player.start(station)]);
+        }
+        match self.playback {
+            // nothing to pause or resume yet
+            Playback::Starting { .. } => return Vec::new(),
+            Playback::Resuming => {
+                // a second resume would start the stream again while it is starting again
+                self.emit(Event::AlreadyResuming);
+                return Vec::new();
+            }
+            _ => {}
+        }
+        let command = match self.pause_action() {
+            PauseAction::Pause => Command::Pause,
+            PauseAction::Resume => Command::Resume,
+        };
+        self.with_renderer(|player| {
+            if command == Command::Resume && !matches!(player.playback, Playback::Switching(_)) {
+                player.playback = Playback::Resuming;
+            }
+            vec![command]
+        })
+    }
+
+    /// What [`Player::pause_or_resume`] does now.
+    pub fn pause_action(&self) -> PauseAction {
+        if self.is_playing() {
+            PauseAction::Pause
+        } else {
+            PauseAction::Resume
+        }
+    }
+
+    /// Stops.
+    pub fn stop(&mut self) -> Vec<Command> {
+        self.with_renderer(|_| vec![Command::Stop])
+    }
+
+    /// Turns the volume up by one step.
+    pub fn volume_up(&mut self) -> Vec<Command> {
+        self.with_renderer(|_| vec![Command::Volume(VOLUME_STEP)])
+    }
+
+    /// Turns the volume down by one step.
+    pub fn volume_down(&mut self) -> Vec<Command> {
+        self.with_renderer(|_| vec![Command::Volume(-VOLUME_STEP)])
+    }
+
+    /// Mutes the renderer, or unmutes it when it is muted.
+    pub fn toggle_mute(&mut self) -> Vec<Command> {
+        let muted = self.is_muted();
+        self.with_renderer(|_| vec![Command::Mute(!muted)])
+    }
+
+    /// Gives up the station that loads behind the one that plays, which goes on. Nothing happens
+    /// when no station loads behind it.
+    pub fn cancel_switch(&mut self) -> Vec<Command> {
+        if !self.is_tuning() {
+            return Vec::new();
+        }
+        self.playback = Playback::Idle;
+        self.emit(Event::SwitchCancelled);
+        vec![Command::CancelSwitch]
+    }
+
+    /// Checks the streams of the stations with these indices in [`Player::stations`], and
+    /// records what is found in the playlist.
+    pub fn check(&mut self, indices: &[usize]) -> Vec<Command> {
+        if self.checking.is_some() {
+            self.emit(Event::CheckRunning);
+            return Vec::new();
+        }
+        let stations: Vec<(usize, Station)> = indices
+            .iter()
+            .filter_map(|&i| self.stations.get(i).map(|s| (i + 1, s.clone())))
+            .collect();
+        if stations.is_empty() {
+            return Vec::new();
+        }
+        self.checking = Some((0, stations.len()));
+        vec![Command::Check(stations)]
+    }
+
+    /// Checks the streams of every station.
+    pub fn check_all(&mut self) -> Vec<Command> {
+        let all: Vec<usize> = (0..self.stations.len()).collect();
+        self.check(&all)
+    }
+
+    /// Searches for renderers again, from scratch.
+    pub fn search_again(&mut self) -> Vec<Command> {
+        self.search = Search::Scanning;
+        vec![Command::Scan]
+    }
+
+    /// The renderers are about to be chosen from: they are listed as they are known, and one more
+    /// search runs meanwhile, which adds to the list. Says so when there are none to choose from.
+    pub fn list_renderers(&mut self) -> Vec<Command> {
+        if self.renderers.is_empty() {
+            self.emit(if self.search == Search::Idle {
+                Event::NoRenderers
+            } else {
+                Event::StillSearching
+            });
+            return Vec::new();
+        }
+        self.search_in_background(true)
+    }
+
+    /// Controls the renderer with this index in [`Player::renderers`] from now on.
+    pub fn choose_renderer(&mut self, index: usize) -> Vec<Command> {
+        if index >= self.renderers.len() {
+            return Vec::new();
+        }
+        if self.active != Some(index) {
+            self.active = Some(index);
+            self.playing = None;
+            self.session = None;
+            // what was being started belonged to the renderer that was left; a station left
+            // paused is shown on the new one as well
+            if !matches!(self.playback, Playback::Held(_)) {
+                self.playback = Playback::Idle;
+            }
+        }
+        vec![Command::Refresh]
+    }
+
+    /// Runs `commands` only when a renderer is chosen; otherwise says why nothing happens.
+    fn with_renderer(
+        &mut self,
+        commands: impl FnOnce(&mut Player) -> Vec<Command>,
+    ) -> Vec<Command> {
+        if self.active_renderer().is_none() {
+            self.emit(if self.search == Search::Idle {
+                Event::NoRendererSelected
+            } else {
+                Event::StillSearching
+            });
+            return Vec::new();
+        }
+        commands(self)
+    }
+
+    // ---- what the loop does ----
+
+    /// Decides which of the commands that are due are run: a station that went over by itself
+    /// is read from the renderer at once, and a read that is under way is not asked for again.
+    pub fn admit(&mut self, mut commands: Vec<Command>) -> Vec<Command> {
+        if std::mem::take(&mut self.refresh_wanted) {
+            commands.push(Command::Refresh);
+        }
+        commands.retain(|command| {
+            if *command != Command::Refresh {
+                return true;
+            }
+            !std::mem::replace(&mut self.refresh_in_flight, true)
+        });
+        commands
+    }
+
+    /// Moves time on: a station whose hand-over time has come is shown as the one that plays.
+    /// Call it often (ten times a second) while [`Player::plays_in`] is some.
+    pub fn tick(&mut self) {
+        if self.plays_in().is_some_and(|left| left.is_zero()) {
+            self.flush_handover("timer");
+        }
+    }
+
+    /// Reads the state of the buffers and the song again, before they are shown: the buffer fills
+    /// and drains all the time.
+    pub fn sync_meters(&mut self) {
+        let loading = match &self.playback {
+            Playback::Starting { loading, .. } => loading.as_ref(),
+            _ => None,
+        };
+        self.buffer = self
+            .session
+            .as_ref()
+            .map(|session| session.status())
+            .or_else(|| loading.map(|live| live.status()));
+        if let Playback::Switching(switch) = &mut self.playback {
+            let incoming = &mut switch.incoming;
+            incoming.buffer = incoming.live.as_ref().map(|live| live.status());
+        }
+        // While a station loads behind the one that plays, and until it is heard, the song of the
+        // old one stays. The song is read from the relay's timeline, which runs ahead of the
+        // clock when the renderer takes a new connection's first seconds at once, so it would
+        // clear the song before the station changes.
+        if !matches!(self.playback, Playback::Switching(_)) {
+            self.track = self.session.as_ref().and_then(|session| session.track());
+        }
+    }
+
+    /// Writes the renderer and the station in use into the configuration file, when they are not
+    /// what it says already, so that the next start finds them without a search. A failure is
+    /// told as an [`Event::SaveFailed`].
+    pub fn save_config(&mut self) {
+        let Some(path) = self.config_path.clone() else {
+            return;
+        };
+        if let Some(saved) = self.renderer_to_save()
+            && let Err(error) = crate::config::save_renderer(&path, &saved)
+        {
+            tracing::debug!(%error, "the configuration could not be written");
+            self.emit(Event::SaveFailed {
+                what: SaveTarget::Renderer,
+                error: error.to_string(),
+            });
+        }
+        if let Some(saved) = self.station_to_save()
+            && let Err(error) = crate::config::save_station(&path, &saved)
+        {
+            tracing::debug!(%error, "the configuration could not be written");
+            self.emit(Event::SaveFailed {
+                what: SaveTarget::Station,
+                error: error.to_string(),
+            });
+        }
+    }
+
+    /// The station to write into the configuration file: the one that was started last, and what
+    /// it is doing, when the file does not say so. Asking again gives `None` until another
+    /// station is started.
+    pub fn station_to_save(&mut self) -> Option<SavedStation> {
+        let url = self.last_started.as_ref()?;
+        let name = self
+            .stations
+            .iter()
+            .find(|s| &s.url == url)
+            .map_or_else(|| url.clone(), |s| s.name.clone());
+        let saved = SavedStation {
+            name,
+            url: url.clone(),
+            state: self.station_state,
+        };
+        if self.saved_station.as_ref() == Some(&saved) {
+            return None;
+        }
+        self.saved_station = Some(saved.clone());
+        Some(saved)
+    }
+
+    /// The renderer to write into the configuration file, when the one in use is not what the
+    /// file says. Asking again gives `None` until the renderer changes.
+    pub fn renderer_to_save(&mut self) -> Option<SavedRenderer> {
+        let active = self.active_renderer()?;
+        let now = SavedRenderer {
+            name: active.name.clone(),
+            uuid: active.uuid.clone(),
+            location: active.location.clone(),
+        };
+        if self.saved.as_ref() == Some(&now) {
+            return None;
+        }
+        self.saved = Some(now.clone());
+        Some(now)
+    }
+
+    /// Whether the renderers are due to be looked for again in the background, and if so, marks
+    /// the search as running. It adds to the list and takes nothing away, so renderers that were
+    /// found stay known.
+    pub fn background_scan_due(&mut self) -> bool {
+        !self.search_in_background(false).is_empty()
+    }
+
+    /// A search in the background, unless one runs. `now` is for the user's ask; without it the
+    /// search waits for its time.
+    fn search_in_background(&mut self, now: bool) -> Vec<Command> {
+        let waiting = !now && self.last_scan.elapsed() < BACKGROUND_SCAN_EVERY;
+        if self.active.is_none() || self.search != Search::Idle || waiting {
+            return Vec::new();
+        }
+        self.search = Search::Merging;
+        self.last_scan = Instant::now();
+        vec![Command::Scan]
+    }
+
+    /// The renderer to use without asking: the one asked for by name, or the only one.
+    fn choose_without_asking(&self) -> Option<usize> {
+        if let Some(hint) = &self.device_hint {
+            return self.renderers.iter().position(|r| r.matches(hint));
+        }
+        (self.renderers.len() == 1).then_some(0)
+    }
+}
+
+/// Ways into the state of a [`Player`] that only tests of front ends need, to show a state
+/// without going through the network. Not for anything else.
+#[cfg(any(test, feature = "testing"))]
+#[allow(missing_docs)]
+impl Player {
+    pub fn playing_mut(&mut self) -> &mut Option<Playing> {
+        &mut self.playing
+    }
+    pub fn track_mut(&mut self) -> &mut Option<TrackInfo> {
+        &mut self.track
+    }
+    pub fn buffer_mut(&mut self) -> &mut Option<LiveStatus> {
+        &mut self.buffer
+    }
+    pub fn session_mut(&mut self) -> &mut Option<Arc<PcmSession>> {
+        &mut self.session
+    }
+    pub fn search_mut(&mut self) -> &mut Search {
+        &mut self.search
+    }
+    pub fn renderers_mut(&mut self) -> &mut Vec<Renderer> {
+        &mut self.renderers
+    }
+    pub fn active_mut(&mut self) -> &mut Option<usize> {
+        &mut self.active
+    }
+    pub fn checking_mut(&mut self) -> &mut Option<(usize, usize)> {
+        &mut self.checking
+    }
+    pub fn stations_mut(&mut self) -> &mut Vec<Station> {
+        &mut self.stations
+    }
+    pub fn playback_mut(&mut self) -> &mut Playback {
+        &mut self.playback
+    }
+    pub fn last_started_mut(&mut self) -> &mut Option<String> {
+        &mut self.last_started
+    }
+    pub fn autostart_mut(&mut self) -> &mut Option<(String, SavedState)> {
+        &mut self.autostart
+    }
+    pub fn refresh_wanted_mut(&mut self) -> &mut bool {
+        &mut self.refresh_wanted
+    }
+    pub fn last_scan_mut(&mut self) -> &mut Instant {
+        &mut self.last_scan
+    }
+    /// A station was just asked for.
+    pub fn set_starting(&mut self, name: &str) {
+        self.playback = Playback::Starting {
+            name: name.to_string(),
+            loading: None,
+        };
+    }
+    /// A paused station is being resumed.
+    pub fn set_resuming(&mut self) {
+        self.playback = Playback::Resuming;
+    }
+    /// This station loads behind the one that plays.
+    pub fn set_incoming(&mut self, incoming: Incoming) {
+        self.playback = Playback::Switching(Switch {
+            incoming,
+            asked: Instant::now(),
+            handover: None,
+        });
+    }
+    /// The stream has gone over, and the new station is heard in `wait`.
+    pub fn set_handover_in(&mut self, wait: Duration) {
+        if let Playback::Switching(switch) = &mut self.playback {
+            switch.handover = Some(Handover {
+                at: Instant::now() + wait,
+                station: String::new(),
+                station_url: String::new(),
+            });
+        }
+    }
+    /// Nothing is being started.
+    pub fn clear_playback(&mut self) {
+        self.playback = Playback::Idle;
+    }
+}

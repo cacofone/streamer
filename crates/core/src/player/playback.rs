@@ -3,14 +3,14 @@
 
 use std::sync::Arc;
 
-use streamer_core::config::SavedState;
-use streamer_core::playlist::{self, Station};
-use streamer_core::session::PcmSession;
-use streamer_core::stream::TrackInfo;
-use streamer_core::stream::live::{Live, LiveStatus};
-use streamer_core::upnp::TransportState;
+use crate::config::SavedState;
+use crate::playlist::{self, Station};
+use crate::session::PcmSession;
+use crate::stream::TrackInfo;
+use crate::stream::live::{Live, LiveStatus};
+use crate::upnp::TransportState;
 
-use super::{App, Command, Playing};
+use super::{Command, Event, Player, Playing};
 
 /// A station that is being loaded while another one still plays.
 pub struct Incoming {
@@ -36,23 +36,24 @@ pub struct Handover {
 /// A station that loads behind the one that plays: the one that plays is shown as it was until
 /// the new one is heard.
 pub struct Switch {
+    /// The station that loads.
     pub incoming: Incoming,
-    /// When Enter was pressed on the station.
+    /// When the station was asked for.
     pub asked: std::time::Instant,
-    /// Set once the stream has gone over: the top block is the one of the station that is still
-    /// heard until then.
+    /// Set once the stream has gone over: the station that is still heard until then is the one
+    /// shown.
     pub handover: Option<Handover>,
 }
 
 /// What this program is doing to start a station on the renderer. Only one of these is true at a
-/// time, so the screen can never be in two of them at once.
+/// time, so a front end can never show two of them at once.
 #[derive(Default)]
 pub enum Playback {
     /// Nothing is being started; what plays is what the renderer says.
     #[default]
     Idle,
     /// The station that was paused when the program was left last (its address): it is shown as
-    /// paused, and the resume key starts it, but nothing has been sent to the renderer.
+    /// paused, and a resume starts it, but nothing has been sent to the renderer.
     Held(String),
     /// A station was just asked for and is not playing yet.
     Starting {
@@ -69,24 +70,16 @@ pub enum Playback {
 
 /// What the renderer already does with the station that is asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Already {
+pub enum Already {
+    /// It is being started.
     Starting,
+    /// It is being resumed.
     Resuming,
+    /// It plays.
     Playing,
 }
 
-impl Already {
-    /// As it is told on the status line: `Jazz is already playing`.
-    pub(super) fn word(self) -> &'static str {
-        match self {
-            Already::Starting => "starting",
-            Already::Resuming => "resuming",
-            Already::Playing => "playing",
-        }
-    }
-}
-
-impl App {
+impl Player {
     /// What the renderer already does with this station, if it plays it, starts it or resumes
     /// it. A station that is paused or stopped is none of these: asking for it starts it again.
     pub(super) fn already(&self, station: &Station) -> Option<Already> {
@@ -121,7 +114,9 @@ impl App {
         self.playback = Playback::Idle;
         self.last_started = Some(station_url);
         self.session = Some(session);
-        self.info(format!("Playing {station}"));
+        self.emit(Event::Playing {
+            station: station.to_string(),
+        });
         vec![Command::Refresh]
     }
 
@@ -142,9 +137,11 @@ impl App {
         tracing::debug!(
             trigger,
             since_enter = ?asked.map(|t| t.elapsed()),
-            "tui: the new station is shown"
+            "player: the new station is shown"
         );
-        self.info(format!("Playing {station}"));
+        self.emit(Event::Playing {
+            station: station.to_string(),
+        });
         vec![Command::Refresh]
     }
 
@@ -234,13 +231,6 @@ impl App {
         matches!(&self.playback, Playback::Switching(switch) if switch.handover.is_none())
     }
 
-    /// Gives up the station that loads behind the one that plays; it goes on.
-    pub(super) fn cancel_switch(&mut self) -> Vec<Command> {
-        self.playback = Playback::Idle;
-        self.info("Cancelled: the station that plays goes on");
-        vec![Command::CancelSwitch]
-    }
-
     /// The name of the station that was just asked for and is not playing yet.
     pub fn starting_name(&self) -> Option<&str> {
         match &self.playback {
@@ -267,14 +257,8 @@ impl App {
         self.playing.as_ref().is_some_and(|p| p.state.is_playing())
     }
 
-    /// What the `p` key does now, for the line of key hints: `pause` while playing, `resume`
-    /// otherwise.
-    pub fn pause_key_action(&self) -> &'static str {
-        if self.is_playing() { "pause" } else { "resume" }
-    }
-
     /// Whether something is loading: a station asked for, a paused one resumed, or a loading
-    /// state reported by the renderer. The top block shows a spinner meanwhile.
+    /// state reported by the renderer.
     pub fn is_loading(&self) -> bool {
         matches!(
             self.playback,
@@ -285,22 +269,7 @@ impl App {
             .is_some_and(|p| p.state.is_transitioning())
     }
 
-    /// Moves the spinner on by one frame, while something is loading.
-    pub fn tick_spinner(&mut self) {
-        if self.plays_in().is_some_and(|left| left.is_zero()) {
-            self.flush_handover("timer");
-        }
-        // a notice that has faded away is taken off
-        if self.notice.as_ref().is_some_and(|n| n.strength() <= 0.0) {
-            self.notice = None;
-        }
-        if self.is_loading() {
-            self.spinner_frame = self.spinner_frame.wrapping_add(1);
-        }
-    }
-
-    /// Runs `commands` only when a renderer is chosen; otherwise says what to do.
-    /// Starts a station: from now on until it plays, the top block says it is loading.
+    /// Starts a station: from now on until it plays, it is shown as loading.
     pub(super) fn start(&mut self, station: Station) -> Command {
         // While one of our stations plays it goes on until the new station is ready. Something
         // else that plays (another input of the renderer, say) has nothing to hand over: the new
@@ -326,10 +295,9 @@ impl App {
                 asked: std::time::Instant::now(),
                 handover: None,
             });
-            self.info(format!(
-                "Loading {}: what plays goes on until it is ready",
-                station.name
-            ));
+            self.emit(Event::Loading {
+                station: station.name.clone(),
+            });
             return Command::Switch(station);
         }
         self.begin_loading(&station);
@@ -344,7 +312,6 @@ impl App {
             loading: None,
         };
         self.station_state = SavedState::Playing;
-        self.spinner_frame = 0;
         // the buffer of the old station is of no interest now; the new one is shown when it
         // exists
         self.session = None;
@@ -361,9 +328,8 @@ impl App {
         if playing.state == TransportState::NoMediaPresent {
             return false;
         }
-        let ours = playlist::find_by_url(&self.list.stations, uri).is_some()
-            || url::Url::parse(uri)
-                .is_ok_and(|u| u.path() == streamer_core::stream::wavrelay::STREAM_PATH);
+        let ours = playlist::find_by_url(&self.stations, uri).is_some()
+            || url::Url::parse(uri).is_ok_and(|u| u.path() == crate::stream::wavrelay::STREAM_PATH);
         !ours
     }
 
@@ -378,19 +344,18 @@ impl App {
         playing: &Playing,
     ) -> Vec<Command> {
         let busy = playing.state.is_busy() || self.is_foreign(playing);
-        let Some(index) = self.list.stations.iter().position(|s| s.url == url) else {
+        let Some(index) = self.stations.iter().position(|s| s.url == url) else {
             return Vec::new();
         };
-        let station = self.list.stations[index].clone();
+        let station = self.stations[index].clone();
         if busy || matches!(self.playback, Playback::Starting { .. }) {
-            self.info(format!(
-                "Not starting {}: the renderer is on something else",
-                station.name
-            ));
+            self.emit(Event::NotStarted {
+                station: station.name,
+            });
             return Vec::new();
         }
-        // the list shows it, and the filter must not hide it
-        self.list.select_index(index);
+        // the list shows it, and a filter must not hide it
+        self.emit(Event::Selected { index });
         match state {
             SavedState::Playing => {
                 self.begin_loading(&station);
@@ -400,7 +365,9 @@ impl App {
                 // the renderer is not touched: it would have to play the station to pause it
                 self.playback = Playback::Held(station.url.clone());
                 self.station_state = SavedState::Paused;
-                self.info(format!("{} is paused: press p to play it", station.name));
+                self.emit(Event::Held {
+                    station: station.name,
+                });
                 Vec::new()
             }
             SavedState::Stopped => {
@@ -408,47 +375,5 @@ impl App {
                 Vec::new()
             }
         }
-    }
-}
-
-#[cfg(test)]
-impl App {
-    /// For the tests of the screen: a station was just asked for.
-    pub fn set_starting(&mut self, name: &str) {
-        self.playback = Playback::Starting {
-            name: name.to_string(),
-            loading: None,
-        };
-    }
-
-    /// For the tests of the screen: a paused station is being resumed.
-    pub fn set_resuming(&mut self) {
-        self.playback = Playback::Resuming;
-    }
-
-    /// For the tests of the screen: this station loads behind the one that plays.
-    pub fn set_incoming(&mut self, incoming: Incoming) {
-        self.playback = Playback::Switching(Switch {
-            incoming,
-            asked: std::time::Instant::now(),
-            handover: None,
-        });
-    }
-
-    /// For the tests of the screen: the stream has gone over, and the new station is heard in
-    /// `wait`.
-    pub fn set_handover_in(&mut self, wait: std::time::Duration) {
-        if let Playback::Switching(switch) = &mut self.playback {
-            switch.handover = Some(Handover {
-                at: std::time::Instant::now() + wait,
-                station: String::new(),
-                station_url: String::new(),
-            });
-        }
-    }
-
-    /// For the tests of the screen: nothing is being started.
-    pub fn clear_playback(&mut self) {
-        self.playback = Playback::Idle;
     }
 }
