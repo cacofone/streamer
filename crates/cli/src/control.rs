@@ -6,6 +6,7 @@ use clap::Args;
 
 use crate::discover::CliError;
 use streamer_core::renderer::Renderer;
+use streamer_core::upnp::VolumeChange;
 
 use crate::play::{DeviceArgs, fail, find_renderer};
 
@@ -31,25 +32,6 @@ pub struct VolumeArgs {
     pub volume: Option<VolumeChange>,
     #[command(flatten)]
     pub device: DeviceArgs,
-}
-
-/// A new volume: a level, or a step up or down.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VolumeChange {
-    Set(u8),
-    Step(i16),
-}
-
-impl VolumeChange {
-    /// The volume after the change, kept between 0 and 100.
-    pub fn apply(self, current: u8) -> u8 {
-        match self {
-            VolumeChange::Set(level) => level,
-            VolumeChange::Step(step) => {
-                u8::try_from((i16::from(current) + step).clamp(0, 100)).unwrap_or(0)
-            }
-        }
-    }
 }
 
 fn parse_volume(text: &str) -> Result<VolumeChange, String> {
@@ -147,19 +129,18 @@ pub async fn seek<O: Write>(args: &SeekArgs, out: &mut O) -> Result<(), CliError
 
 pub async fn volume<O: Write>(args: &VolumeArgs, out: &mut O) -> Result<(), CliError> {
     let control = volume_control(renderer(&args.device, out).await?)?;
-    let current = control
-        .volume()
-        .await
-        .map_err(|e| fail(format!("cannot read the volume: {e}")))?;
     let Some(change) = args.volume else {
+        let current = control
+            .volume()
+            .await
+            .map_err(|e| fail(format!("cannot read the volume: {e}")))?;
         writeln!(out, "Volume: {current}")?;
         return Ok(());
     };
-    let target = change.apply(current);
-    control
-        .set_volume(target)
+    let target = control
+        .change_volume(change)
         .await
-        .map_err(|e| fail(format!("cannot set the volume: {e}")))?;
+        .map_err(|e| fail(format!("cannot change the volume: {e}")))?;
     writeln!(out, "Volume: {target}")?;
     Ok(())
 }
@@ -201,12 +182,5 @@ mod tests {
         assert_eq!(parse_volume("-5"), Ok(VolumeChange::Step(-5)));
         assert!(parse_volume("101").is_err());
         assert!(parse_volume("loud").is_err());
-    }
-
-    #[test]
-    fn steps_stay_in_range() {
-        assert_eq!(VolumeChange::Step(5).apply(98), 100);
-        assert_eq!(VolumeChange::Step(-5).apply(3), 0);
-        assert_eq!(VolumeChange::Set(30).apply(80), 30);
     }
 }

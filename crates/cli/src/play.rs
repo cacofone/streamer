@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::Args;
-use streamer_core::playlist::{self, MAX_PLAYLIST_BYTES, Station};
+use streamer_core::playlist::{self, Station};
 use streamer_core::renderer::{Renderer, discover_renderers};
 use streamer_core::session::PcmOptions;
 
@@ -79,16 +79,7 @@ pub fn fail(message: impl Into<String>) -> CliError {
 }
 
 fn load(args: &PlaylistArgs) -> Result<Vec<Station>, CliError> {
-    let path = &args.playlist;
-    let size = std::fs::metadata(path)
-        .map_err(|e| fail(format!("cannot read {}: {e}", path.display())))?
-        .len();
-    if size > MAX_PLAYLIST_BYTES as u64 {
-        return Err(fail(format!("{} is too large", path.display())));
-    }
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| fail(format!("cannot read {}: {e}", path.display())))?;
-    playlist::parse_m3u(&text).map_err(|e| fail(format!("{}: {e}", path.display())))
+    playlist::load(&args.playlist).map_err(|e| fail(e.to_string()))
 }
 
 /// Lists the stations of the playlist.
@@ -196,8 +187,8 @@ async fn keep_relaying(renderer: &Renderer) {
         let mut stopped = 0;
         loop {
             tokio::time::sleep(Duration::from_secs(5)).await;
-            match renderer.transport.state().await.as_deref() {
-                Ok("STOPPED" | "NO_MEDIA_PRESENT") => stopped += 1,
+            match renderer.transport.state().await {
+                Ok(state) if state.is_idle() => stopped += 1,
                 _ => stopped = 0,
             }
             if stopped >= 2 {
@@ -242,7 +233,7 @@ pub async fn status<O: Write, E: Write>(
     // the playlist is optional here: without it the title or the URL is shown
     let station = load(&args.playlist).ok().and_then(|stations| {
         let uri = status.uri.as_deref()?;
-        stations.into_iter().find(|s| s.url == uri)
+        playlist::find_by_url(&stations, uri).cloned()
     });
     // volume is optional: some renderers have no RenderingControl or refuse it
     let (volume, muted) = match &renderer.volume {

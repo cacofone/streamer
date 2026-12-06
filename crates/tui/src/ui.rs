@@ -9,6 +9,7 @@ use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 use crate::app::App;
 use crate::glyphs::Glyphs;
 use streamer_core::stream::live::LiveStatus;
+use streamer_core::upnp::TransportState;
 
 /// Draws the whole screen.
 pub fn draw(frame: &mut Frame, app: &mut App) {
@@ -149,7 +150,7 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     let current = app
         .playing
         .as_ref()
-        .filter(|p| p.state == "PLAYING")
+        .filter(|p| p.state.is_playing())
         .and_then(|p| p.station_url.as_deref());
     let selected = (!visible.is_empty()).then(|| app.selected.min(visible.len() - 1));
     let items: Vec<ListItem> = rows
@@ -327,19 +328,19 @@ fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'st
     } else if let Some(p) = &app.playing {
         // the state is a coloured word, with no symbol
         let state = state_word(&p.state).unwrap_or(p.state.as_str());
-        let color = match p.state.as_str() {
-            "PLAYING" => Color::Green,
-            "PAUSED_PLAYBACK" | "TRANSITIONING" => Color::Yellow,
-            "STOPPED" => Color::Red,
-            "NO_MEDIA_PRESENT" => Color::DarkGray,
+        let color = match p.state {
+            TransportState::Playing => Color::Green,
+            TransportState::Paused | TransportState::Transitioning => Color::Yellow,
+            TransportState::Stopped => Color::Red,
+            TransportState::NoMediaPresent => Color::DarkGray,
             _ => Color::Reset,
         };
-        let playing = p.state == "PLAYING";
+        let playing = p.state.is_playing();
         // a resume, or a load that the renderer reports, shows the spinner next to the state
         // while the station and its details stay where they are
         let mut line = if app.resuming {
             spinning("Resuming")
-        } else if p.state == "TRANSITIONING" {
+        } else if p.state.is_transitioning() {
             spinning("Loading")
         } else {
             vec![
@@ -616,14 +617,14 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 /// The word for a transport state of a renderer, or `None` for one that is not known.
-fn state_word(state: &str) -> Option<&'static str> {
+fn state_word(state: &TransportState) -> Option<&'static str> {
     match state {
-        "PLAYING" => Some("Playing"),
-        "PAUSED_PLAYBACK" | "PAUSED_RECORDING" => Some("Paused"),
-        "STOPPED" => Some("Stopped"),
-        "TRANSITIONING" => Some("Loading"),
-        "NO_MEDIA_PRESENT" => Some("Nothing loaded"),
-        _ => None,
+        TransportState::Playing => Some("Playing"),
+        TransportState::Paused | TransportState::PausedRecording => Some("Paused"),
+        TransportState::Stopped => Some("Stopped"),
+        TransportState::Transitioning => Some("Loading"),
+        TransportState::NoMediaPresent => Some("Nothing loaded"),
+        TransportState::Other(_) | TransportState::Unknown => None,
     }
 }
 
@@ -1028,7 +1029,7 @@ mod tests {
     fn the_playing_state_and_volume_are_shown() {
         let mut app = app();
         app.playing = Some(Playing {
-            state: "PLAYING".to_string(),
+            state: TransportState::Playing,
             title: Some("Jazz FM".to_string()),
             uri: Some("http://example.org/jazz".to_string()),
             position: Some("0:05:58".to_string()),
@@ -1096,7 +1097,7 @@ mod tests {
 
     fn playing_jazz() -> Playing {
         Playing {
-            state: "PLAYING".to_string(),
+            state: TransportState::Playing,
             title: Some("Jazz FM".to_string()),
             uri: Some("http://example.org/jazz".to_string()),
             station_url: Some("http://example.org/jazz".to_string()),
@@ -1109,7 +1110,7 @@ mod tests {
     fn looks(state: &str, selected: usize) -> ((Color, Color), (Color, Color)) {
         let mut app = app();
         let mut playing = playing_jazz();
-        playing.state = state.to_string();
+        playing.state = TransportState::parse(state);
         app.playing = Some(playing);
         app.selected = selected;
         let cells = render_cells(&mut app, 100, 14);
@@ -1180,7 +1181,7 @@ mod tests {
     fn the_playing_station_is_green_and_has_no_symbol() {
         let mut app = app();
         app.playing = Some(Playing {
-            state: "PLAYING".to_string(),
+            state: TransportState::Playing,
             title: Some("Jazz FM".to_string()),
             uri: Some("http://example.org/jazz".to_string()),
             station_url: Some("http://example.org/jazz".to_string()),
@@ -1212,7 +1213,7 @@ mod tests {
         // the renderer reports the relay's address; the app knows which station is behind it
         let mut app = app();
         app.playing = Some(Playing {
-            state: "PLAYING".to_string(),
+            state: TransportState::Playing,
             title: Some("Jazz FM".to_string()),
             uri: Some("http://192.168.0.121:44575/token.flac".to_string()),
             station_url: Some("http://example.org/jazz".to_string()),
@@ -1229,7 +1230,7 @@ mod tests {
     fn a_station_that_is_not_in_the_playlist_makes_no_row_green() {
         let mut app = app();
         app.playing = Some(Playing {
-            state: "PLAYING".to_string(),
+            state: TransportState::Playing,
             title: Some("Something else".to_string()),
             uri: Some("http://elsewhere.example/x".to_string()),
             station_url: None,
@@ -1245,7 +1246,7 @@ mod tests {
     fn a_paused_station_is_not_green() {
         let mut app = app();
         app.playing = Some(Playing {
-            state: "PAUSED_PLAYBACK".to_string(),
+            state: TransportState::Paused,
             title: Some("Jazz FM".to_string()),
             uri: Some("http://example.org/jazz".to_string()),
             station_url: Some("http://example.org/jazz".to_string()),
@@ -1261,7 +1262,7 @@ mod tests {
         let url = format!("http://example.org/{}", "x".repeat(120));
         let mut app = app();
         app.playing = Some(Playing {
-            state: "PLAYING".to_string(),
+            state: TransportState::Playing,
             uri: Some(url.clone()),
             ..Playing::default()
         });
@@ -1295,7 +1296,7 @@ mod tests {
         ] {
             let mut app = app();
             app.playing = Some(Playing {
-                state: state.to_string(),
+                state: TransportState::parse(state),
                 ..Playing::default()
             });
             let cells = render_cells(&mut app, 90, 14);
@@ -1320,7 +1321,7 @@ mod tests {
         let mut app = app();
         app.glyphs = Glyphs::ASCII;
         app.playing = Some(Playing {
-            state: "PAUSED_PLAYBACK".to_string(),
+            state: TransportState::Paused,
             volume: Some(50),
             ..Playing::default()
         });
@@ -1512,7 +1513,7 @@ mod tests {
         let url = format!("http://example.org/{}", "x".repeat(120));
         let mut app = app();
         app.playing = Some(Playing {
-            state: "PLAYING".to_string(),
+            state: TransportState::Playing,
             quality: Some("16-bit/44.1 kHz".to_string()),
             uri: Some(url.clone()),
             ..Playing::default()
@@ -1616,7 +1617,7 @@ mod tests {
         // the renderer was paused with another station; Jazz FM was just asked for
         let mut app = starting("Jazz FM");
         let mut old = playing_jazz();
-        old.state = "PAUSED_PLAYBACK".to_string();
+        old.state = TransportState::Paused;
         old.title = Some("Old Station".to_string());
         old.quality = Some("16-bit/44.1 kHz".to_string());
         app.playing = Some(old);
@@ -1641,7 +1642,7 @@ mod tests {
     fn showing(state: &str) -> App {
         let mut app = app();
         let mut playing = playing_jazz();
-        playing.state = state.to_string();
+        playing.state = TransportState::parse(state);
         playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
         playing.container = Some("Ogg FLAC".to_string());
         playing.position = Some("0:05:58".to_string());
@@ -1736,7 +1737,7 @@ mod tests {
         assert!(!line.contains("p :Resume"));
 
         let mut paused = playing_jazz();
-        paused.state = "PAUSED_PLAYBACK".to_string();
+        paused.state = TransportState::Paused;
         app.playing = Some(paused);
         let line = hint_line(&mut app);
         assert!(line.contains("p :Resume"), "{line:?}");
@@ -2016,7 +2017,7 @@ mod tests {
             ("playing with nothing known", {
                 let mut app = app();
                 app.playing = Some(Playing {
-                    state: "PLAYING".to_string(),
+                    state: TransportState::Playing,
                     ..Playing::default()
                 });
                 app
@@ -2040,14 +2041,14 @@ mod tests {
         // nothing known: both empty
         let mut app = app();
         app.playing = Some(Playing {
-            state: "STOPPED".to_string(),
+            state: TransportState::Stopped,
             ..Playing::default()
         });
         assert_eq!(quality_and_stream(&mut app), (String::new(), String::new()));
 
         // only the stream known
         let mut app = app_with(Playing {
-            state: "PLAYING".to_string(),
+            state: TransportState::Playing,
             uri: Some("http://example.org/jazz".to_string()),
             ..Playing::default()
         });
@@ -2058,7 +2059,7 @@ mod tests {
 
         // only the quality known
         let mut app = app_with(Playing {
-            state: "PLAYING".to_string(),
+            state: TransportState::Playing,
             quality: Some("24-bit/96 kHz | ~320 kbps".to_string()),
             ..Playing::default()
         });
@@ -2745,7 +2746,7 @@ mod tests {
         }
         let mut app = app();
         let mut paused = playing_jazz();
-        paused.state = "PAUSED_PLAYBACK".to_string();
+        paused.state = TransportState::Paused;
         app.playing = Some(paused);
         let line = line_of(&render_cells(&mut app, 80, 14), 13);
         assert!(

@@ -13,10 +13,11 @@ use std::time::Duration;
 use clap::Parser;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyEvent, KeyEventKind};
-use streamer_core::check::{CheckOptions, check_stations, today, write_atomically};
-use streamer_core::playlist::{self, MAX_PLAYLIST_BYTES, Station};
+use streamer_core::check::{self, CheckOptions, check_stations, today};
+use streamer_core::playlist::{self, Station};
 use streamer_core::renderer::{self, Renderer, discover_renderers};
 use streamer_core::session::{HandoffMode, PcmOptions, PcmSession};
+use streamer_core::upnp::VolumeChange;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use app::{App, Command, Msg, Playing};
@@ -114,22 +115,10 @@ impl From<HandoffArg> for HandoffMode {
     }
 }
 
-fn load_stations(path: &PathBuf) -> Result<Vec<Station>, String> {
-    let size = std::fs::metadata(path)
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))?
-        .len();
-    if size > MAX_PLAYLIST_BYTES as u64 {
-        return Err(format!("{} is too large", path.display()));
-    }
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    playlist::parse_m3u(&text).map_err(|e| format!("{}: {e}", path.display()))
-}
-
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args = Args::parse();
-    let stations = match load_stations(&args.playlist) {
+    let stations = match playlist::load(&args.playlist) {
         Ok(stations) => stations,
         Err(error) => {
             eprintln!("error: {error}");
@@ -423,29 +412,9 @@ async fn run_check(
         [only] => Some(describe_check(only)),
         _ => None,
     };
-    let date = today();
-    let updates: Vec<(String, Vec<(String, String)>)> = checked
-        .iter()
-        .map(|c| (c.station.url.clone(), c.attributes(&date)))
-        .collect();
-
+    let updates = check::updates(&checked, &today());
     // the file is read again, so that changes made outside meanwhile are not lost
-    let saved = std::fs::read_to_string(playlist)
-        .map_err(|e| format!("cannot read {}: {e}", playlist.display()))
-        .and_then(|text| {
-            let new_text = playlist::update_playlist(&text, |url| {
-                updates
-                    .iter()
-                    .find(|(u, _)| u == url)
-                    .map(|(_, a)| a.clone())
-            });
-            if new_text == text {
-                return Ok(false);
-            }
-            write_atomically(playlist, &new_text)
-                .map(|()| true)
-                .map_err(|e| format!("cannot write {}: {e}", playlist.display()))
-        });
+    let saved = playlist::update_file(playlist, &updates).map_err(|e| e.to_string());
     Msg::Checked {
         updates,
         ok,
@@ -684,14 +653,9 @@ async fn execute(
             let Some(control) = &renderer.volume else {
                 return Msg::Failed("This renderer has no volume control".to_string());
             };
-            let current = match control.volume().await {
-                Ok(volume) => volume,
-                Err(e) => return failed("Cannot read the volume", &e),
-            };
-            let target = u8::try_from((i16::from(current) + step).clamp(0, 100)).unwrap_or(0);
-            match control.set_volume(target).await {
-                Ok(()) => Msg::Done(format!("Volume {target}")),
-                Err(e) => failed("Cannot set the volume", &e),
+            match control.change_volume(VolumeChange::Step(step)).await {
+                Ok(target) => Msg::Done(format!("Volume {target}")),
+                Err(e) => failed("Cannot change the volume", &e),
             }
         }
         Command::Mute(muted) => {
@@ -731,7 +695,7 @@ async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing
     let known = status
         .uri
         .as_deref()
-        .and_then(|uri| app::resolve_station(uri, stations));
+        .and_then(|uri| playlist::find_by_url(stations, uri));
     tracing::debug!(
         state = status.state.as_str(),
         uri = status.uri.as_deref().unwrap_or(""),

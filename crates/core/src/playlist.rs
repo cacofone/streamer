@@ -4,6 +4,8 @@
 //! the size, the number of stations and the length of every field are bounded, and only
 //! `http` and `https` stream URLs are kept.
 
+use std::path::{Path, PathBuf};
+
 use serde::Serialize;
 use url::Url;
 
@@ -44,6 +46,117 @@ pub enum PlaylistError {
     /// The text has no station with a usable stream URL.
     #[error("the playlist has no stations")]
     NoStations,
+}
+
+/// Why a playlist file could not be read or written. The messages name the file.
+#[derive(Debug, thiserror::Error)]
+pub enum PlaylistFileError {
+    /// The file could not be read.
+    #[error("cannot read {}: {source}", path.display())]
+    Read {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        source: std::io::Error,
+    },
+    /// The file is larger than [`MAX_PLAYLIST_BYTES`].
+    #[error("{} is too large", path.display())]
+    TooLarge {
+        /// The file.
+        path: PathBuf,
+    },
+    /// The text of the file is not a usable playlist.
+    #[error("{}: {source}", path.display())]
+    Parse {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        source: PlaylistError,
+    },
+    /// The file could not be written.
+    #[error("cannot write {}: {source}", path.display())]
+    Write {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        source: std::io::Error,
+    },
+}
+
+/// Reads the text of a playlist file, refusing one larger than [`MAX_PLAYLIST_BYTES`] before
+/// reading it.
+pub fn read_file(path: &Path) -> Result<String, PlaylistFileError> {
+    let read_error = |source| PlaylistFileError::Read {
+        path: path.to_path_buf(),
+        source,
+    };
+    let size = std::fs::metadata(path).map_err(read_error)?.len();
+    if size > MAX_PLAYLIST_BYTES as u64 {
+        return Err(PlaylistFileError::TooLarge {
+            path: path.to_path_buf(),
+        });
+    }
+    std::fs::read_to_string(path).map_err(read_error)
+}
+
+/// Reads the stations of a playlist file.
+pub fn load(path: &Path) -> Result<Vec<Station>, PlaylistFileError> {
+    parse_m3u(&read_file(path)?).map_err(|source| PlaylistFileError::Parse {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+/// Changes the attributes of stations in a playlist file: `changes` holds, for a stream URL, the
+/// attributes to set (see [`update_playlist`]). The file is read again first, so that changes
+/// made to it meanwhile are kept, and it is only written when its text changes, atomically.
+/// Returns whether it was written.
+pub fn update_file(
+    path: &Path,
+    changes: &[(String, Vec<(String, String)>)],
+) -> Result<bool, PlaylistFileError> {
+    let text = read_file(path)?;
+    let new_text = update_playlist(&text, |url| {
+        changes
+            .iter()
+            .find(|(u, _)| u == url)
+            .map(|(_, attributes)| attributes.clone())
+    });
+    if new_text == text {
+        return Ok(false);
+    }
+    write_atomically(path, &new_text).map_err(|source| PlaylistFileError::Write {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    Ok(true)
+}
+
+/// Writes to a temporary file next to the target and renames it, so that a failure cannot
+/// leave a half-written playlist.
+pub fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".tmp");
+    let temporary = PathBuf::from(temporary);
+    std::fs::write(&temporary, text)?;
+    std::fs::rename(&temporary, path)
+}
+
+/// The station of the playlist that a renderer is playing, given the address it reports. The
+/// address is compared as a URL, so a renderer that writes it a little differently (a trailing
+/// slash on a bare host, the case of the host) still names the station.
+pub fn find_by_url<'a>(stations: &'a [Station], reported: &str) -> Option<&'a Station> {
+    stations.iter().find(|s| same_address(&s.url, reported))
+}
+
+/// Whether two stream addresses are the same, ignoring how they are written (a trailing slash on
+/// a bare host, the case of the host).
+pub fn same_address(a: &str, b: &str) -> bool {
+    a == b
+        || matches!(
+            (Url::parse(a), Url::parse(b)),
+            (Ok(a), Ok(b)) if a == b
+        )
 }
 
 /// Reads the stations of an M3U playlist. Lines that are not understood are skipped.
@@ -387,5 +500,109 @@ http://example.org/noinfo\n";
         let text = include_str!("../../../stations/cacofone-hifi-radio.m3u");
         let stations = parse_m3u(text).unwrap();
         assert!(stations.len() > 50);
+    }
+
+    fn named(name: &str, url: &str) -> Station {
+        Station {
+            name: name.to_string(),
+            url: url.to_string(),
+            ..Station::default()
+        }
+    }
+
+    #[test]
+    fn a_station_is_found_by_the_address_the_renderer_reports() {
+        let stations = [
+            named("Jazz", "http://example.org/Jazz"),
+            named("Rock", "http://example.org/Rock"),
+        ];
+        assert_eq!(
+            find_by_url(&stations, "http://example.org/Rock")
+                .unwrap()
+                .name,
+            "Rock"
+        );
+        assert!(find_by_url(&stations, "http://example.org/other").is_none());
+    }
+
+    #[test]
+    fn addresses_written_differently_are_the_same() {
+        let stations = [named("Bare", "http://Example.ORG/")];
+        // a bare host with and without the slash, and the host in another case
+        assert!(find_by_url(&stations, "http://example.org").is_some());
+        assert!(find_by_url(&stations, "http://EXAMPLE.org/").is_some());
+        // a different path is another stream
+        assert!(find_by_url(&stations, "http://example.org/x").is_none());
+    }
+
+    fn temporary_file(name: &str, text: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "streamer-core-{name}-{}-{:?}.m3u",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_playlist_file_is_loaded() {
+        let path = temporary_file(
+            "load",
+            "#EXTM3U\n#EXTINF:-1,Jazz\nhttp://example.org/jazz\n",
+        );
+        let stations = load(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(stations.len(), 1);
+        assert_eq!(stations[0].name, "Jazz");
+    }
+
+    #[test]
+    fn the_errors_of_a_playlist_file_name_the_file() {
+        let missing = std::env::temp_dir().join("streamer-core-no-such-playlist.m3u");
+        let error = load(&missing).unwrap_err();
+        assert!(matches!(error, PlaylistFileError::Read { .. }));
+        assert!(error.to_string().starts_with("cannot read "));
+        assert!(error.to_string().contains("no-such-playlist"));
+
+        let empty = temporary_file("empty", "#EXTM3U\n");
+        let error = load(&empty).unwrap_err();
+        std::fs::remove_file(&empty).unwrap();
+        assert!(matches!(error, PlaylistFileError::Parse { .. }));
+        assert!(
+            error
+                .to_string()
+                .ends_with(": the playlist has no stations")
+        );
+
+        let large = temporary_file("large", &"#".repeat(MAX_PLAYLIST_BYTES + 1));
+        let error = load(&large).unwrap_err();
+        std::fs::remove_file(&large).unwrap();
+        assert!(matches!(error, PlaylistFileError::TooLarge { .. }));
+        assert!(error.to_string().ends_with(" is too large"));
+    }
+
+    #[test]
+    fn a_file_is_updated_only_when_its_text_changes() {
+        let path = temporary_file(
+            "update",
+            "#EXTM3U\n#EXTINF:-1,Jazz\nhttp://example.org/jazz\n",
+        );
+        let changes = vec![(
+            "http://example.org/jazz".to_string(),
+            vec![("x-status".to_string(), "ok".to_string())],
+        )];
+        assert!(update_file(&path, &changes).unwrap());
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains(r#"x-status="ok""#)
+        );
+        // the same changes again leave the file as it is
+        assert!(!update_file(&path, &changes).unwrap());
+        // a station that is not in the file changes nothing
+        let other = vec![("http://example.org/other".to_string(), changes[0].1.clone())];
+        assert!(!update_file(&path, &other).unwrap());
+        std::fs::remove_file(&path).unwrap();
     }
 }

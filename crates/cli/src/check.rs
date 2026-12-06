@@ -6,10 +6,8 @@ use std::time::Duration;
 
 use clap::Args;
 use serde::Serialize;
-use streamer_core::check::{
-    CheckOptions, Checked, check_stations, describe, quality, today, write_atomically,
-};
-use streamer_core::playlist::{self, MAX_PLAYLIST_BYTES, Station};
+use streamer_core::check::{self, CheckOptions, Checked, check_stations, describe, quality, today};
+use streamer_core::playlist::{self, Station};
 
 use crate::discover::CliError;
 use crate::play::{PlaylistArgs, fail};
@@ -66,16 +64,7 @@ pub async fn run<O: Write, E: Write>(
     err: &mut E,
 ) -> Result<(), CliError> {
     let path = &args.playlist.playlist;
-    let size = std::fs::metadata(path)
-        .map_err(|e| fail(format!("cannot read {}: {e}", path.display())))?
-        .len();
-    if size > MAX_PLAYLIST_BYTES as u64 {
-        return Err(fail(format!("{} is too large", path.display())));
-    }
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| fail(format!("cannot read {}: {e}", path.display())))?;
-    let stations =
-        playlist::parse_m3u(&text).map_err(|e| fail(format!("{}: {e}", path.display())))?;
+    let stations = playlist::load(path).map_err(|e| fail(e.to_string()))?;
 
     let selected: Vec<(usize, Station)> = match &args.station {
         Some(query) => {
@@ -142,18 +131,12 @@ pub async fn run<O: Write, E: Write>(
     }
 
     if args.update {
-        let date = today();
-        let updates: std::collections::HashMap<&str, Vec<(String, String)>> = checked
-            .iter()
-            .map(|c| (c.station.url.as_str(), c.attributes(&date)))
-            .collect();
-        let new_text = playlist::update_playlist(&text, |url| updates.get(url).cloned());
-        if new_text == text {
-            writeln!(err, "The playlist is already up to date.")?;
-        } else {
-            write_atomically(path, &new_text)
-                .map_err(|e| fail(format!("cannot write {}: {e}", path.display())))?;
+        let updates = check::updates(&checked, &today());
+        // the file is read again, so that changes made to it meanwhile are kept
+        if playlist::update_file(path, &updates).map_err(|e| fail(e.to_string()))? {
             writeln!(err, "Updated {}.", path.display())?;
+        } else {
+            writeln!(err, "The playlist is already up to date.")?;
         }
     } else if !args.json {
         writeln!(

@@ -18,15 +18,17 @@ pub mod error;
 pub mod fetch;
 pub mod http;
 pub mod parse;
+pub mod state;
 pub mod types;
 pub mod url;
 
 pub use control::{
     AudioInfo, AvTransport, ConnectionManager, ControlError, PlayTiming, PlaybackStatus,
-    RenderingControl, StreamMeta,
+    RenderingControl, StreamMeta, VolumeChange,
 };
 pub use error::DescriptionError;
 pub use fetch::{DescriptionClient, FetchConfig};
 pub use parse::parse_description;
+pub use state::TransportState;
 pub use types::{DeviceDescription, DeviceNode, Icon, Service, ServiceKind};
 pub use url::{check_location, is_local_address};

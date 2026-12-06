@@ -205,14 +205,13 @@ pub fn date_of_day(days: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// Writes to a temporary file next to the target and renames it, so that a failure cannot
-/// leave a half-written playlist.
-pub fn write_atomically(path: &std::path::Path, text: &str) -> std::io::Result<()> {
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".tmp");
-    let temporary = std::path::PathBuf::from(temporary);
-    std::fs::write(&temporary, text)?;
-    std::fs::rename(&temporary, path)
+/// The playlist attributes to record for every outcome, by stream URL, for
+/// [`playlist::update_file`](crate::playlist::update_file) and [`apply`].
+pub fn updates(checked: &[Checked], date: &str) -> Vec<(String, Vec<(String, String)>)> {
+    checked
+        .iter()
+        .map(|c| (c.station.url.clone(), c.attributes(date)))
+        .collect()
 }
 
 #[cfg(test)]

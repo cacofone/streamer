@@ -14,6 +14,7 @@ use url::Url;
 
 use super::error::DescriptionError;
 use super::http::{HttpClient, RequestOptions};
+use super::state::TransportState;
 use super::types::{Service, ServiceKind};
 use super::url::check_location;
 use crate::ssdp::message::default_user_agent;
@@ -294,7 +295,7 @@ impl AvTransport {
         let deadline = Instant::now() + timing.load_timeout;
         while Instant::now() < deadline {
             match self.state().await {
-                Ok(state) if state == "TRANSITIONING" => sleep(timing.poll).await,
+                Ok(state) if state.is_transitioning() => sleep(timing.poll).await,
                 _ => break,
             }
         }
@@ -321,9 +322,11 @@ impl AvTransport {
                 sleep(timing.poll).await;
                 let state = self.state().await.unwrap_or_default();
                 tracing::debug!(attempt, %state, "waiting for playback");
-                match state.as_str() {
-                    "PLAYING" => return Ok(()),
-                    "STOPPED" | "NO_MEDIA_PRESENT" | "PAUSED_PLAYBACK" => {
+                match state {
+                    TransportState::Playing => return Ok(()),
+                    TransportState::Stopped
+                    | TransportState::NoMediaPresent
+                    | TransportState::Paused => {
                         let since = *stopped_since.get_or_insert_with(Instant::now);
                         if since.elapsed() >= timing.stalled_after {
                             tracing::debug!(attempt, "still stopped: sending Play again");
@@ -338,14 +341,15 @@ impl AvTransport {
         Err(ControlError::DidNotStart)
     }
 
-    /// The transport state: `PLAYING`, `STOPPED`, `TRANSITIONING`, ...; empty when the answer
-    /// has none.
-    pub async fn state(&self) -> Result<String, ControlError> {
+    /// The transport state; [`TransportState::Unknown`] when the answer has none.
+    pub async fn state(&self) -> Result<TransportState, ControlError> {
         let info = self
             .soap
             .action("GetTransportInfo", "<InstanceID>0</InstanceID>")
             .await?;
-        Ok(field(&info, "CurrentTransportState").unwrap_or_default())
+        Ok(TransportState::parse(
+            &field(&info, "CurrentTransportState").unwrap_or_default(),
+        ))
     }
 
     /// Starts playing, or resumes after a pause.
@@ -427,6 +431,27 @@ pub fn parse_clock(text: &str) -> Option<Duration> {
     Some(Duration::from_secs(seconds))
 }
 
+/// A new volume: a level, or a step up or down from the current one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VolumeChange {
+    /// Set this level, 0 to 100 (above 100 is 100).
+    Set(u8),
+    /// Change the current level by this much.
+    Step(i16),
+}
+
+impl VolumeChange {
+    /// The volume after the change, kept between 0 and 100.
+    pub fn apply(self, current: u8) -> u8 {
+        match self {
+            VolumeChange::Set(level) => level.min(100),
+            VolumeChange::Step(step) => {
+                u8::try_from((i16::from(current) + step).clamp(0, 100)).unwrap_or(0)
+            }
+        }
+    }
+}
+
 /// A renderer's `RenderingControl` service: volume and mute.
 #[derive(Debug, Clone)]
 pub struct RenderingControl {
@@ -467,6 +492,17 @@ impl RenderingControl {
             volume.min(100)
         );
         self.soap.action("SetVolume", &arguments).await.map(drop)
+    }
+
+    /// Changes the volume and returns the level that was set. A step reads the current level
+    /// first.
+    pub async fn change_volume(&self, change: VolumeChange) -> Result<u8, ControlError> {
+        let target = match change {
+            VolumeChange::Set(level) => level.min(100),
+            VolumeChange::Step(_) => change.apply(self.volume().await?),
+        };
+        self.set_volume(target).await?;
+        Ok(target)
     }
 
     /// Whether the renderer is muted.
@@ -555,9 +591,9 @@ pub fn format_time(seconds: u32) -> String {
 /// What a renderer reports about its playback.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlaybackStatus {
-    /// `PLAYING`, `STOPPED`, `PAUSED_PLAYBACK`, `TRANSITIONING`, `NO_MEDIA_PRESENT` or another
-    /// value the device sends (cleaned and shortened).
-    pub state: String,
+    /// What the transport is doing. Serialized as the UPnP name (`PLAYING`, ...), or as the
+    /// other value the device sends (cleaned and shortened), or `UNKNOWN`.
+    pub state: TransportState,
     /// The URL being played, if the device reports one.
     pub uri: Option<String>,
     /// The title from the device's metadata, if any.
@@ -591,11 +627,7 @@ pub fn parse_status(transport_info: &[u8], position_info: &[u8]) -> PlaybackStat
     PlaybackStatus {
         position: field(position_info, "RelTime").filter(|t| is_time(t)),
         duration: field(position_info, "TrackDuration").filter(|t| is_time(t)),
-        state: if state.is_empty() {
-            "UNKNOWN".to_string()
-        } else {
-            state
-        },
+        state: TransportState::parse(&state),
         uri,
         title,
         artist,
@@ -865,7 +897,7 @@ mod tests {
             r#"<s:Envelope xmlns:s="x"><s:Body><u:GetPositionInfoResponse xmlns:u="y"><TrackURI>http://x/s</TrackURI><TrackMetaData>{didl}</TrackMetaData></u:GetPositionInfoResponse></s:Body></s:Envelope>"#
         );
         let status = parse_status(info, position.as_bytes());
-        assert_eq!(status.state, "PLAYING");
+        assert_eq!(status.state, TransportState::Playing);
         assert_eq!(status.uri.as_deref(), Some("http://x/s"));
         assert_eq!(status.title.as_deref(), Some("Jazz & Soul"));
     }
@@ -1091,9 +1123,17 @@ http-get:*:audio/FLAC:*,http-get:*:audio/flac:*,junk";
     }
 
     #[test]
+    fn volume_changes_stay_in_range() {
+        assert_eq!(VolumeChange::Step(5).apply(98), 100);
+        assert_eq!(VolumeChange::Step(-5).apply(3), 0);
+        assert_eq!(VolumeChange::Set(30).apply(80), 30);
+        assert_eq!(VolumeChange::Set(130).apply(80), 100);
+    }
+
+    #[test]
     fn a_missing_answer_gives_unknown() {
         let status = parse_status(b"", b"");
-        assert_eq!(status.state, "UNKNOWN");
+        assert_eq!(status.state, TransportState::Unknown);
         assert_eq!((status.uri, status.title), (None, None));
     }
 
