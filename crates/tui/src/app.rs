@@ -274,7 +274,7 @@ pub struct App {
     pub incoming: Option<Incoming>,
     /// A station that the stream went over to is shown from this moment on: until then the top
     /// block is the one of the station that is still heard.
-    deferred: Option<(std::time::Instant, Box<Msg>)>,
+    pub deferred: Option<(std::time::Instant, Box<Msg>)>,
     /// When Enter was pressed on the station that is loading behind the one that plays.
     switch_started: Option<std::time::Instant>,
     /// Set when the screen should read the renderer's state again at once.

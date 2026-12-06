@@ -269,7 +269,7 @@ fn header_text_width(screen_width: u16) -> usize {
 /// The height of the top block: its lines, which depend on how many the stream URL needs, and
 /// the frame around them.
 fn header_height(app: &App, screen_width: u16) -> u16 {
-    let rows = now_playing_lines(app, header_text_width(screen_width)).len();
+    let rows = now_playing_lines(app, header_text_width(screen_width), true).len();
     u16::try_from(rows)
         .unwrap_or(u16::MAX)
         .saturating_add(2)
@@ -278,7 +278,7 @@ fn header_height(app: &App, screen_width: u16) -> u16 {
 
 /// The lines of the top block. A stream URL that does not fit is cut into pieces under each
 /// other, with the label only on the first, so that it can be read in full.
-fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
+fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'static>> {
     let label = |name: &str| {
         Span::styled(
             format!("{name:<LABEL_WIDTH$}"),
@@ -396,6 +396,7 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     }
     if let Some(session) = &app.session
         && app.starting.is_none()
+        && with_output
     {
         let format = session.format();
         spans.push(Span::styled(
@@ -453,6 +454,87 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
 const QUALITY_ROW: usize = 1;
 const STREAM_ROW: usize = 2;
 
+/// `line` cut to `max` columns, ending in `…` when something was cut; the styles stay.
+fn cut_line(line: Line<'static>, max: usize) -> Line<'static> {
+    if line.width() <= max {
+        return line;
+    }
+    if max == 0 {
+        return Line::default();
+    }
+    let mut left = max - 1;
+    let mut spans = Vec::new();
+    let mut style = Style::new();
+    for span in line.spans {
+        if left == 0 {
+            break;
+        }
+        let kept: String = span.content.chars().take(left).collect();
+        left -= kept.chars().count();
+        style = span.style;
+        spans.push(Span::styled(kept, style));
+    }
+    spans.push(Span::styled("\u{2026}", style));
+    Line::from(spans)
+}
+
+/// The longest name of the station that loads, in its meter.
+const NEXT_NAME_WIDTH: usize = 24;
+
+/// The meter of the station that loads behind the one that plays, as a line and its width: the
+/// label ` Next <name> `, then the cells and the value of a meter, or, once the stream has gone
+/// over, when the station is heard.
+fn next_meter(app: &App, incoming: &crate::app::Incoming) -> (Line<'static>, usize) {
+    let dim = Style::new().fg(Color::DarkGray);
+    let name = truncate(&incoming.name, NEXT_NAME_WIDTH);
+    let label_width = 1 + 4 + 1 + name.chars().count() + 1;
+    let tail_width = METER_CELLS + METER_VALUE_WIDTH + 2;
+    let mut spans = vec![
+        Span::raw(" "),
+        Span::styled("Next", dim),
+        Span::raw(" "),
+        Span::styled(
+            name,
+            Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
+        ),
+        Span::raw(" "),
+    ];
+    match app.plays_in() {
+        Some(wait) => {
+            // a full buffer, with the seconds to go on two of its blocks: black on the colour of
+            // the bar
+            let seconds = wait.as_secs() + u64::from(wait.subsec_millis() > 0);
+            let text = format!("{seconds}s");
+            let before = METER_CELLS.saturating_sub(text.chars().count()) / 2;
+            let after = METER_CELLS.saturating_sub(before + text.chars().count());
+            let bar = Style::new().fg(Color::Green);
+            spans.push(Span::styled(app.glyphs.bar_full.repeat(before), bar));
+            spans.push(Span::styled(
+                text,
+                Style::new().fg(Color::Black).bg(Color::Green),
+            ));
+            spans.push(Span::styled(app.glyphs.bar_full.repeat(after), bar));
+            spans.push(Span::raw(meter("", 0, "100%", &app.glyphs).2));
+        }
+        None => {
+            let status = incoming.buffer.as_ref();
+            let percent = status.map_or(0, LiveStatus::percent);
+            let (_, bar, value) = meter(
+                "",
+                (usize::from(percent) + 5) / 10,
+                &format!("{percent}%"),
+                &app.glyphs,
+            );
+            spans.push(Span::styled(
+                bar,
+                Style::new().fg(status.map_or(Color::Red, buffer_colour)),
+            ));
+            spans.push(Span::raw(value));
+        }
+    }
+    (Line::from(spans), label_width + tail_width)
+}
+
 fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     let title = match app.active_renderer() {
         Some(r) => format!(" {} ({}) ", r.name, r.address),
@@ -466,22 +548,26 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
         None => " No renderer ".to_string(),
     };
     // the three columns on the left are part of each line (the state line puts the spinner in
-    // the middle one), so the block itself has no padding
-    let mut block = Block::bordered().title(box_title(title));
+    // the middle one), so the block itself has no padding; the borders hold nothing but the title
+    let block = Block::bordered().title(box_title(title));
     let inner = block.inner(area);
-    let lines = now_playing_lines(app, header_text_width(area.width));
-    // The meters are at the right end of their rows: the volume on the Quality row and the buffer
-    // on the Stream row, of the same size and ending at the same place. A meter is left out when
-    // the text of its row would run into it; the volume then goes on the border of the block.
-    let fits = |row: usize, width: usize| {
-        usize::from(inner.height) > row
-            && lines.get(row).map_or(0, Line::width) + width < usize::from(inner.width)
+    let width = usize::from(inner.width);
+    let mut lines = now_playing_lines(app, header_text_width(area.width), true);
+    // The meters are at the right end of their rows: the volume on the Quality row, the buffer on
+    // the Stream row and the station that loads on the row under it, of the same size and
+    // ending at the same place. The Buffer meter is left out when the text of its row would run
+    // into it. The text of the other rows gives way: first the output part of the Quality row
+    // goes, then what is left is cut, two columns short of the meter.
+    let room = |lines: &[Line], row: usize, meter: usize| {
+        usize::from(inner.height) > row && lines.get(row).map_or(0, Line::width) + meter < width
     };
+    // a meter needs the margin and the label column of its row, a gap, and itself
+    let possible = |meter: usize| HEADER_PADDING as usize + LABEL_WIDTH + 2 + meter <= width;
     let mut meters: Vec<(usize, Line)> = Vec::new();
     if let Some(status) = &app.buffer {
         let (label, bar, value) = buffer_parts(status, &app.glyphs);
-        let width = label.chars().count() + bar.chars().count() + value.chars().count();
-        if fits(STREAM_ROW, width) {
+        let meter_width = label.chars().count() + bar.chars().count() + value.chars().count();
+        if room(&lines, STREAM_ROW, meter_width) {
             let meter = Line::from(vec![
                 Span::raw(label),
                 Span::styled(bar, Style::new().fg(buffer_colour(status))),
@@ -492,21 +578,33 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     }
     if let Some(volume) = app.playing.as_ref().and_then(|p| p.volume) {
         let muted = app.playing.as_ref().and_then(|p| p.muted) == Some(true);
-        let parts = volume_parts(volume, muted, &app.glyphs);
-        let text = meter_text(&parts);
-        if fits(QUALITY_ROW, text.chars().count()) {
+        let text = meter_text(&volume_parts(volume, muted, &app.glyphs));
+        let meter_width = text.chars().count();
+        if possible(meter_width) && usize::from(inner.height) > QUALITY_ROW {
+            if !room(&lines, QUALITY_ROW, meter_width) {
+                // without the part that says what is sent
+                let shorter = now_playing_lines(app, header_text_width(area.width), false);
+                lines[QUALITY_ROW] = shorter[QUALITY_ROW].clone();
+            }
+            if !room(&lines, QUALITY_ROW, meter_width) {
+                let line = std::mem::take(&mut lines[QUALITY_ROW]);
+                lines[QUALITY_ROW] = cut_line(line, width.saturating_sub(meter_width + 2));
+            }
             meters.push((QUALITY_ROW, Line::from(text).right_aligned()));
-        } else {
-            block = block.title(Line::from(text).right_aligned());
         }
     }
-    // a station that loads behind the one that plays: on the bottom border, so that the block
-    // keeps its height and the station that plays keeps its rows
+    // the station that loads behind the one that plays: under the Buffer meter
+    let next_row = STREAM_ROW + 1;
     if let Some(incoming) = &app.incoming {
-        block = block.title_bottom(next_line(app, incoming));
+        let (meter, meter_width) = next_meter(app, incoming);
+        if possible(meter_width) && usize::from(inner.height) > next_row && next_row < lines.len() {
+            let line = std::mem::take(&mut lines[next_row]);
+            lines[next_row] = cut_line(line, width.saturating_sub(meter_width + 2));
+            meters.push((next_row, meter.right_aligned()));
+        }
     }
     frame.render_widget(block, area);
-    frame.render_widget(Paragraph::new(lines.clone()), inner);
+    frame.render_widget(Paragraph::new(lines), inner);
     for (row, meter) in meters {
         let area = Rect {
             y: inner.y + u16::try_from(row).unwrap_or(0),
@@ -515,46 +613,6 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
         };
         frame.render_widget(Paragraph::new(meter), area);
     }
-}
-
-/// The bottom border of the top block while a station loads behind the one that plays: its name,
-/// and either how full its buffer is (with the key that gives it up) or when it is heard.
-fn next_line(app: &App, incoming: &crate::app::Incoming) -> Line<'static> {
-    let dim = Style::new().fg(Color::DarkGray);
-    let mut spans = vec![
-        Span::styled("\u{2500}\u{2500} Next ", dim),
-        Span::styled("\u{2500}\u{2500}\u{2500} ", dim),
-        Span::styled(
-            incoming.name.clone(),
-            Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
-        ),
-    ];
-    match app.plays_in() {
-        Some(wait) => spans.push(Span::styled(
-            format!(
-                "  plays in {} s ",
-                wait.as_secs() + u64::from(wait.subsec_millis() > 0)
-            ),
-            Style::new().fg(Color::Yellow),
-        )),
-        None => {
-            let status = incoming.buffer.as_ref();
-            let percent = status.map_or(0, LiveStatus::percent);
-            let filled = ((usize::from(percent) + 5) / 10).min(METER_CELLS);
-            spans.push(Span::raw("  "));
-            spans.push(Span::styled(
-                app.glyphs.bar_full.repeat(filled),
-                Style::new().fg(status.map_or(Color::Red, buffer_colour)),
-            ));
-            spans.push(Span::styled(
-                app.glyphs.bar_empty.repeat(METER_CELLS - filled),
-                dim,
-            ));
-            spans.push(Span::raw(format!(" {percent}%")));
-            spans.push(Span::styled("  Esc cancels ", dim));
-        }
-    }
-    Line::from(spans)
 }
 
 /// The word for a transport state of a renderer, or `None` for one that is not known.
@@ -701,14 +759,20 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
         ]
     } else {
         // `p` says what it does now: pause while playing, resume when paused
-        vec![
+        let mut pairs = Vec::new();
+        // while a station loads behind the one that plays, Esc gives it up
+        if app.incoming.is_some() && app.plays_in().is_none() {
+            pairs.push(("Esc", "Cancel".to_string()));
+        }
+        pairs.extend([
             ("Enter", "Play".into()),
             ("p", pause),
             ("s", "Stop".into()),
             ("+/-", "Volume".into()),
             ("h", "Help".into()),
             ("q", "Quit".into()),
-        ]
+        ]);
+        pairs
     };
     let mut spans = vec![Span::raw(" ".repeat(LABEL_COLUMN))];
     for (i, (key, action)) in pairs.into_iter().enumerate() {
@@ -1810,27 +1874,6 @@ mod tests {
     }
 
     #[test]
-    fn the_volume_goes_on_the_border_when_the_quality_row_has_no_room_for_it() {
-        let mut app = with_meters(35, status(1500, 1000));
-        // wide: on the Quality row, and nothing on the border
-        let wide = render_cells(&mut app, 100, 14);
-        assert!(line_of(&wide, 2).contains("Volume"));
-        assert!(!line_of(&wide, 0).contains("Volume"));
-        // narrow: the Quality line takes the row, so the volume is on the border instead
-        let narrow = render_cells(&mut app, 52, 14);
-        assert!(
-            !line_of(&narrow, 2).contains("Volume"),
-            "{}",
-            line_of(&narrow, 2)
-        );
-        assert!(
-            line_of(&narrow, 0).contains("Volume ████░░░░░░   35"),
-            "{}",
-            line_of(&narrow, 0)
-        );
-    }
-
-    #[test]
     fn the_title_says_which_saved_renderer_is_being_connected_to() {
         let mut app = app();
         app.renderers.clear();
@@ -2230,27 +2273,204 @@ mod tests {
         assert_eq!(quality_and_stream(&mut app).1, "");
     }
 
-    #[tokio::test]
-    async fn a_station_that_loads_behind_the_playing_one_is_named_on_the_bottom_border() {
-        let mut app = with_meters(50, status(5000, 0));
+    /// A station that loads behind the playing one, at this buffer fill.
+    fn loading_behind(app: &mut App, held_ms: u64) {
         app.incoming = Some(crate::app::Incoming {
             name: "Rock FM".to_string(),
             live: None,
-            buffer: Some(status(2500, 0)),
+            buffer: Some(status(held_ms, 0)),
         });
-        let cells = render_cells(&mut app, 110, 14);
-        let border = line_of(&cells, 5);
-        assert!(border.contains("Next"), "{border:?}");
-        assert!(border.contains("Rock FM"), "{border:?}");
-        assert!(border.contains("50%"), "{border:?}");
-        assert!(border.contains("Esc cancels"), "{border:?}");
+    }
+
+    /// The same, once the stream has gone over and the station is heard in `wait`.
+    fn handed_over(app: &mut App, wait: std::time::Duration) {
+        loading_behind(app, 5000);
+        app.deferred = Some((
+            std::time::Instant::now() + wait,
+            Box::new(crate::app::Msg::Done(String::new())),
+        ));
+    }
+
+    /// The top block's bottom border: a corner, dashes, a corner.
+    fn assert_plain_border(line: &str) {
+        let inside: String = line
+            .chars()
+            .skip(1)
+            .take(line.chars().count() - 2)
+            .collect();
+        assert!(
+            line.starts_with('└') && line.ends_with('┘') && inside.chars().all(|c| c == '─'),
+            "{line:?}"
+        );
+    }
+
+    /// Everything of the screen but the contents of the rows that change: the number of rows and
+    /// where each border is.
+    fn borders_of(cells: &ratatui::buffer::Buffer) -> Vec<usize> {
+        lines_of(cells)
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.starts_with(['┌', '└']))
+            .map(|(y, _)| y)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_station_that_loads_is_a_meter_under_the_buffer_meter() {
+        let mut app = with_meters(50, status(5000, 0));
+        loading_behind(&mut app, 3500);
+        let cells = render_cells(&mut app, 120, 14);
+        assert_plain_border(&line_of(&cells, 5));
+        // the row under the Buffer meter ends with the meter, with the cells and the value in
+        // the columns of the Buffer meter
+        let buffer = line_of(&cells, 3);
+        let next = line_of(&cells, 4);
+        assert!(
+            next.trim_end_matches('│')
+                .ends_with("Next Rock FM ███████░░░  70% "),
+            "{next:?}"
+        );
+        assert_eq!(column_of(&next, "█"), column_of(&buffer, "█"));
+        assert_eq!(column_of(&next, "%"), column_of(&buffer, "%"));
+        // the right ends of the names line up
+        let end = |line: &str, name: &str| column_of(line, name) + name.chars().count();
+        assert_eq!(end(&next, "Rock FM"), end(&buffer, "Buffer"));
+        assert_eq!(end(&next, "Rock FM"), end(&line_of(&cells, 2), "Volume"));
+        // the key line offers Esc, and moves nothing
+        let keys = line_of(&cells, 13);
+        assert!(keys.starts_with("    Esc :Cancel  Enter :Play"), "{keys:?}");
+        assert_eq!(
+            keys.trim_end().chars().count(),
+            "    Esc :Cancel  Enter :Play  p :Pause  s :Stop  +/- :Volume  h :Help  q :Quit"
+                .chars()
+                .count()
+        );
         // the rows of the station that plays are where they were
         assert!(line_of(&cells, 1).contains("Jazz FM"));
-        assert!(line_of(&cells, 3).contains("Buffer ██████████ 100%"));
-        // without a station behind it, the border is plain
+        assert!(buffer.contains("Buffer ██████████ 100%"), "{buffer:?}");
+        // without a station behind it the row is the Track row alone
         app.incoming = None;
-        let cells = render_cells(&mut app, 110, 14);
-        assert!(!line_of(&cells, 5).contains("Next"));
+        let cells = render_cells(&mut app, 120, 14);
+        assert!(!line_of(&cells, 4).contains("Next"));
+        assert!(!line_of(&cells, 13).contains("Esc"));
+    }
+
+    #[tokio::test]
+    async fn once_handed_over_the_meter_is_full_with_the_seconds_on_two_blocks() {
+        let mut app = with_meters(50, status(5000, 0));
+        handed_over(&mut app, std::time::Duration::from_millis(7_600));
+        let cells = render_cells(&mut app, 120, 14);
+        assert_plain_border(&line_of(&cells, 5));
+        let (buffer, next) = (line_of(&cells, 3), line_of(&cells, 4));
+        assert!(
+            next.trim_end_matches('│')
+                .ends_with("Next Rock FM ████8s████ 100% "),
+            "{next:?}"
+        );
+        // the blocks are in the columns of the Buffer meter's, the seconds on the middle two
+        let first = column_of(&buffer, "█");
+        assert_eq!(column_of(&next, "█"), first);
+        assert_eq!(column_of(&next, "8s"), first + 4);
+        let end = |line: &str, name: &str| column_of(line, name) + name.chars().count();
+        assert_eq!(end(&next, "Rock FM"), end(&buffer, "Buffer"));
+        // black letters on the colour of the bar
+        let y = 4;
+        for x in [first + 4, first + 5] {
+            let cell = &cells[(u16::try_from(x).unwrap(), y)];
+            assert_eq!(cell.fg, Color::Black);
+            assert_eq!(cell.bg, Color::Green);
+        }
+        assert_eq!(
+            cells[(u16::try_from(first + 3).unwrap(), y)].fg,
+            Color::Green
+        );
+        assert!(!line_of(&cells, 13).contains("Esc"));
+    }
+
+    #[tokio::test]
+    async fn nothing_changes_when_nothing_loads() {
+        let mut app = with_meters(50, status(5000, 0));
+        let cells = render_cells(&mut app, 120, 14);
+        assert_plain_border(&line_of(&cells, 5));
+        let track = line_of(&cells, 4);
+        assert!(!track.contains("Next") && !track.contains("Plays"));
+        assert!(
+            line_of(&cells, 13)
+                .trim_end()
+                .ends_with("p :Pause  s :Stop  +/- :Volume  h :Help  q :Quit")
+        );
+        assert!(line_of(&cells, 13).starts_with("    Enter :Play"));
+    }
+
+    #[tokio::test]
+    async fn the_screen_does_not_change_height_when_a_station_loads() {
+        let mut app = with_meters(50, status(5000, 0));
+        let without = borders_of(&render_cells(&mut app, 120, 14));
+        loading_behind(&mut app, 3500);
+        assert_eq!(borders_of(&render_cells(&mut app, 120, 14)), without);
+        handed_over(&mut app, std::time::Duration::from_secs(3));
+        assert_eq!(borders_of(&render_cells(&mut app, 120, 14)), without);
+    }
+
+    #[tokio::test]
+    async fn a_long_track_gives_way_to_the_meter() {
+        use streamer_core::stream::TrackInfo;
+        let mut app = with_meters(50, status(5000, 0));
+        app.track = Some(TrackInfo {
+            artist: Some("An Artist With A Very Long Name".to_string()),
+            title: Some("A Song Whose Title Goes On And On And On For Quite Some Time".to_string()),
+            album: Some("An Album".to_string()),
+            ..TrackInfo::default()
+        });
+        loading_behind(&mut app, 3500);
+        let cells = render_cells(&mut app, 100, 14);
+        let row = line_of(&cells, 4);
+        let dots = row.find('…').expect(&row);
+        let next = row.find("Next").unwrap();
+        assert!(
+            row[..next].trim_end().ends_with('…')
+                && row[..dots].chars().count() + 2 < column_of(&row, "Next"),
+            "{row:?}"
+        );
+        // without the station behind it, the whole track is back
+        app.incoming = None;
+        let row = line_of(&render_cells(&mut app, 100, 14), 4);
+        assert!(row.contains("An Album") || !row.contains('…'), "{row:?}");
+    }
+
+    #[tokio::test]
+    async fn the_volume_stays_on_the_quality_row_and_the_text_gives_way() {
+        let mut app = streamed().await;
+        if let Some(p) = app.playing.as_mut() {
+            p.quality = Some("24-bit/192 kHz | ~3790 kbps".to_string());
+            p.container = Some("Ogg FLAC".to_string());
+            p.volume = Some(35);
+            p.muted = Some(false);
+        }
+        let cells = render_cells(&mut app, 80, 14);
+        let lines = lines_of(&cells);
+        assert!(lines[2].contains("Volume ████░░░░░░   35"), "{}", lines[2]);
+        let title = "┌── Searching for renderers... ";
+        assert!(lines[0].starts_with(title), "{}", lines[0]);
+        let rest: String = lines[0].chars().skip(title.chars().count()).collect();
+        assert!(
+            rest.ends_with('┐') && rest.trim_end_matches('┐').chars().all(|c| c == '─'),
+            "{}",
+            lines[0]
+        );
+        assert!(!lines.join("\n").contains('⮕'));
+        // nothing runs into the meter
+        let volume = column_of(&lines[2], "Volume");
+        let text: String = lines[2].chars().take(volume).collect();
+        assert!(
+            text.trim_end().chars().count() + 2 <= volume,
+            "{}",
+            lines[2]
+        );
+
+        // and with room, the output is there
+        let cells = render_cells(&mut app, 140, 14);
+        assert!(line_of(&cells, 2).contains("⮕"));
     }
 
     #[test]
@@ -2267,7 +2487,7 @@ mod tests {
                 buffer: Some(status(held, 0)),
             });
             let cells = render_cells(&mut app, 110, 14);
-            assert_eq!(colour_of(&cells, "█", 5), Some(colour), "{held} ms");
+            assert_eq!(colour_of(&cells, "█", 4), Some(colour), "{held} ms");
         }
     }
 
@@ -2480,10 +2700,17 @@ mod tests {
         assert_eq!(column_of(&line(3), "http://"), v);
         assert_eq!(column_of(&line(4), "Thompson"), v);
 
-        // the station behind the playing one, on the bottom border
-        assert!(line(5).starts_with("└── Next "), "{}", line(5));
-        assert_eq!(column_of(&line(5), "Next"), l);
-        assert_eq!(column_of(&line(5), "Radio Club"), v);
+        // the station behind the playing one is a meter on the Track row; the border is plain
+        assert!(
+            line(4).contains("Next Radio Club 80 | Retro"),
+            "{}",
+            line(4)
+        );
+        assert!(
+            line(5).starts_with("└──") && !line(5).contains("Next"),
+            "{}",
+            line(5)
+        );
 
         // the list: cursor in the spinner column, number at L, names at V
         let row = (list_top + 1..14)
@@ -2504,7 +2731,7 @@ mod tests {
         let under = line(11);
         assert_eq!(column_of(&under, "Stream"), l, "{under}");
         assert_eq!(column_of(&under, "http://"), v, "{under}");
-        assert_eq!(column_of(&line(13), "Enter"), l, "{}", line(13));
+        assert_eq!(column_of(&line(13), "Esc"), l, "{}", line(13));
     }
 
     #[test]
