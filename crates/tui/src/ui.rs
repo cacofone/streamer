@@ -6,7 +6,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 
-use crate::app::{App, Overlay, Search};
+use crate::app::{App, Overlay, Search, footer_rows, help_groups, key_hints};
 use crate::glyphs::Glyphs;
 use streamer_core::stream::live::LiveStatus;
 use streamer_core::upnp::TransportState;
@@ -738,45 +738,8 @@ fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
 fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     let dim = Style::new().fg(Color::DarkGray);
     // (key, action): the key in the normal colour, what it does dimmed
-    let pause = {
-        let a = app.pause_key_action();
-        let mut c = a.chars();
-        c.next()
-            .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-            .unwrap_or_default()
-    };
-    let pairs: Vec<(&str, String)> = if matches!(app.overlay, Overlay::Picker(_)) {
-        vec![
-            ("Up/Down", "Choose".into()),
-            ("Enter", "Select".into()),
-            ("Esc", "Close".into()),
-        ]
-    } else if app.overlay == Overlay::Filter {
-        vec![
-            ("Type", "Filter".into()),
-            ("Up/Down", "Move".into()),
-            ("Enter", "Keep".into()),
-            ("Esc", "Clear".into()),
-        ]
-    } else {
-        // `p` says what it does now: pause while playing, resume when paused
-        let mut pairs = Vec::new();
-        // while a station loads behind the one that plays, Esc gives it up
-        if app.is_tuning() {
-            pairs.push(("Esc", "Cancel".to_string()));
-        }
-        pairs.extend([
-            ("Enter", "Play".into()),
-            ("p", pause),
-            ("s", "Stop".into()),
-            ("+/-", "Volume".into()),
-            ("h", "Help".into()),
-            ("q", "Quit".into()),
-        ]);
-        pairs
-    };
     let mut spans = vec![Span::raw(" ".repeat(LABEL_COLUMN))];
-    for (i, (key, action)) in pairs.into_iter().enumerate() {
+    for (i, (key, action)) in key_hints(app).into_iter().enumerate() {
         if i > 0 {
             spans.push(Span::styled("  ", dim));
         }
@@ -797,33 +760,7 @@ const HELP_WIDTH: u16 = 80;
 /// The box that lists every key, over the screen.
 fn draw_help_box(frame: &mut Frame, app: &App) {
     let screen = frame.area();
-    let groups: [HelpGroup; 3] = [
-        (
-            "Playback",
-            vec![
-                ("Enter", "Play"),
-                ("p", "Pause / Resume"),
-                ("s", "Stop"),
-                ("+/-", "Volume"),
-                ("m", "Mute"),
-            ],
-        ),
-        (
-            "Stations",
-            vec![
-                (app.glyphs.arrows, "Move"),
-                ("g/G", "First / last"),
-                ("Home/End", "First / last"),
-                ("/", "Filter"),
-                ("c", "Check station"),
-                ("C", "Check all"),
-            ],
-        ),
-        (
-            "Renderer",
-            vec![("d", "Choose device"), ("r", "Search again")],
-        ),
-    ];
+    let groups: Vec<HelpGroup> = help_groups(app.glyphs.arrows);
     let dim = Style::new().fg(Color::DarkGray);
     let key_cell = |key: &str| Span::raw(format!("{key:<LABEL_WIDTH$}"));
     let side_by_side = screen.width >= HELP_WIDTH;
@@ -862,13 +799,14 @@ fn draw_help_box(frame: &mut Frame, app: &App) {
             body.push(Line::from(spans));
         }
         body.push(Line::default());
-        let mut spans = vec![key_cell("q")];
+        let [(quit_key, quit), (close_key, close)] = footer_rows();
+        let mut spans = vec![key_cell(quit_key)];
         spans.push(Span::styled(
-            format!("{:<width$}", "Quit", width = HELP_COLUMNS[0] - LABEL_WIDTH),
+            format!("{quit:<width$}", width = HELP_COLUMNS[0] - LABEL_WIDTH),
             dim,
         ));
-        spans.push(key_cell("h ? Esc"));
-        spans.push(Span::styled("Close this help", dim));
+        spans.push(key_cell(close_key));
+        spans.push(Span::styled(close, dim));
         last = vec![Line::from(spans)];
         width = HELP_WIDTH;
     } else {
@@ -888,13 +826,10 @@ fn draw_help_box(frame: &mut Frame, app: &App) {
             }
         }
         body.push(Line::default());
-        last = vec![
-            Line::from(vec![key_cell("q"), Span::styled("Quit", dim)]),
-            Line::from(vec![
-                key_cell("h ? Esc"),
-                Span::styled("Close this help", dim),
-            ]),
-        ];
+        last = footer_rows()
+            .into_iter()
+            .map(|(key, text)| Line::from(vec![key_cell(key), Span::styled(text, dim)]))
+            .collect();
         let widest = body.iter().chain(&last).map(Line::width).max().unwrap_or(0);
         // two borders, the margin on the left (as in the top block) and a little on the right
         width = u16::try_from(widest + 2 + 2 + 2).unwrap_or(u16::MAX);
