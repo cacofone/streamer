@@ -1,17 +1,19 @@
-//! Internet radio streams: fetching them, recognizing what they are, and re-wrapping them for
-//! renderers that cannot play them as they are.
+//! Internet radio streams: fetching them, recognizing what they are, decoding them and serving
+//! them to renderers as one stream of PCM.
 //!
 //! - [`client`] fetches a stream over `http` or `https`, following redirects.
 //! - [`ogg`] and [`flac`] read Ogg pages and turn an Ogg FLAC stream into a plain FLAC stream
 //!   without touching the audio (see [`flac::FlacRewrapper`]).
 //! - [`probe()`] reads the start of a stream and reports its container, sample rate, bit depth and
 //!   bitrate.
-//! - [`plan`] decides, from what a renderer can play, whether a stream goes to it as it is or
-//!   through a [`relay`].
+//! - [`decode`] turns a station's stream (FLAC, Ogg FLAC, MP3 or AAC) into samples.
+//! - [`pcm`] is the format that is sent to a renderer: PCM in a WAV container.
+//! - [`live`] keeps one station's decoded audio in a buffer, and reconnects when it drops.
 //! - [`fifo`] is the buffer between a station and a renderer, counted in seconds of audio.
+//! - [`lag`] measures how far behind the relay the renderer plays.
 //! - [`tags`] reads what a station says about the song that is playing.
-//! - [`relay`] is a small server on the local network that serves a converted stream to one
-//!   renderer.
+//! - [`wavrelay`] is a small server on the local network that serves the endless WAV stream to
+//!   the renderer, and goes over from one station to another inside it.
 
 pub mod client;
 pub mod decode;
