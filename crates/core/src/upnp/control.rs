@@ -227,6 +227,7 @@ impl AvTransport {
             logo,
             mime,
             track: None,
+            audio: None,
         };
         self.set_stream_meta(stream_url, &meta).await
     }
@@ -275,6 +276,7 @@ impl AvTransport {
             logo,
             mime,
             track: None,
+            audio: None,
         };
         self.play_stream_meta(stream_url, &meta, timing).await
     }
@@ -398,9 +400,31 @@ impl AvTransport {
         Ok(parse_status(&info, &position))
     }
 
+    /// How far into the stream the renderer is (`RelTime`), in whole seconds. `None` when it
+    /// does not say, or says `0:00:00`.
+    pub async fn position(&self) -> Result<Option<Duration>, ControlError> {
+        let position = self
+            .soap
+            .action("GetPositionInfo", "<InstanceID>0</InstanceID>")
+            .await?;
+        Ok(field(&position, "RelTime")
+            .filter(|t| is_time(t))
+            .and_then(|t| parse_clock(&t)))
+    }
+
     async fn instance_action(&self, name: &str, arguments: &str) -> Result<(), ControlError> {
         self.soap.action(name, arguments).await.map(drop)
     }
+}
+
+/// `H:MM:SS` (a fraction of a second is dropped) as a length of time.
+pub fn parse_clock(text: &str) -> Option<Duration> {
+    let mut seconds = 0u64;
+    for part in text.trim().split(':') {
+        let whole = part.split('.').next()?;
+        seconds = seconds.checked_mul(60)?.checked_add(whole.parse().ok()?)?;
+    }
+    Some(Duration::from_secs(seconds))
 }
 
 /// A renderer's `RenderingControl` service: volume and mute.
@@ -675,11 +699,45 @@ pub struct StreamMeta<'a> {
     /// title and artist; the album falls back to the name of the station, so that this still
     /// says where the song is from.
     pub track: Option<&'a TrackInfo>,
+    /// The format of the audio, for a renderer that shows it (HEOS does).
+    pub audio: Option<AudioInfo>,
+}
+
+/// The format of the audio of a stream, as a renderer is told it in the `res` of the metadata.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AudioInfo {
+    /// Samples per second.
+    pub sample_rate: u32,
+    /// Bits per sample.
+    pub bits: u16,
+    /// Number of channels.
+    pub channels: u16,
+}
+
+impl AudioInfo {
+    /// The attributes of a `res` element that say it: the bit rate is in bytes per second, as
+    /// the standard has it.
+    fn attributes(self) -> String {
+        let bytes =
+            u64::from(self.sample_rate) * u64::from(self.bits) / 8 * u64::from(self.channels);
+        format!(
+            " bitrate=\"{bytes}\" sampleFrequency=\"{}\" bitsPerSample=\"{}\" nrAudioChannels=\"{}\"",
+            self.sample_rate, self.bits, self.channels
+        )
+    }
 }
 
 /// DIDL-Lite metadata for a stream: the station, and the song when it is known.
 pub fn didl_for_stream(stream_url: &str, meta: &StreamMeta<'_>) -> String {
     let mime = meta.mime.map_or_else(|| "*".to_string(), escape);
+    let audio = meta.audio.map(AudioInfo::attributes).unwrap_or_default();
+    // Denon and Marantz renderers (HEOS) show "PCM 24-bit 192 kHz" from this entry, which they
+    // add themselves to a stream they start but not to one they are given as the next stream
+    let denon = meta.audio.map_or(String::new(), |_| {
+        "<desc id=\"audioFormat\" nameSpace=\"urn:schemas-denon-com:metadata/\" \
+xmlns:aios=\"urn:schemas-denon-com:metadata/\">PCM</desc>"
+            .to_string()
+    });
     let element = |name: &str, value: &str| format!("<{name}>{}</{name}>", escape(value));
     let track = meta.track.filter(|t| !t.is_empty());
     let mut fields = String::new();
@@ -712,7 +770,7 @@ xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
 xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\
 <item id=\"0\" parentID=\"-1\" restricted=\"1\">{fields}\
 <upnp:class>object.item.audioItem.audioBroadcast</upnp:class>\
-<res protocolInfo=\"http-get:*:{mime}:*\">{}</res></item></DIDL-Lite>",
+<res protocolInfo=\"http-get:*:{mime}:*\"{audio}>{}</res>{denon}</item></DIDL-Lite>",
         escape(stream_url)
     )
 }
@@ -851,6 +909,49 @@ http-get:*:audio/FLAC:*,http-get:*:audio/flac:*,junk";
     }
 
     #[test]
+    fn the_format_of_the_audio_is_told_in_the_res_when_it_is_known() {
+        let meta = StreamMeta {
+            station: "Radio Calico",
+            logo: None,
+            mime: Some("audio/wav"),
+            track: None,
+            audio: Some(AudioInfo {
+                sample_rate: 192_000,
+                bits: 24,
+                channels: 2,
+            }),
+        };
+        let didl = didl_for_stream("http://x/stream.wav", &meta);
+        let doc = Document::parse(&didl).expect("well formed");
+        let res = doc
+            .descendants()
+            .find(|n| n.has_tag_name("res"))
+            .expect("a res");
+        assert_eq!(res.attribute("sampleFrequency"), Some("192000"));
+        assert_eq!(res.attribute("bitsPerSample"), Some("24"));
+        assert_eq!(res.attribute("nrAudioChannels"), Some("2"));
+        // bytes per second: 192000 * 3 * 2
+        assert_eq!(res.attribute("bitrate"), Some("1152000"));
+        assert_eq!(
+            res.attribute("protocolInfo"),
+            Some("http-get:*:audio/wav:*")
+        );
+        // without it, the res has only the protocol
+        let plain = didl_for_stream(
+            "http://x/stream.wav",
+            &StreamMeta {
+                audio: None,
+                ..meta
+            },
+        );
+        assert!(!plain.contains("sampleFrequency"));
+        assert!(!plain.contains("audioFormat"));
+        // the Denon entry that HEOS shows the format from
+        assert!(didl.contains(r#"<desc id="audioFormat""#));
+        assert!(didl.contains(">PCM</desc>"));
+    }
+
+    #[test]
     fn the_song_is_told_to_the_renderer_with_the_station() {
         let track = song();
         let meta = StreamMeta {
@@ -858,6 +959,7 @@ http-get:*:audio/FLAC:*,http-get:*:audio/flac:*,junk";
             logo: Some("http://example.org/logo.png"),
             mime: Some("audio/flac"),
             track: Some(&track),
+            audio: None,
         };
         let didl = didl_for_stream("http://x/s.flac", &meta);
         let doc = Document::parse(&didl).expect("well formed");

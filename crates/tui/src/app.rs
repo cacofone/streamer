@@ -2,10 +2,13 @@
 //! all of it can be tested.
 
 use crate::glyphs::Glyphs;
+use std::sync::Arc;
 use streamer_core::config::{SavedRenderer, SavedState, SavedStation};
 use streamer_core::playlist::Station;
-use streamer_core::renderer::{Playback, Renderer};
-use streamer_core::stream::{BufferStatus, RelayControl, TrackInfo};
+use streamer_core::renderer::Renderer;
+use streamer_core::session::PcmSession;
+use streamer_core::stream::TrackInfo;
+use streamer_core::stream::live::{Live, LiveStatus};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::widgets::ListState;
@@ -25,9 +28,11 @@ pub enum Command {
     /// Load a station and play it as the program starts, trying again when the renderer was
     /// not ready (it may have been asleep).
     AutoPlay(Station),
-    /// Start a station while another one plays: the new buffer fills first, and what plays goes
-    /// on until it is ready.
+    /// Start a station while another one plays: it is fetched behind the one that plays, and
+    /// the stream goes over to it when it is ready.
     Switch(Station),
+    /// Give up the station that is loading behind the one that plays.
+    CancelSwitch,
     /// Pause.
     Pause,
     /// Resume what is loaded.
@@ -46,6 +51,9 @@ pub enum Command {
 }
 
 /// An answer to a [`Command`].
+// The messages are sent one at a time over a channel: a smaller variant costs no more than a
+// state of the renderer, which is the largest.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
 pub enum Msg {
     /// The renderers found.
@@ -57,16 +65,36 @@ pub enum Msg {
         uuid: String,
         result: Result<Playing, String>,
     },
-    /// The relay of the station that is starting exists, and its buffer is filling. Sent while
-    /// the stream is still starting, so that the buffer can be shown from the first moment.
-    Buffering(RelayControl),
-    /// A station started playing. The playback must be kept while it plays: it holds the relay
-    /// when the stream goes through this program.
+    /// A station is being fetched and its buffer is filling. Sent while it is still loading,
+    /// so that the buffer can be shown from the first moment.
+    Loading(Arc<Live>),
+    /// A station started playing on a renderer, in a new session. The session must be kept
+    /// while it plays: it holds the stream the renderer gets its audio from.
     Playing {
         text: String,
-        playback: Playback,
+        session: Arc<PcmSession>,
         /// The address of the station, in the playlist.
         station_url: String,
+    },
+    /// A station was given to the renderer as it is: it fetches the stream itself, and there is
+    /// no session, no buffer of ours and no lag to wait for.
+    PlayingDirect {
+        text: String,
+        /// The address of the station, in the playlist.
+        station_url: String,
+    },
+    /// The stream went over to another station. The renderer still plays what it holds of the
+    /// old one until `heard_at`.
+    Switched {
+        text: String,
+        /// The address of the station, in the playlist.
+        station_url: String,
+        /// When the new station is heard.
+        heard_at: std::time::Instant,
+        /// How long the renderer plays behind the stream, as it was used for `heard_at`.
+        lag: std::time::Duration,
+        /// How many readings of the renderer's position that stands on; none is a guess.
+        lag_samples: usize,
     },
     /// Playback was stopped.
     Stopped,
@@ -95,48 +123,11 @@ pub enum Msg {
     Failed(String),
 }
 
-/// How long after the new station is shown a renderer's report of the old address is taken as
-/// late, not as the truth.
-const RETIRED_RELAY_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// Which station of the playlist a renderer is playing, given the address it reports.
-///
-/// Usually that is the station's own address. A stream that is relayed through this computer is
-/// reported under the relay's address, so `relay` (the relay's address and the address of the
-/// station behind it) is looked at too.
-pub fn resolve_station<'a>(
-    reported: &str,
-    relay: Option<&(String, String)>,
-    stations: &'a [Station],
-) -> Option<&'a Station> {
-    if let Some(station) = stations.iter().find(|s| same_address(&s.url, reported)) {
-        return Some(station);
-    }
-    let (relay_url, station_url) = relay?;
-    // each start of the stream has its own query (`?start=2`): it is the same relay
-    if same_address(without_query(relay_url), without_query(reported)) {
-        return stations.iter().find(|s| &s.url == station_url);
-    }
-    // a renderer may write the path differently: the relay is the one at that host and port
-    if authority(relay_url).is_some_and(|a| authority(reported) == Some(a)) {
-        return stations.iter().find(|s| &s.url == station_url);
-    }
-    None
-}
-
-/// The host and port of an address.
-fn authority(address: &str) -> Option<String> {
-    let url = url::Url::parse(address).ok()?;
-    Some(format!(
-        "{}:{}",
-        url.host_str()?,
-        url.port_or_known_default()?
-    ))
-}
-
-/// An address without its query.
-pub fn without_query(address: &str) -> &str {
-    address.split('?').next().unwrap_or(address)
+/// Which station of the playlist a renderer is playing, given the address it reports. A stream
+/// that goes through this program is always reported under the same address, whatever station is
+/// in it, so for that one the program itself knows which station it is.
+pub fn resolve_station<'a>(reported: &str, stations: &'a [Station]) -> Option<&'a Station> {
+    stations.iter().find(|s| same_address(&s.url, reported))
 }
 
 /// Whether two addresses are the same, ignoring how they are written (a trailing slash on a
@@ -229,11 +220,10 @@ impl Notice {
 pub struct Incoming {
     /// Its name.
     pub name: String,
-    /// The control of its buffer, once it has one (a stream that goes straight to the renderer
-    /// has none).
-    pub control: Option<RelayControl>,
+    /// Its buffer, once it exists.
+    pub live: Option<Arc<Live>>,
     /// How full its buffer is: read again for every draw.
-    pub buffer: Option<BufferStatus>,
+    pub buffer: Option<LiveStatus>,
 }
 
 /// Everything the screen shows.
@@ -260,12 +250,12 @@ pub struct App {
     pub starting: Option<String>,
     /// A paused station is being resumed and is not playing again yet.
     pub resuming: bool,
-    /// Pauses and resumes the relay of the playing station, when the stream goes through one.
-    pub relay_control: Option<RelayControl>,
-    /// How full the buffer of the relay is, when there is one. Read again before every draw.
-    pub buffer: Option<BufferStatus>,
-    /// The song that is heard, from the relay, when the stream goes through one. Read again
-    /// before every draw, because a song changes at a moment of its own.
+    /// The buffer of the station that is starting, while it loads: it has no session yet.
+    pub loading: Option<Arc<Live>>,
+    /// How full the buffer of the station is. Read again before every draw.
+    pub buffer: Option<LiveStatus>,
+    /// The song that is heard, from the session. Read again before every draw, because a song
+    /// changes at a moment of its own.
     pub track: Option<TrackInfo>,
     /// Which frame of the spinner is shown; it advances while something is loading.
     pub spinner_frame: usize,
@@ -274,21 +264,15 @@ pub struct App {
     pub playing: Option<Playing>,
     pub notice: Option<Notice>,
     pub should_quit: bool,
-    /// The station that was started from here, kept for as long as it plays.
-    pub playback: Option<Playback>,
-    /// When the station is relayed: the relay's address, and the station's.
-    pub relay: Option<(String, String)>,
+    /// The stream the renderer is played to, kept for as long as it plays. Every station goes
+    /// through it, so the renderer's own report never says which one is heard.
+    pub session: Option<Arc<PcmSession>>,
     /// The station that is being loaded behind the one that plays: the one that plays is shown as
-    /// it was until the new one is ready.
+    /// it was until the new one is heard.
     pub incoming: Option<Incoming>,
-    /// A station that went over by itself is shown from this moment on: until then the top block
-    /// is the one of the station that is still heard.
+    /// A station that the stream went over to is shown from this moment on: until then the top
+    /// block is the one of the station that is still heard.
     deferred: Option<(std::time::Instant, Box<Msg>)>,
-    /// The relay of the station that was heard before a switch: a renderer goes on reporting its
-    /// address for a few seconds after the new station has been shown.
-    retired_relay: Option<(String, String)>,
-    /// When the new station was shown, while the renderer has not yet reported it.
-    swapped_at: Option<std::time::Instant>,
     /// When Enter was pressed on the station that is loading behind the one that plays.
     switch_started: Option<std::time::Instant>,
     /// Set when the screen should read the renderer's state again at once.
@@ -301,6 +285,11 @@ pub struct App {
     saved: Option<SavedRenderer>,
     /// The saved renderer that is being looked for at its saved address, before any search.
     pub connecting: Option<String>,
+    /// A search that runs after the saved renderer was reached directly: what it finds is
+    /// added to the list, and the renderer in use stays as it is.
+    merge_scan: bool,
+    /// When a search last started, for the one that runs now and then in the background.
+    last_scan: std::time::Instant,
     /// The station that the configuration file holds (the one started last).
     saved_station: Option<SavedStation>,
     /// The address of the station to start when the renderer's state is first known, if it is
@@ -331,7 +320,7 @@ impl App {
             scanning: true,
             starting: None,
             resuming: false,
-            relay_control: None,
+            loading: None,
             buffer: None,
             track: None,
             spinner_frame: 0,
@@ -339,18 +328,17 @@ impl App {
             playing: None,
             notice: None,
             should_quit: false,
-            playback: None,
-            relay: None,
+            session: None,
             incoming: None,
             deferred: None,
-            retired_relay: None,
-            swapped_at: None,
             switch_started: None,
             refresh_wanted: false,
             glyphs: Glyphs::UNICODE,
             device_hint,
             saved: None,
             connecting: None,
+            merge_scan: false,
+            last_scan: std::time::Instant::now(),
             saved_station: None,
             autostart: None,
             last_started: None,
@@ -466,65 +454,41 @@ impl App {
         }
     }
 
-    /// The station that was loading behind the one that played is the one that plays now: the top
-    /// block shows it, with its buffer.
-    fn apply_playing(
+    /// A station started on the renderer, in a new session.
+    fn apply_started(
         &mut self,
         text: String,
-        playback: Playback,
+        session: Arc<PcmSession>,
         station_url: String,
-        trigger: &str,
     ) -> Vec<Command> {
         self.starting = None;
         self.incoming = None;
         self.deferred = None;
+        self.loading = None;
         self.resuming = false;
-        self.last_started = Some(station_url.clone());
-        self.relay_control = playback.control();
-        // the old playback, and its relay, end here
-        if self.relay.is_some() {
-            self.retired_relay = self.relay.take();
-            self.swapped_at = Some(std::time::Instant::now());
-        }
+        self.last_started = Some(station_url);
+        self.session = Some(session);
+        self.info(text);
+        vec![Command::Refresh]
+    }
+
+    /// The station that loaded behind the one that played is the one that is heard now: the top
+    /// block shows it, with its buffer. `trigger` says why now, for the log.
+    fn apply_switched(&mut self, text: String, station_url: String, trigger: &str) -> Vec<Command> {
+        self.starting = None;
+        self.incoming = None;
+        self.deferred = None;
+        self.loading = None;
+        self.resuming = false;
+        self.last_started = Some(station_url);
         tracing::debug!(
             trigger,
             since_enter = ?self.switch_started.map(|t| t.elapsed()),
             "tui: the new station is shown"
         );
         self.switch_started = None;
-        self.relay = playback
-            .relay_url()
-            .map(|relay| (relay.to_string(), station_url));
-        self.playback = Some(playback);
         self.info(text);
         vec![Command::Refresh]
-    }
-
-    /// Forgets the retired relay once the renderer reports the new one, or when too much time
-    /// has passed for the renderer's old report to be a delay.
-    fn settle_retired(&mut self, playing: &Playing) {
-        let Some(swapped) = self.swapped_at else {
-            return;
-        };
-        let reports_new = playing.station_url.is_some()
-            && self
-                .relay
-                .as_ref()
-                .is_some_and(|(_, url)| playing.station_url.as_deref() == Some(url.as_str()))
-            && playing.uri.as_deref().is_some_and(|uri| {
-                self.retired_relay
-                    .as_ref()
-                    .is_none_or(|(old, _)| !same_address(without_query(old), without_query(uri)))
-            });
-        if reports_new || swapped.elapsed() > RETIRED_RELAY_GRACE {
-            tracing::debug!(
-                reports_new,
-                since_swap = ?swapped.elapsed(),
-                "tui: the renderer now reports the new station"
-            );
-            self.retired_relay = None;
-            self.swapped_at = None;
-        }
     }
 
     /// Shows the station that is heard now, when it was waiting for the old one to be played
@@ -533,16 +497,21 @@ impl App {
         let Some((_, msg)) = self.deferred.take() else {
             return false;
         };
-        if let Msg::Playing {
-            text,
-            playback,
-            station_url,
+        if let Msg::Switched {
+            text, station_url, ..
         } = *msg
         {
-            self.apply_playing(text, playback, station_url, trigger);
+            self.apply_switched(text, station_url, trigger);
             self.refresh_wanted = true;
         }
         true
+    }
+
+    /// How long until the station that is loading behind the one that plays is heard, once the
+    /// stream has gone over to it.
+    pub fn plays_in(&self) -> Option<std::time::Duration> {
+        let (at, _) = self.deferred.as_ref()?;
+        Some(at.saturating_duration_since(std::time::Instant::now()))
     }
 
     /// Notes that the station that was started here plays or is paused, as the renderer says,
@@ -573,14 +542,29 @@ impl App {
         if let Some(song) = self.track.as_ref().filter(|t| !t.is_empty()) {
             return Some(song);
         }
-        if self.relay_control.is_some() {
-            // through the relay: what the renderer reports is only what it was told
+        if self.session.is_some() {
+            // through the stream of this program: what the renderer reports is only what it
+            // was told
             return None;
         }
         self.playing
             .as_ref()
             .and_then(|p| p.track.as_ref())
             .filter(|t| !t.is_empty())
+    }
+
+    /// Whether a station is loading behind the one that plays, and the stream has not gone over
+    /// to it yet.
+    pub fn is_tuning(&self) -> bool {
+        self.incoming.is_some() && self.deferred.is_none()
+    }
+
+    /// Gives up the station that loads behind the one that plays; it goes on.
+    fn cancel_switch(&mut self) -> Vec<Command> {
+        self.incoming = None;
+        self.switch_started = None;
+        self.info("Cancelled: the station that plays goes on");
+        vec![Command::CancelSwitch]
     }
 
     /// Whether the renderer is playing.
@@ -639,13 +623,8 @@ impl App {
     /// Handles a key and returns what to do on the network.
     pub fn on_key(&mut self, key: KeyEvent) -> Vec<Command> {
         self.notice = None;
-        // what the keys act on is the station that plays now
-        if matches!(
-            key.code,
-            KeyCode::Enter | KeyCode::Char('p') | KeyCode::Char('s')
-        ) {
-            self.flush_deferred("key");
-        }
+        // what pause and stop act on is the stream, whichever station is in it: nothing waits
+        // for the keys
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
             self.should_quit = true;
             return Vec::new();
@@ -671,12 +650,19 @@ impl App {
                 self.selected = self.visible().len().saturating_sub(1);
             }
             KeyCode::Char('/') => self.filtering = true,
+            // while a station loads behind the one that plays, Esc gives it up
+            KeyCode::Esc if self.is_tuning() => return self.cancel_switch(),
             KeyCode::Esc => {
                 self.filter.clear();
                 self.reset_list();
             }
-            KeyCode::Char('d') => self.open_picker(),
+            // the list is what the background searches have found; one more runs while it is open
+            KeyCode::Char('d') => {
+                self.open_picker();
+                return self.search_in_background(true);
+            }
             KeyCode::Char('r') => {
+                self.merge_scan = false;
                 self.scanning = true;
                 return vec![Command::Scan];
             }
@@ -689,8 +675,24 @@ impl App {
                     if let Some(station) = app.selected_station()
                         && let Some(state) = app.already(station)
                     {
+                        // the station that loads behind the one that plays: Enter does not wait
+                        // for its buffer to fill
+                        if state == "starting"
+                            && app.is_tuning()
+                            && let Some(live) = app.incoming.as_ref().and_then(|i| i.live.as_ref())
+                        {
+                            live.release();
+                            let text = format!("Going over to {} now", station.name);
+                            app.info(text);
+                            return Vec::new();
+                        }
                         let text = format!("{} is already {state}", station.name);
                         app.info(text);
+                        return Vec::new();
+                    }
+                    if app.deferred.is_some() {
+                        // the stream has gone over already: the old station is only played out
+                        app.info("Going over to the new station: wait a moment");
                         return Vec::new();
                     }
                     app.selected_station()
@@ -779,7 +781,7 @@ impl App {
             self.station_state = SavedState::Playing;
             self.incoming = Some(Incoming {
                 name: station.name.clone(),
-                control: None,
+                live: None,
                 buffer: None,
             });
             self.switch_started = Some(std::time::Instant::now());
@@ -801,9 +803,10 @@ impl App {
         self.held = None;
         self.station_state = SavedState::Playing;
         self.spinner_frame = 0;
-        // the buffer of the old station is of no interest now; the new station has one only if
-        // it needs one, and tells when it has
-        self.relay_control = None;
+        // the buffer of the old station is of no interest now; the new one is shown when it
+        // exists
+        self.session = None;
+        self.loading = None;
         self.buffer = None;
         self.track = None;
     }
@@ -869,6 +872,33 @@ impl App {
         self.selected = self.selected.saturating_add_signed(by).min(last);
     }
 
+    /// How often a search runs in the background while nothing else asks for one.
+    const BACKGROUND_SCAN_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+
+    /// Whether the renderers are due to be looked for again in the background, and if so, marks
+    /// the search as running. It adds to the list and takes nothing away, so renderers that were
+    /// found stay known.
+    pub fn background_scan_due(&mut self) -> bool {
+        !self.search_in_background(false).is_empty()
+    }
+
+    /// A search in the background, unless one runs. `now` is for a key press; without it the
+    /// search waits for its time.
+    fn search_in_background(&mut self, now: bool) -> Vec<Command> {
+        let waiting = !now && self.last_scan.elapsed() < Self::BACKGROUND_SCAN_EVERY;
+        if self.active.is_none() || self.merge_scan || self.scanning || waiting {
+            return Vec::new();
+        }
+        self.merge_scan = true;
+        self.last_scan = std::time::Instant::now();
+        vec![Command::Scan]
+    }
+
+    /// Whether a search for renderers is running now.
+    pub fn is_searching(&self) -> bool {
+        self.scanning || self.merge_scan
+    }
+
     fn open_picker(&mut self) {
         if self.renderers.is_empty() {
             if self.scanning {
@@ -895,7 +925,10 @@ impl App {
                     self.playing = None;
                     self.starting = None;
                     self.resuming = false;
-                    self.relay_control = None;
+                    self.session = None;
+                    self.loading = None;
+                    self.incoming = None;
+                    self.deferred = None;
                 }
                 return vec![Command::Refresh];
             }
@@ -933,6 +966,27 @@ impl App {
     /// Handles an answer and returns what to do next.
     pub fn on_msg(&mut self, msg: Msg) -> Vec<Command> {
         match msg {
+            Msg::Scanned(Ok(found)) if self.merge_scan => {
+                // the renderer in use was reached directly: the others are added to the list
+                self.merge_scan = false;
+                let active = self.active_renderer().map(|r| r.uuid.clone());
+                for renderer in found {
+                    match self.renderers.iter().position(|r| r.uuid == renderer.uuid) {
+                        None => self.renderers.push(renderer),
+                        // a renderer that has another address now is known by the new one; the
+                        // one in use is left as it is
+                        Some(i) if active.as_deref() != Some(renderer.uuid.as_str()) => {
+                            self.renderers[i] = renderer;
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
+            Msg::Scanned(Err(error)) if self.merge_scan => {
+                // nothing is wrong with the renderer in use: the list is what it was
+                self.merge_scan = false;
+                tracing::debug!(%error, "tui: the search for other renderers failed");
+            }
             Msg::Scanned(Ok(renderers)) => {
                 self.scanning = false;
                 let keep = self.active_renderer().map(|r| r.uuid.clone());
@@ -957,7 +1011,10 @@ impl App {
                 self.scanning = false;
                 self.renderers = vec![*renderer];
                 self.active = Some(0);
-                return vec![Command::Refresh];
+                // the others are looked for meanwhile, so that the list is whole when it is opened
+                self.merge_scan = true;
+                self.last_scan = std::time::Instant::now();
+                return vec![Command::Refresh, Command::Scan];
             }
             Msg::Connected(Err(error)) => {
                 // not there (it is off, or has another address): search for it like for any
@@ -993,18 +1050,14 @@ impl App {
                             }
                         }
                         Ok(mut playing) => {
-                            // the renderer still reports the address of the station it went
-                            // over from, for some seconds after the new one is heard: the new
-                            // station is what is heard, so that is what is shown
-                            self.settle_retired(&playing);
-                            if playing.station_url.is_none()
-                                && let Some(station) =
-                                    self.retired_relay.as_ref().and_then(|retired| {
-                                        let uri = playing.uri.as_deref()?;
-                                        resolve_station(uri, Some(retired), &self.stations)?;
-                                        let (_, current) = self.relay.as_ref()?;
-                                        self.stations.iter().find(|s| &s.url == current)
-                                    })
+                            // Every station goes through the same stream, so the renderer
+                            // reports the same address whatever is heard. The station that is
+                            // heard is the one this program put in the stream.
+                            if self.session.is_some()
+                                && let Some(station) = self
+                                    .last_started
+                                    .as_deref()
+                                    .and_then(|url| self.stations.iter().find(|s| s.url == url))
                             {
                                 playing.title = Some(station.name.clone());
                                 playing.quality = station.description.clone();
@@ -1030,10 +1083,10 @@ impl App {
                     }
                 }
             }
-            Msg::Buffering(control) => match &mut self.incoming {
+            Msg::Loading(live) => match &mut self.incoming {
                 // the buffer of the station that is loading behind the one that plays
-                Some(incoming) => incoming.control = Some(control),
-                None => self.relay_control = Some(control),
+                Some(incoming) => incoming.live = Some(live),
+                None => self.loading = Some(live),
             },
             Msg::CheckProgress { done, total } => self.checking = Some((done, total)),
             Msg::Checked {
@@ -1070,28 +1123,43 @@ impl App {
             }
             Msg::Playing {
                 text,
-                playback,
+                session,
                 station_url,
+            } => return self.apply_started(text, session, station_url),
+            Msg::PlayingDirect { text, station_url } => {
+                // whatever stream of ours there was is not needed any more
+                self.session = None;
+                return self.apply_switched(text, station_url, "direct");
+            }
+            Msg::Switched {
+                text,
+                station_url,
+                heard_at,
+                lag,
+                lag_samples,
             } => {
-                // a renderer that goes over by itself plays what it was sent first: until then
-                // the top block shows the station that is heard
-                // the moment is counted from when the old stream was ended, not from now
-                let at = playback.audible_at();
-                if let Some(at) = at.filter(|at| *at > std::time::Instant::now())
-                    && self.incoming.is_some()
-                {
+                tracing::debug!(
+                    ?lag,
+                    lag_samples,
+                    "tui: the stream went over to the new station"
+                );
+                // the renderer plays what it holds of the old station first: until then the top
+                // block shows the station that is heard
+                if heard_at > std::time::Instant::now() && self.incoming.is_some() {
                     self.info(text.clone());
                     self.deferred = Some((
-                        at,
-                        Box::new(Msg::Playing {
+                        heard_at,
+                        Box::new(Msg::Switched {
                             text,
-                            playback,
                             station_url,
+                            heard_at,
+                            lag,
+                            lag_samples,
                         }),
                     ));
                     return Vec::new();
                 }
-                return self.apply_playing(text, playback, station_url, "immediate");
+                return self.apply_switched(text, station_url, "immediate");
             }
             Msg::Stopped => {
                 if let Some(url) = self.held.take() {
@@ -1101,9 +1169,9 @@ impl App {
                 self.starting = None;
                 self.incoming = None;
                 self.resuming = false;
-                self.relay_control = None;
-                self.playback = None;
-                self.relay = None;
+                self.session = None;
+                self.loading = None;
+                self.deferred = None;
                 self.info("Stopped");
                 return vec![Command::Refresh];
             }
@@ -1111,6 +1179,7 @@ impl App {
             Msg::SwitchFailed(text) => {
                 // the new station did not come: what played goes on, and its buffer stays
                 self.incoming = None;
+                self.deferred = None;
                 self.error(text);
             }
             Msg::Done(text) => {
@@ -1121,7 +1190,7 @@ impl App {
             Msg::Failed(text) => {
                 // a station that was starting and failed has no buffer any more
                 if self.starting.take().is_some() {
-                    self.relay_control = None;
+                    self.loading = None;
                 }
                 self.resuming = false;
                 self.error(text);
@@ -1142,6 +1211,8 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use streamer_core::stream::live::LiveConfig;
+    use streamer_core::stream::pcm::OutputFormat;
     use streamer_core::upnp::{Service, ServiceKind};
 
     fn key(code: KeyCode) -> KeyEvent {
@@ -1407,7 +1478,7 @@ mod tests {
         let mut app = App::new(vec![station("A")], None)
             .with_saved_renderer(Some(saved("Living Room", "u1")));
         let next = app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
-        assert_eq!(next, [Command::Refresh]);
+        assert_eq!(next, [Command::Refresh, Command::Scan]);
         assert_eq!(app.active, Some(0));
         assert!(!app.picking && !app.scanning);
         assert_eq!(app.connecting, None);
@@ -1820,47 +1891,13 @@ mod tests {
         let stations = [station("Jazz"), station("Rock")];
         // the renderer reports the station's own address
         assert_eq!(
-            resolve_station("http://example.org/Rock", None, &stations)
+            resolve_station("http://example.org/Rock", &stations)
                 .unwrap()
                 .name,
             "Rock"
         );
-        // nothing matches, and no relay is known
-        assert!(resolve_station("http://example.org/other", None, &stations).is_none());
-    }
-
-    #[test]
-    fn a_relayed_station_is_found_whatever_the_query_of_the_address_is() {
-        let stations = [station("Jazz"), station("Rock")];
-        let relay = (
-            "http://192.168.0.121:44575/token.flac".to_string(),
-            station("Rock").url,
-        );
-        // the speaker reports the address it was told to load, with the query of that start
-        for reported in [
-            "http://192.168.0.121:44575/token.flac",
-            "http://192.168.0.121:44575/token.flac?start=1",
-            "http://192.168.0.121:44575/token.flac?start=12",
-        ] {
-            let found = resolve_station(reported, Some(&relay), &stations);
-            assert_eq!(found.unwrap().name, "Rock", "{reported}");
-        }
-        // a renderer may write the path differently: the relay is the one at that host and port
-        let found = resolve_station(
-            "http://192.168.0.121:44575/other.flac?start=1",
-            Some(&relay),
-            &stations,
-        );
-        assert_eq!(found.unwrap().name, "Rock");
-        // another port is another server
-        assert!(
-            resolve_station(
-                "http://192.168.0.121:44576/token.flac",
-                Some(&relay),
-                &stations
-            )
-            .is_none()
-        );
+        // nothing matches
+        assert!(resolve_station("http://example.org/other", &stations).is_none());
     }
 
     #[test]
@@ -1871,30 +1908,10 @@ mod tests {
             ..Station::default()
         }];
         // a bare host with and without the slash, and the host in another case
-        assert!(resolve_station("http://example.org", None, &stations).is_some());
-        assert!(resolve_station("http://EXAMPLE.org/", None, &stations).is_some());
+        assert!(resolve_station("http://example.org", &stations).is_some());
+        assert!(resolve_station("http://EXAMPLE.org/", &stations).is_some());
         // a different path is another stream
-        assert!(resolve_station("http://example.org/x", None, &stations).is_none());
-    }
-
-    #[test]
-    fn a_relayed_station_is_found_by_the_address_of_the_relay() {
-        let stations = [station("Jazz"), station("Rock")];
-        let relay = (
-            "http://192.168.0.121:44575/token.flac".to_string(),
-            station("Rock").url,
-        );
-        // the renderer reports the relay's address, which is not in the playlist
-        let found = resolve_station(
-            "http://192.168.0.121:44575/token.flac",
-            Some(&relay),
-            &stations,
-        );
-        assert_eq!(found.unwrap().name, "Rock");
-        // another relay's address is not this one
-        assert!(
-            resolve_station("http://192.168.0.121:1/other.flac", Some(&relay), &stations).is_none()
-        );
+        assert!(resolve_station("http://example.org/x", &stations).is_none());
     }
 
     #[test]
@@ -2009,107 +2026,6 @@ mod tests {
         app.scanning = false;
         assert!(app.on_key(key(KeyCode::Char('p'))).is_empty());
         assert!(!app.resuming);
-    }
-
-    /// The control of a relay, for the tests of what the app does with it. The relay is returned
-    /// too: it must stay alive.
-    async fn a_relay_control() -> (streamer_core::stream::Relay, RelayControl) {
-        let relay = streamer_core::stream::Relay::start_with(
-            "http://127.0.0.1:1/live",
-            streamer_core::stream::Conversion::OggFlacToFlac,
-            "audio/flac",
-            "127.0.0.1".parse().unwrap(),
-            Some(streamer_core::stream::BufferConfig::from_prefill_seconds(1)),
-        )
-        .await
-        .unwrap();
-        let control = relay.control().unwrap();
-        (relay, control)
-    }
-
-    #[tokio::test]
-    async fn through_the_relay_what_the_renderer_reports_is_never_the_song() {
-        let (_relay, control) = a_relay_control().await;
-        let mut app = app_with_renderer();
-        app.relay_control = Some(control);
-        // the renderer says what it was told: the name of the station, as a title
-        app.playing = Some(Playing {
-            state: "PLAYING".to_string(),
-            track: Some(TrackInfo {
-                title: Some("Radio Calico".to_string()),
-                album: Some("Radio Calico".to_string()),
-                ..TrackInfo::default()
-            }),
-            ..Playing::default()
-        });
-        // the relay has no song (the station names none): nothing is shown
-        app.track = None;
-        assert!(app.current_track().is_none(), "the echo is not a song");
-        app.track = Some(TrackInfo::default());
-        assert!(app.current_track().is_none());
-        // the relay has one: that is the song
-        app.track = Some(TrackInfo {
-            title: Some("Hold Me Now".to_string()),
-            ..TrackInfo::default()
-        });
-        assert_eq!(
-            app.current_track().unwrap().title.as_deref(),
-            Some("Hold Me Now")
-        );
-    }
-
-    #[tokio::test]
-    async fn the_buffer_is_taken_as_soon_as_the_relay_exists() {
-        let (_relay, control) = a_relay_control().await;
-        let mut app = app_with_renderer();
-        app.on_key(key(KeyCode::Enter));
-        assert!(app.starting.is_some() && app.relay_control.is_none());
-        // the relay is announced while the station is still starting
-        let next = app.on_msg(Msg::Buffering(control));
-        assert!(next.is_empty());
-        assert!(
-            app.relay_control.is_some(),
-            "so its buffer can be shown at once"
-        );
-        assert!(
-            app.is_loading() && app.starting.is_some(),
-            "and it is still starting"
-        );
-    }
-
-    #[tokio::test]
-    async fn starting_another_station_drops_the_buffer_of_the_old_one() {
-        let (_relay, control) = a_relay_control().await;
-        let mut app = app_with_renderer();
-        app.relay_control = Some(control);
-        app.on_key(key(KeyCode::Down));
-        app.on_key(key(KeyCode::Enter));
-        assert!(
-            app.relay_control.is_none(),
-            "a station sent directly would show no buffer"
-        );
-        assert!(app.buffer.is_none());
-    }
-
-    #[tokio::test]
-    async fn a_station_that_fails_to_start_leaves_no_buffer() {
-        let (_relay, control) = a_relay_control().await;
-        let mut app = app_with_renderer();
-        app.on_key(key(KeyCode::Enter));
-        app.on_msg(Msg::Buffering(control));
-        app.on_msg(Msg::Failed("the renderer would not play".to_string()));
-        assert!(app.starting.is_none());
-        assert!(app.relay_control.is_none());
-    }
-
-    #[tokio::test]
-    async fn another_failure_does_not_take_the_buffer_of_a_station_that_plays() {
-        let (_relay, control) = a_relay_control().await;
-        let mut app = app_with_renderer();
-        app.relay_control = Some(control);
-        // nothing is starting: a failed volume change, say
-        app.on_msg(Msg::Failed("cannot set the volume".to_string()));
-        assert!(app.relay_control.is_some());
     }
 
     #[test]
@@ -2299,24 +2215,318 @@ mod tests {
         assert!(app.track.is_some());
     }
 
+    /// A station's buffer that nothing fills.
+    fn a_live() -> Arc<Live> {
+        Arc::new(Live::detached(LiveConfig::new(
+            OutputFormat::HI_RES,
+            std::time::Duration::from_secs(1),
+        )))
+    }
+
+    /// A stream that is played to a renderer that is not there. It must stay alive.
+    async fn a_session() -> Arc<PcmSession> {
+        Arc::new(PcmSession::detached(a_live()).await)
+    }
+
     #[tokio::test]
-    async fn a_start_that_replaces_a_loading_one_makes_its_own_buffer_the_main_one() {
-        let (_relay, control) = a_relay_control().await;
+    async fn through_the_stream_what_the_renderer_reports_is_never_the_song() {
+        let mut app = app_with_renderer();
+        app.session = Some(a_session().await);
+        // the renderer says what it was told: the name of the stream, as a title
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            track: Some(TrackInfo {
+                title: Some("Cacofone".to_string()),
+                ..TrackInfo::default()
+            }),
+            ..Playing::default()
+        });
+        // the station names no song: nothing is shown
+        app.track = None;
+        assert!(app.current_track().is_none(), "the echo is not a song");
+        app.track = Some(TrackInfo::default());
+        assert!(app.current_track().is_none());
+        // the stream has one: that is the song
+        app.track = Some(TrackInfo {
+            title: Some("Hold Me Now".to_string()),
+            ..TrackInfo::default()
+        });
+        assert_eq!(
+            app.current_track().unwrap().title.as_deref(),
+            Some("Hold Me Now")
+        );
+    }
+
+    #[test]
+    fn the_buffer_is_taken_as_soon_as_the_station_loads() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Enter));
+        assert!(app.starting.is_some() && app.loading.is_none());
+        let next = app.on_msg(Msg::Loading(a_live()));
+        assert!(next.is_empty());
+        assert!(app.loading.is_some(), "so its buffer can be shown at once");
+        assert!(
+            app.is_loading() && app.starting.is_some(),
+            "and it is still starting"
+        );
+    }
+
+    #[tokio::test]
+    async fn starting_another_station_drops_the_session_of_the_old_one() {
+        let mut app = app_with_renderer();
+        app.session = Some(a_session().await);
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        assert!(app.session.is_none());
+        assert!(app.buffer.is_none());
+    }
+
+    #[test]
+    fn a_station_that_fails_to_start_leaves_no_buffer() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Enter));
+        app.on_msg(Msg::Loading(a_live()));
+        app.on_msg(Msg::Failed("the renderer would not play".to_string()));
+        assert!(app.starting.is_none());
+        assert!(app.loading.is_none());
+    }
+
+    #[tokio::test]
+    async fn another_failure_does_not_take_the_stream_of_a_station_that_plays() {
+        let mut app = app_with_renderer();
+        app.session = Some(a_session().await);
+        // nothing is starting: a failed volume change, say
+        app.on_msg(Msg::Failed("cannot set the volume".to_string()));
+        assert!(app.session.is_some());
+    }
+
+    #[test]
+    fn a_start_that_replaces_a_loading_one_makes_its_own_buffer_the_main_one() {
         let mut app = playing_station("Jazz");
         app.on_key(key(KeyCode::Down));
         assert_eq!(
             app.on_key(key(KeyCode::Enter)),
             [Command::Switch(station("Rock"))]
         );
-        // the renderer took the new address and has not started it (it is no longer playing):
-        // another station is chosen
+        // the renderer stopped playing meanwhile: another station is chosen
         app.playing.as_mut().unwrap().state = "TRANSITIONING".to_string();
         app.on_key(key(KeyCode::Down));
         let commands = app.on_key(key(KeyCode::Enter));
         assert_eq!(commands, [Command::Play(station("Jazz Live"))]);
         assert!(app.incoming.is_none(), "nothing loads behind any more");
-        app.on_msg(Msg::Buffering(control));
-        assert!(app.relay_control.is_some(), "its buffer is the main one");
+        app.on_msg(Msg::Loading(a_live()));
+        assert!(app.loading.is_some(), "its buffer is the main one");
+    }
+
+    #[test]
+    fn the_buffer_that_arrives_while_loading_behind_is_the_new_ones() {
+        let mut app = playing_station("Jazz");
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        app.on_msg(Msg::Loading(a_live()));
+        assert!(app.incoming.as_ref().unwrap().live.is_some());
+        assert!(app.loading.is_none(), "the playing one is not replaced");
+    }
+
+    fn switched(heard_in: std::time::Duration) -> Msg {
+        Msg::Switched {
+            text: "Playing Rock".to_string(),
+            station_url: station("Rock").url,
+            heard_at: std::time::Instant::now() + heard_in,
+            lag: heard_in,
+            lag_samples: 5,
+        }
+    }
+
+    /// An app that plays Jazz and has been asked for Rock.
+    fn tuning() -> App {
+        let mut app = playing_station("Jazz");
+        app.stations.push(station("Rock"));
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Enter));
+        app
+    }
+
+    #[test]
+    fn renderers_found_after_a_direct_connection_are_added_and_the_active_one_stays() {
+        let mut app = App::new(vec![station("A")], None);
+        app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
+        assert_eq!(app.renderers.len(), 1);
+        let next = app.on_msg(Msg::Scanned(Ok(vec![
+            renderer("WiiM", "u2"),
+            renderer("Living Room", "u1"),
+        ])));
+        assert!(next.is_empty());
+        assert_eq!(app.renderers.len(), 2, "the Marantz is not listed twice");
+        assert_eq!(app.active, Some(0));
+        assert_eq!(app.active_renderer().unwrap().uuid, "u1");
+        // a search that finds nothing, or fails, takes nothing away
+        app.merge_scan = true;
+        app.on_msg(Msg::Scanned(Err("no network".to_string())));
+        assert_eq!(app.renderers.len(), 2);
+        assert!(app.notice.is_none() || !app.notice.as_ref().unwrap().error);
+    }
+
+    #[test]
+    fn d_opens_the_list_and_searches_again_in_the_background() {
+        let mut app = App::new(vec![station("A")], None);
+        app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u2")])));
+        assert!(!app.is_searching());
+        let commands = app.on_key(key(KeyCode::Char('d')));
+        assert!(app.picking, "the known renderers are listed at once");
+        assert_eq!(app.renderers.len(), 2);
+        assert_eq!(commands, [Command::Scan]);
+        assert!(app.is_searching());
+        // a second press while it runs does not start another
+        app.on_key(key(KeyCode::Esc));
+        assert!(app.on_key(key(KeyCode::Char('d'))).is_empty());
+        // what it finds is added to the open list
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("Kitchen", "u3")])));
+        assert_eq!(app.renderers.len(), 3);
+    }
+
+    #[test]
+    fn the_renderers_are_looked_for_again_now_and_then_without_losing_any() {
+        let mut app = App::new(vec![station("A")], None);
+        app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u2")])));
+        assert!(!app.background_scan_due(), "not yet: one just ran");
+        app.last_scan -= std::time::Duration::from_secs(61);
+        assert!(app.background_scan_due());
+        assert!(!app.background_scan_due(), "one runs: not another");
+        // this time the WiiM does not answer: it stays known
+        app.on_msg(Msg::Scanned(Ok(vec![])));
+        assert_eq!(app.renderers.len(), 2);
+    }
+
+    #[test]
+    fn a_renderer_found_at_another_address_is_known_by_the_new_one() {
+        let mut app = App::new(vec![station("A")], None);
+        app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
+        app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u2")])));
+        let mut moved = renderer("WiiM", "u2");
+        moved.address = "192.168.0.99".to_string();
+        app.merge_scan = true;
+        app.on_msg(Msg::Scanned(Ok(vec![moved])));
+        assert_eq!(app.renderers[1].address, "192.168.0.99");
+        assert_eq!(app.renderers.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_station_given_to_the_renderer_as_it_is_ends_the_stream_of_ours() {
+        let mut app = tuning();
+        app.session = Some(a_session().await);
+        app.on_msg(Msg::PlayingDirect {
+            text: "Playing Rock".to_string(),
+            station_url: station("Rock").url,
+        });
+        assert!(app.session.is_none());
+        assert!(app.incoming.is_none() && app.deferred.is_none());
+        assert_eq!(app.last_started, Some(station("Rock").url));
+    }
+
+    #[test]
+    fn the_whole_block_stays_the_old_station_until_the_new_one_is_heard() {
+        let mut app = tuning();
+        app.on_msg(switched(std::time::Duration::from_secs(60)));
+        assert!(app.deferred.is_some() && app.incoming.is_some(), "not yet");
+        assert!(!app.is_tuning(), "the stream has gone over already");
+        assert!(app.plays_in().unwrap() > std::time::Duration::from_secs(50));
+        assert_ne!(app.last_started, Some(station("Rock").url));
+        // the time has come: the whole block changes at once
+        app.deferred.as_mut().unwrap().0 -= std::time::Duration::from_secs(120);
+        app.tick_spinner();
+        assert!(app.incoming.is_none() && app.deferred.is_none());
+        assert_eq!(app.last_started, Some(station("Rock").url));
+        assert!(app.refresh_wanted, "the renderer is read again at once");
+    }
+
+    #[test]
+    fn a_time_that_has_passed_shows_the_new_station_at_once() {
+        let mut app = tuning();
+        app.on_msg(Msg::Switched {
+            text: "Playing Rock".to_string(),
+            station_url: station("Rock").url,
+            heard_at: std::time::Instant::now() - std::time::Duration::from_secs(1),
+            lag: std::time::Duration::ZERO,
+            lag_samples: 0,
+        });
+        assert!(app.deferred.is_none() && app.incoming.is_none());
+        assert_eq!(app.last_started, Some(station("Rock").url));
+    }
+
+    #[tokio::test]
+    async fn the_renderers_constant_address_never_brings_the_old_station_back() {
+        let mut app = tuning();
+        app.session = Some(a_session().await);
+        app.on_msg(switched(std::time::Duration::ZERO));
+        // the renderer reports the same address of the stream whatever is heard
+        app.on_msg(status_of("PLAYING", "http://h:1/stream.wav", 40));
+        let shown = app.playing.as_ref().unwrap();
+        assert_eq!(shown.title.as_deref(), Some(station("Rock").name.as_str()));
+        assert_eq!(
+            shown.station_url.as_deref(),
+            Some(station("Rock").url.as_str())
+        );
+    }
+
+    #[test]
+    fn esc_gives_up_the_station_that_loads_and_the_old_one_goes_on() {
+        let mut app = tuning();
+        assert!(app.is_tuning());
+        let commands = app.on_key(key(KeyCode::Esc));
+        assert_eq!(commands, [Command::CancelSwitch]);
+        assert!(app.incoming.is_none());
+        assert_ne!(app.last_started, Some(station("Rock").url));
+        assert!(!app.notice.as_ref().unwrap().error);
+        // with nothing loading, Esc is for the filter again
+        assert!(app.on_key(key(KeyCode::Esc)).is_empty());
+    }
+
+    #[test]
+    fn enter_on_the_station_that_loads_goes_over_without_waiting_for_its_buffer() {
+        let mut app = tuning();
+        let live = a_live();
+        app.on_msg(Msg::Loading(Arc::clone(&live)));
+        let commands = app.on_key(key(KeyCode::Enter));
+        assert!(commands.is_empty());
+        assert!(app.is_tuning());
+        assert!(
+            app.notice.as_ref().unwrap().text.contains("Going over"),
+            "{:?}",
+            app.notice
+        );
+    }
+
+    #[test]
+    fn enter_on_a_third_station_starts_loading_that_one_instead() {
+        let mut app = tuning();
+        app.on_key(key(KeyCode::Down));
+        let commands = app.on_key(key(KeyCode::Enter));
+        assert_eq!(commands, [Command::Switch(station("Jazz Live"))]);
+        assert_eq!(
+            app.incoming.as_ref().unwrap().name,
+            station("Jazz Live").name
+        );
+    }
+
+    #[test]
+    fn enter_while_the_stream_goes_over_is_asked_to_wait() {
+        let mut app = tuning();
+        app.on_msg(switched(std::time::Duration::from_secs(60)));
+        app.on_key(key(KeyCode::Down));
+        assert!(app.on_key(key(KeyCode::Enter)).is_empty());
+        assert!(app.deferred.is_some());
+    }
+
+    #[test]
+    fn pause_and_stop_still_act_while_a_station_loads_or_goes_over() {
+        let mut app = tuning();
+        assert_eq!(app.on_key(key(KeyCode::Char('p'))), [Command::Pause]);
+        assert_eq!(app.on_key(key(KeyCode::Char('s'))), [Command::Stop]);
+        app.on_msg(switched(std::time::Duration::from_secs(60)));
+        assert_eq!(app.on_key(key(KeyCode::Char('s'))), [Command::Stop]);
     }
 
     fn status_of(state: &str, uri: &str, volume: u8) -> Msg {
@@ -2358,128 +2568,6 @@ mod tests {
         assert_eq!(app.playing.as_ref().unwrap().state, "STOPPED");
     }
 
-    #[tokio::test]
-    async fn a_station_that_goes_over_by_itself_is_shown_when_the_old_one_has_been_played_out() {
-        use streamer_core::renderer::Playback;
-        let mut app = playing_station("Jazz");
-        app.on_key(key(KeyCode::Down));
-        app.on_key(key(KeyCode::Enter));
-        // nothing is waiting: it is shown at once
-        let _ = Playback::direct();
-        // one that waits for the old audio
-        app.deferred = Some((
-            std::time::Instant::now() + std::time::Duration::from_secs(60),
-            Box::new(Msg::Playing {
-                text: "Playing Rock".to_string(),
-                playback: Playback::direct(),
-                station_url: station("Rock").url,
-            }),
-        ));
-        app.tick_spinner();
-        assert!(app.incoming.is_some() && app.deferred.is_some(), "not yet");
-        assert_eq!(app.playing.as_ref().unwrap().state, "PLAYING");
-        // the time has come
-        app.deferred.as_mut().unwrap().0 -= std::time::Duration::from_secs(120);
-        app.tick_spinner();
-        assert!(app.incoming.is_none() && app.deferred.is_none());
-        assert_eq!(app.last_started, Some(station("Rock").url));
-        assert!(
-            app.refresh_wanted,
-            "the renderer is read again with the new address"
-        );
-    }
-
-    /// An app that has just shown Rock after Jazz: the renderer still says Jazz's relay.
-    fn just_swapped() -> App {
-        let mut app = playing_station("Jazz");
-        let rock = station("Rock");
-        app.stations.push(rock.clone());
-        app.relay = Some(("http://h:2/new.flac".to_string(), rock.url.clone()));
-        app.retired_relay = Some(("http://h:1/old.flac".to_string(), station("Jazz").url));
-        app.swapped_at = Some(std::time::Instant::now());
-        app
-    }
-
-    fn reported(uri: &str, station_url: Option<String>) -> Msg {
-        Msg::Status {
-            uuid: "u1".to_string(),
-            result: Ok(Playing {
-                state: "PLAYING".to_string(),
-                uri: Some(uri.to_string()),
-                station_url,
-                ..Playing::default()
-            }),
-        }
-    }
-
-    #[test]
-    fn the_new_station_is_shown_whole_while_the_renderer_still_reports_the_old_address() {
-        let mut app = just_swapped();
-        app.on_msg(reported("http://h:1/old.flac", None));
-        let shown = app.playing.as_ref().unwrap();
-        assert_eq!(shown.title.as_deref(), Some(station("Rock").name.as_str()));
-        assert_eq!(
-            shown.station_url.as_deref(),
-            Some(station("Rock").url.as_str())
-        );
-        assert!(app.retired_relay.is_some(), "still waiting for the new one");
-    }
-
-    #[test]
-    fn the_retired_relay_is_forgotten_when_the_renderer_reports_the_new_one() {
-        for uri in ["http://h:2/new.flac", "http://h:2/new.flac?start=3"] {
-            let mut app = just_swapped();
-            app.on_msg(reported(uri, Some(station("Rock").url)));
-            assert!(app.retired_relay.is_none(), "{uri}");
-            assert!(app.swapped_at.is_none(), "{uri}");
-            let shown = app.playing.as_ref().unwrap();
-            assert_eq!(shown.title, None, "what the renderer sent is kept");
-            assert_eq!(
-                shown.station_url.as_deref(),
-                Some(station("Rock").url.as_str())
-            );
-        }
-    }
-
-    #[test]
-    fn a_renderer_that_still_reports_the_old_address_after_ten_seconds_is_shown_as_it_is() {
-        let mut app = just_swapped();
-        app.swapped_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(11));
-        app.on_msg(reported("http://h:1/old.flac", None));
-        assert!(app.retired_relay.is_none());
-        let shown = app.playing.as_ref().unwrap();
-        assert_eq!(shown.station_url, None);
-        assert_eq!(shown.title, None);
-    }
-
-    #[test]
-    fn the_deadline_is_counted_from_the_end_of_the_old_stream() {
-        use streamer_core::renderer::Playback;
-        let mut app = playing_station("Jazz");
-        app.on_key(key(KeyCode::Down));
-        app.on_key(key(KeyCode::Enter));
-        let ended = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        app.on_msg(Msg::Playing {
-            text: "Playing Rock".to_string(),
-            playback: Playback::direct().heard_from(ended),
-            station_url: station("Rock").url,
-        });
-        assert_eq!(app.deferred.as_ref().unwrap().0, ended);
-        assert!(app.incoming.is_some());
-        // a deadline that has already passed (slow renderer): shown at once
-        let mut app = playing_station("Jazz");
-        app.on_key(key(KeyCode::Down));
-        app.on_key(key(KeyCode::Enter));
-        let past = std::time::Instant::now() - std::time::Duration::from_secs(1);
-        app.on_msg(Msg::Playing {
-            text: "Playing Rock".to_string(),
-            playback: Playback::direct().heard_from(past),
-            station_url: station("Rock").url,
-        });
-        assert!(app.deferred.is_none() && app.incoming.is_none());
-        assert_eq!(app.last_started, Some(station("Rock").url));
-    }
-
     #[test]
     fn a_renderer_that_stops_while_a_station_loads_behind_is_an_error() {
         for state in ["STOPPED", "NO_MEDIA_PRESENT"] {
@@ -2493,40 +2581,6 @@ mod tests {
             app.on_msg(Msg::SwitchFailed("no".to_string()));
             assert!(app.incoming.is_none());
         }
-    }
-
-    #[test]
-    fn enter_p_and_s_show_the_new_station_during_the_deferred_stretch() {
-        use streamer_core::renderer::Playback;
-        for code in [KeyCode::Enter, KeyCode::Char('p'), KeyCode::Char('s')] {
-            let mut app = playing_station("Jazz");
-            app.on_key(key(KeyCode::Down));
-            app.on_key(key(KeyCode::Enter));
-            app.on_msg(Msg::Playing {
-                text: "Playing Rock".to_string(),
-                playback: Playback::direct()
-                    .heard_from(std::time::Instant::now() + std::time::Duration::from_secs(60)),
-                station_url: station("Rock").url,
-            });
-            assert!(app.deferred.is_some());
-            app.on_key(key(code));
-            assert!(app.deferred.is_none(), "{code:?}");
-            assert_eq!(app.last_started, Some(station("Rock").url));
-        }
-    }
-
-    #[tokio::test]
-    async fn the_buffer_that_arrives_while_loading_behind_is_the_new_ones() {
-        let (_relay, control) = a_relay_control().await;
-        let mut app = playing_station("Jazz");
-        app.on_key(key(KeyCode::Down));
-        app.on_key(key(KeyCode::Enter));
-        app.on_msg(Msg::Buffering(control));
-        assert!(app.incoming.as_ref().unwrap().control.is_some());
-        assert!(
-            app.relay_control.is_none(),
-            "the playing one is not replaced"
-        );
     }
 
     #[test]

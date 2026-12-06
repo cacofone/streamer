@@ -21,6 +21,8 @@ allow = [
   "Unicode-3.0",
   "Zlib",
   "CC0-1.0",
+  # symphonia, the decoder (file-level copyleft: its own files stay MPL, nothing else does)
+  "MPL-2.0",
 ]
 
 [bans]

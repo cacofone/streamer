@@ -9,6 +9,7 @@ pub mod check;
 pub mod config;
 pub mod playlist;
 pub mod renderer;
+pub mod session;
 pub mod ssdp;
 pub mod stream;
 pub mod upnp;

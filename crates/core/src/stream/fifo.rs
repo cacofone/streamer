@@ -148,6 +148,22 @@ impl Fifo {
         }
     }
 
+    /// Waits until something is added, taken out or the buffer is closed, or for at most 200 ms.
+    /// For a reader that checks a condition of its own in a loop.
+    pub async fn wait_for_change(&self) {
+        let data = self.data.notified();
+        let space = self.space.notified();
+        let _ = tokio::time::timeout(Duration::from_millis(200), async {
+            tokio::select! { () = data => {}, () = space => {} }
+        })
+        .await;
+    }
+
+    /// Wakes whoever waits in [`wait_for_change`](Self::wait_for_change).
+    pub fn wake(&self) {
+        self.data.notify_waiters();
+    }
+
     /// Ends the stream: what is buffered can still be taken out, then `pop` gives `None`.
     pub fn close(&self) {
         self.lock().closed = true;

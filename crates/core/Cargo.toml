@@ -18,9 +18,11 @@ hyper-rustls = { version = "0.27", default-features = false, features = ["http1"
 hyper-util = { version = "0.1.21", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 if-addrs = "0.15.0"
 roxmltree = "0.21.2"
+rubato = "5.1.0"
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1.0.229", features = ["derive"] }
 socket2 = { version = "0.6.5", features = ["all"] }
+symphonia = { version = "0.6.1", default-features = false, features = ["flac", "ogg", "mp3", "aac"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 toml = { version = "0.9", default-features = false, features = ["parse", "display", "serde"] }

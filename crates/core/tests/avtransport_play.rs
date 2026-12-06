@@ -258,6 +258,7 @@ async fn the_next_track_is_set_without_touching_the_one_that_plays() {
         logo: None,
         mime: Some("audio/flac"),
         track: Some(&track),
+        audio: None,
     };
     transport
         .set_next_stream_meta("http://192.168.0.2:1/a.flac?next=1", &meta)

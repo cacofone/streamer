@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use clap::Args;
 use streamer_core::playlist::{self, MAX_PLAYLIST_BYTES, Station};
-use streamer_core::renderer::{PlayOptions, Renderer, discover_renderers};
+use streamer_core::renderer::{Renderer, discover_renderers};
+use streamer_core::session::PcmOptions;
 
 use crate::discover::CliError;
 
@@ -42,10 +43,15 @@ pub struct PlayArgs {
     #[command(flatten)]
     pub device: DeviceArgs,
 
-    /// When a stream has to be converted here, wait for this many seconds of audio before
-    /// starting, and keep up to four times as much; 0 turns the buffer off
+    /// Every station is decoded here: wait for this many seconds of audio before starting,
+    /// and keep up to four times as much
     #[arg(long, default_value_t = 5, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(0..=60))]
     pub buffer: u64,
+
+    /// Do not hand a station straight to the renderer when it can play it as it is: it is then
+    /// decoded here and sent as WAV, like every other station
+    #[arg(long)]
+    pub no_direct: bool,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -124,25 +130,46 @@ pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError
     let renderer = find_renderer(&args.device, out).await?;
     match &station {
         Some(station) => {
-            let playback = renderer
-                .play_station_with(station, &PlayOptions::with_buffer_seconds(args.buffer))
+            let options = PcmOptions {
+                prefill: Duration::from_secs(args.buffer),
+                ..PcmOptions::default()
+            };
+            // a station that the renderer plays as it is, is given to it
+            if !args.no_direct && renderer.plays_directly(station).await {
+                match renderer.play_direct(station).await {
+                    Ok(()) => {
+                        writeln!(out, "Playing {}", station.name)?;
+                        writeln!(out, "Note: the renderer fetches the stream itself.")?;
+                        return Ok(());
+                    }
+                    Err(error) => {
+                        writeln!(
+                            out,
+                            "The renderer would not play it itself ({error}): relaying it"
+                        )?;
+                    }
+                }
+            }
+            let session = renderer
+                .start_pcm(station, &options, &|_| {})
                 .await
                 .map_err(|e| fail(format!("cannot start playback: {e}")))?;
             writeln!(out, "Playing {}", station.name)?;
-            if let Some(note) = playback.note() {
-                writeln!(out, "Note: {note}.")?;
-            }
-            if playback.is_relayed() {
-                // the renderer gets the stream from this program, so it has to stay
-                writeln!(
-                    out,
-                    "Keep this running while it plays. Press Ctrl-C to stop."
-                )?;
-                out.flush()?;
-                keep_relaying(&renderer).await;
-                let _ = renderer.transport.stop().await;
-                writeln!(out, "Stopped")?;
-            }
+            writeln!(
+                out,
+                "Note: it is decoded here and sent as {}.",
+                session.format().label()
+            )?;
+            // the renderer gets the stream from this program, so it has to stay
+            writeln!(
+                out,
+                "Keep this running while it plays. Press Ctrl-C to stop."
+            )?;
+            out.flush()?;
+            keep_relaying(&renderer).await;
+            let _ = renderer.transport.stop().await;
+            drop(session);
+            writeln!(out, "Stopped")?;
         }
         None => {
             // resume what is loaded; a live stream is loaded again (see `resume`)

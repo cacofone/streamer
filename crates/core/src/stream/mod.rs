@@ -14,19 +14,20 @@
 //!   renderer.
 
 pub mod client;
+pub mod decode;
 pub mod fifo;
 pub mod flac;
+pub mod lag;
+pub mod live;
 pub mod ogg;
-pub mod plan;
+pub mod pcm;
 pub mod probe;
-pub mod relay;
 pub mod tags;
+pub mod wavrelay;
 
 pub use client::{StreamClient, StreamResponse};
 pub use flac::{FlacRewrapper, FlacStreamInfo};
-pub use plan::{Plan, decide};
 pub use probe::{Container, ProbeOptions, StreamInfo, probe};
-pub use relay::{BufferConfig, BufferStatus, Conversion, Relay, RelayControl};
 pub use tags::{TrackInfo, clean_value};
 
 /// Why a stream could not be fetched, read or served.

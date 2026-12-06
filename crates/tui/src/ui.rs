@@ -8,7 +8,7 @@ use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
 
 use crate::app::App;
 use crate::glyphs::Glyphs;
-use streamer_core::stream::BufferStatus;
+use streamer_core::stream::live::LiveStatus;
 
 /// Draws the whole screen.
 pub fn draw(frame: &mut Frame, app: &mut App) {
@@ -243,20 +243,6 @@ fn header_height(app: &App, screen_width: u16) -> u16 {
 
 /// The lines of the top block. A stream URL that does not fit is cut into pieces under each
 /// other, with the label only on the first, so that it can be read in full.
-/// The address of the stream as it is shown. A stream that goes through the relay is played
-/// from the relay's address, with a new query at each start (`?start=2`): the query is a detail
-/// of the starting, and not shown, so that the address does not seem to change at every resume.
-fn shown_address(app: &App, uri: &str) -> String {
-    match &app.relay {
-        Some((relay_url, _))
-            if crate::app::without_query(relay_url) == crate::app::without_query(uri) =>
-        {
-            crate::app::without_query(uri).to_string()
-        }
-        _ => uri.to_string(),
-    }
-}
-
 fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     let label = |name: &str| {
         Span::styled(
@@ -345,7 +331,13 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
         first = line;
         quality = p.quality.clone();
         container = p.container.clone();
-        stream = p.uri.as_deref().map(|uri| shown_address(app, uri));
+        // the address of the stream the renderer gets never changes and says nothing: the
+        // station's own address is what the Stream row shows
+        stream = if app.session.is_some() {
+            p.station_url.clone()
+        } else {
+            p.uri.clone()
+        };
     } else if app.active_renderer().is_some() {
         first = vec![margin(), Span::raw("Reading the state of the renderer...")];
         (quality, container, stream) = (None, None, None);
@@ -364,8 +356,13 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     if let Some(container) = container {
         spans.push(Span::styled(format!("  {container}"), dim));
     }
-    if app.playback.as_ref().is_some_and(|p| p.is_relayed()) && app.starting.is_none() {
-        spans.push(Span::styled("  via this computer", yellow));
+    if let Some(session) = &app.session
+        && app.starting.is_none()
+    {
+        spans.push(Span::styled(
+            format!("  via this computer \u{2192} {}", session.format().label()),
+            yellow,
+        ));
     }
     lines.push(Line::from(spans));
 
@@ -449,34 +446,6 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
             meters.push((STREAM_ROW, meter.right_aligned()));
         }
     }
-    // a station that loads behind the one that plays: under the buffer, the bar of its own buffer
-    // filling, with no label and no number
-    if let Some(incoming) = &app.incoming {
-        let row = lines.len().saturating_sub(1).max(STREAM_ROW + 1);
-        let filled = incoming
-            .buffer
-            .as_ref()
-            .map_or(0, |status| (usize::from(status.percent()) + 5) / 10)
-            .min(METER_CELLS);
-        // the bar alone, ending where the bars above it end
-        let width = METER_CELLS + METER_VALUE_WIDTH + 2;
-        if fits(row, width) {
-            // a thin line along the top of the cells: in the colour of the buffer (red, yellow, green)
-            // where it is filled, dark grey for the rest
-            let meter = Line::from(vec![
-                Span::styled(
-                    app.glyphs.thin_bar.repeat(filled),
-                    Style::new().fg(incoming.buffer.as_ref().map_or(Color::Red, buffer_colour)),
-                ),
-                Span::styled(
-                    app.glyphs.thin_bar.repeat(METER_CELLS - filled),
-                    Style::new().fg(Color::DarkGray),
-                ),
-                Span::raw(" ".repeat(METER_VALUE_WIDTH + 2)),
-            ]);
-            meters.push((row, meter.right_aligned()));
-        }
-    }
     if let Some(volume) = app.playing.as_ref().and_then(|p| p.volume) {
         let muted = app.playing.as_ref().and_then(|p| p.muted) == Some(true);
         let parts = volume_parts(volume, muted, &app.glyphs);
@@ -486,6 +455,11 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
         } else {
             block = block.title(Line::from(text).right_aligned());
         }
+    }
+    // a station that loads behind the one that plays: on the bottom border, so that the block
+    // keeps its height and the station that plays keeps its rows
+    if let Some(incoming) = &app.incoming {
+        block = block.title_bottom(next_line(app, incoming));
     }
     frame.render_widget(block, area);
     frame.render_widget(Paragraph::new(lines.clone()), inner);
@@ -497,6 +471,46 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
         };
         frame.render_widget(Paragraph::new(meter), area);
     }
+}
+
+/// The bottom border of the top block while a station loads behind the one that plays: its name,
+/// and either how full its buffer is (with the key that gives it up) or when it is heard.
+fn next_line(app: &App, incoming: &crate::app::Incoming) -> Line<'static> {
+    let dim = Style::new().fg(Color::DarkGray);
+    let mut spans = vec![
+        Span::styled(" Next ", dim),
+        Span::styled("\u{2500}\u{2500}\u{2500} ", dim),
+        Span::styled(
+            incoming.name.clone(),
+            Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
+        ),
+    ];
+    match app.plays_in() {
+        Some(wait) => spans.push(Span::styled(
+            format!(
+                "  plays in {} s ",
+                wait.as_secs() + u64::from(wait.subsec_millis() > 0)
+            ),
+            Style::new().fg(Color::Yellow),
+        )),
+        None => {
+            let status = incoming.buffer.as_ref();
+            let percent = status.map_or(0, LiveStatus::percent);
+            let filled = ((usize::from(percent) + 5) / 10).min(METER_CELLS);
+            spans.push(Span::raw("  "));
+            spans.push(Span::styled(
+                app.glyphs.bar_full.repeat(filled),
+                Style::new().fg(status.map_or(Color::Red, buffer_colour)),
+            ));
+            spans.push(Span::styled(
+                app.glyphs.bar_empty.repeat(METER_CELLS - filled),
+                dim,
+            ));
+            spans.push(Span::raw(format!(" {percent}%")));
+            spans.push(Span::styled("  Esc cancels ", dim));
+        }
+    }
+    Line::from(spans)
 }
 
 /// The word for a transport state of a renderer, or `None` for one that is not known.
@@ -549,7 +563,7 @@ fn volume_parts(volume: u8, muted: bool, glyphs: &Glyphs) -> (String, String, St
 }
 
 /// `Buffer ██████░░░░ 60%`: how full the buffer of the relay is.
-fn buffer_parts(status: &BufferStatus, glyphs: &Glyphs) -> (String, String, String) {
+fn buffer_parts(status: &LiveStatus, glyphs: &Glyphs) -> (String, String, String) {
     let percent = status.percent();
     meter(
         "Buffer",
@@ -560,7 +574,7 @@ fn buffer_parts(status: &BufferStatus, glyphs: &Glyphs) -> (String, String, Stri
 }
 
 /// The colour of the buffer's bar: green while it is well filled, red when it is nearly empty.
-fn buffer_colour(status: &BufferStatus) -> Color {
+fn buffer_colour(status: &LiveStatus) -> Color {
     match status.percent() {
         60..=100 => Color::Green,
         30..=59 => Color::Yellow,
@@ -645,7 +659,11 @@ fn draw_picker(frame: &mut Frame, app: &App) {
     let list = List::new(items)
         .block(
             Block::bordered()
-                .title(" Renderers ")
+                .title(if app.is_searching() {
+                    " Renderers (searching...) "
+                } else {
+                    " Renderers "
+                })
                 .title_alignment(Alignment::Center),
         )
         .highlight_style(Style::new().add_modifier(Modifier::REVERSED))
@@ -1336,55 +1354,6 @@ mod tests {
         assert!(line_of(&cells, 6).contains("Stations"));
     }
 
-    /// An app showing Jazz FM with all its details, in this state.
-    #[test]
-    fn a_station_that_loads_behind_the_playing_one_has_a_bar_under_the_buffer_and_no_number() {
-        let mut app = with_meters(50, status(5000, 0));
-        app.incoming = Some(crate::app::Incoming {
-            name: "Rock FM".to_string(),
-            control: None,
-            buffer: Some(status(2500, 0)),
-        });
-        let cells = render_cells(&mut app, 110, 14);
-        let buffer = line_of(&cells, 3);
-        let loading = line_of(&cells, 4);
-        assert!(buffer.contains("Buffer ██████████ 100%"), "{buffer:?}");
-        assert!(loading.contains("\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}"), "{loading:?}");
-        // the colour of the buffer for the filled half (50 percent is yellow)
-        assert_eq!(colour_of(&cells, "\u{1FB82}", 4), Some(Color::Yellow));
-        assert!(!loading.contains("Loading"), "no label: {loading:?}");
-        assert!(!loading.contains('%'), "no percentage: {loading:?}");
-        // the bars end at the same place
-        let end = |line: &str, bar: &str| line.find(bar).map(|i| line[..i].chars().count());
-        assert_eq!(
-            end(&buffer, "██████████").map(|c| c + 10),
-            end(&loading, "\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}\u{1FB82}").map(|c| c + 10)
-        );
-        // without a station behind it, nothing is there
-        app.incoming = None;
-        let cells = render_cells(&mut app, 110, 14);
-        assert!(!line_of(&cells, 4).contains('\u{1FB82}'));
-    }
-
-    #[test]
-    fn the_loading_line_has_the_colours_of_the_buffer() {
-        let q = "\u{1FB82}";
-        for (held, colour) in [
-            (500, Color::Red),
-            (2500, Color::Yellow),
-            (4900, Color::Green),
-        ] {
-            let mut app = with_meters(50, status(5000, 0));
-            app.incoming = Some(crate::app::Incoming {
-                name: "Rock FM".to_string(),
-                control: None,
-                buffer: Some(status(held, 0)),
-            });
-            let cells = render_cells(&mut app, 110, 14);
-            assert_eq!(colour_of(&cells, q, 4), Some(colour), "{held} ms");
-        }
-    }
-
     fn showing(state: &str) -> App {
         let mut app = app();
         let mut playing = playing_jazz();
@@ -1493,16 +1462,17 @@ mod tests {
         assert!(!line.contains("space"));
     }
 
-    fn status(held_ms: u64, ahead_ms: u64) -> BufferStatus {
-        BufferStatus {
-            held: std::time::Duration::from_millis(held_ms),
-            ahead: std::time::Duration::from_millis(ahead_ms),
-            target: std::time::Duration::from_secs(5),
+    fn status(held_ms: u64, ahead_ms: u64) -> LiveStatus {
+        LiveStatus {
+            buffered: std::time::Duration::from_millis(held_ms + ahead_ms),
+            prefill: std::time::Duration::from_secs(5),
+            source: None,
+            silent_for: None,
         }
     }
 
     /// An app that plays Jazz FM with a volume and a buffer.
-    fn with_meters(volume: u8, buffer: BufferStatus) -> App {
+    fn with_meters(volume: u8, buffer: LiveStatus) -> App {
         let mut app = showing("PLAYING");
         if let Some(p) = app.playing.as_mut() {
             p.volume = Some(volume);
@@ -1994,68 +1964,91 @@ mod tests {
         );
     }
 
-    /// An app that plays Jazz FM through the relay, which the renderer reports as `reported`.
-    fn relayed(reported: &str) -> App {
+    /// An app that plays Jazz FM through the stream of this program.
+    async fn streamed() -> App {
         let mut app = showing("PLAYING");
-        app.relay = Some((
-            "http://192.168.0.121:44575/token.flac".to_string(),
-            "http://example.org/jazz".to_string(),
+        let live = std::sync::Arc::new(streamer_core::stream::live::Live::detached(
+            streamer_core::stream::live::LiveConfig::new(
+                streamer_core::stream::pcm::OutputFormat::HI_RES,
+                std::time::Duration::from_secs(5),
+            ),
+        ));
+        app.session = Some(std::sync::Arc::new(
+            streamer_core::session::PcmSession::detached(live).await,
         ));
         if let Some(p) = app.playing.as_mut() {
-            p.uri = Some(reported.to_string());
+            // the renderer reports the address of the stream, whatever is heard
+            p.uri = Some("http://192.168.0.121:49173/stream.wav?start=3".to_string());
+            p.station_url = Some("http://example.org/jazz".to_string());
         }
         app
     }
 
-    #[test]
-    fn a_converted_stream_shows_the_local_address_and_never_the_source() {
-        let mut app = relayed("http://192.168.0.121:44575/token.flac?start=1");
-        let (_, stream) = quality_and_stream(&mut app);
-        assert_eq!(stream, "http://192.168.0.121:44575/token.flac");
-        // the top block: the rows above the station list
-        let cells = render_cells(&mut app, 110, 14);
-        let block: String = (0..6)
-            .map(|y| line_of(&cells, y))
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(
-            !block.contains("example.org"),
-            "the source address is a distraction: {block}"
+    #[tokio::test]
+    async fn a_station_through_this_computer_shows_its_own_address_and_what_is_sent() {
+        let mut app = streamed().await;
+        let (quality, stream) = quality_and_stream(&mut app);
+        assert_eq!(
+            stream, "http://example.org/jazz",
+            "never the address of the stream"
         );
         assert!(
-            !block.contains("?start"),
-            "and so is the number of the start"
+            quality.contains("via this computer \u{2192} WAV 24/192"),
+            "{quality:?}"
         );
-        // (the line under the list shows the address of the highlighted station, on purpose)
-        assert!(line_of(&cells, 11).contains("http://example.org/jazz"));
+        let screen = render(&mut app, 110, 14);
+        assert!(
+            !screen.contains("stream.wav") && !screen.contains("?start"),
+            "{screen}"
+        );
     }
 
-    #[test]
-    fn the_address_does_not_seem_to_change_at_every_resume() {
-        let shown: Vec<String> = [
-            "http://192.168.0.121:44575/token.flac",
-            "http://192.168.0.121:44575/token.flac?start=1",
-            "http://192.168.0.121:44575/token.flac?start=2",
-            "http://192.168.0.121:44575/token.flac?start=17",
-        ]
-        .iter()
-        .map(|reported| quality_and_stream(&mut relayed(reported)).1)
-        .collect();
-        assert!(shown.iter().all(|s| s == &shown[0]), "{shown:?}");
-    }
-
-    #[test]
-    fn while_a_station_starts_and_when_the_renderer_has_not_reported_yet_the_stream_is_blank() {
-        // pressing Enter on a station: blank, whatever the renderer said about the old one
-        let mut app = relayed("http://192.168.0.121:44575/token.flac?start=1");
+    #[tokio::test]
+    async fn while_a_station_starts_the_stream_is_blank() {
+        let mut app = streamed().await;
         app.starting = Some("Jazz FM".to_string());
         assert_eq!(quality_and_stream(&mut app).1, "");
-        // nothing known about the stream yet: blank as well
-        let mut app = showing("PLAYING");
-        if let Some(p) = app.playing.as_mut() {
-            p.uri = None;
+    }
+
+    #[tokio::test]
+    async fn a_station_that_loads_behind_the_playing_one_is_named_on_the_bottom_border() {
+        let mut app = with_meters(50, status(5000, 0));
+        app.incoming = Some(crate::app::Incoming {
+            name: "Rock FM".to_string(),
+            live: None,
+            buffer: Some(status(2500, 0)),
+        });
+        let cells = render_cells(&mut app, 110, 14);
+        let border = line_of(&cells, 5);
+        assert!(border.contains("Next"), "{border:?}");
+        assert!(border.contains("Rock FM"), "{border:?}");
+        assert!(border.contains("50%"), "{border:?}");
+        assert!(border.contains("Esc cancels"), "{border:?}");
+        // the rows of the station that plays are where they were
+        assert!(line_of(&cells, 1).contains("Jazz FM"));
+        assert!(line_of(&cells, 3).contains("Buffer ██████████ 100%"));
+        // without a station behind it, the border is plain
+        app.incoming = None;
+        let cells = render_cells(&mut app, 110, 14);
+        assert!(!line_of(&cells, 5).contains("Next"));
+    }
+
+    #[test]
+    fn the_buffer_of_the_station_that_loads_has_the_colours_of_a_buffer() {
+        let mut app = with_meters(50, status(5000, 0));
+        for (held, colour) in [
+            (500, Color::Red),
+            (2500, Color::Yellow),
+            (4900, Color::Green),
+        ] {
+            app.incoming = Some(crate::app::Incoming {
+                name: "Rock FM".to_string(),
+                live: None,
+                buffer: Some(status(held, 0)),
+            });
+            let cells = render_cells(&mut app, 110, 14);
+            assert_eq!(colour_of(&cells, "█", 5), Some(colour), "{held} ms");
         }
-        assert_eq!(quality_and_stream(&mut app).1, "");
     }
 
     #[test]
@@ -2069,16 +2062,6 @@ mod tests {
             quality_and_stream(&mut app).1,
             "http://example.org/jazz?token=abc",
             "its own query is part of it"
-        );
-    }
-
-    #[test]
-    fn another_address_than_the_relays_is_shown_as_it_is() {
-        // the renderer plays something else, though a relay exists
-        let mut app = relayed("http://elsewhere.example/x.flac?start=1");
-        assert_eq!(
-            quality_and_stream(&mut app).1,
-            "http://elsewhere.example/x.flac?start=1"
         );
     }
 

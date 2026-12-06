@@ -15,8 +15,8 @@ use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyEvent, KeyEventKind};
 use streamer_core::check::{CheckOptions, check_stations, today, write_atomically};
 use streamer_core::playlist::{self, MAX_PLAYLIST_BYTES, Station};
-use streamer_core::renderer::{self, PlayOptions, Renderer, discover_renderers};
-use streamer_core::stream::RelayControl;
+use streamer_core::renderer::{self, Renderer, discover_renderers};
+use streamer_core::session::{HandoffMode, PcmOptions, PcmSession};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use app::{App, Command, Msg, Playing};
@@ -25,6 +25,8 @@ use app::{App, Command, Msg, Playing};
 const SCAN_TIME: Duration = Duration::from_secs(4);
 /// How long a frame of the spinner stays.
 const SPINNER_EVERY: Duration = Duration::from_millis(100);
+/// How often the screen is drawn again for a buffer meter and a song, when nothing else moves.
+const METERS_EVERY: Duration = Duration::from_millis(500);
 /// How long the saved renderer is waited for at its saved address, before searching for it.
 const CONNECT_TIME: Duration = Duration::from_secs(3);
 
@@ -36,9 +38,6 @@ const AUTOSTART_RETRY_AFTER: Duration = Duration::from_secs(5);
 /// A start by hand is tried again once, and only when the renderer took the stream and then
 /// stayed stopped: that is what a renderer does that went back to sleep while the program ran.
 /// Other failures (the station is down, the format is not played) are reported at once.
-/// How long a station that is started while another plays may take to fill its buffer, with
-/// what plays going on meanwhile.
-const SWITCH_PREROLL: Duration = Duration::from_secs(15);
 const MANUAL_TRIES: u32 = 2;
 const MANUAL_RETRY_AFTER: Duration = Duration::from_secs(3);
 
@@ -78,16 +77,41 @@ struct Args {
     #[arg(long)]
     ascii: bool,
 
-    /// When a stream has to be converted here, wait for this many seconds of audio before
-    /// starting, and keep up to four times as much; 0 turns the buffer off
+    /// Every station is decoded here: wait for this many seconds of audio before it is played
+    /// or switched to, and keep up to four times as much
     #[arg(long, default_value_t = 5, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(0..=60))]
     buffer: u64,
 
-    /// Do not tell the renderer each new song of a converted stream. By default the stream is
-    /// ended at a song change and the renderer is given the next song as its next track, so
-    /// that it shows the song; a renderer that does not follow that stops at the change
+    /// Do not hand a station straight to the renderer when it can play it as it is: every
+    /// station then goes through this computer (decoded, and sent as WAV)
     #[arg(long)]
-    no_song_handoff: bool,
+    no_direct: bool,
+
+    /// How the renderer is told the station, its logo and the song: `gapless` gives it the
+    /// stream again as its next stream at each switch and each new song (no silence, and a
+    /// Marantz keeps showing the format), `fresh` starts the new station on the renderer at a
+    /// switch (a short silence; songs only in this program), `off` tells it "Cacofone" once and
+    /// nothing else
+    #[arg(long, value_enum, default_value_t = HandoffArg::Gapless)]
+    handoff: HandoffArg,
+}
+
+/// How the renderer is told about a new station: see `--handoff`.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum HandoffArg {
+    Fresh,
+    Gapless,
+    Off,
+}
+
+impl From<HandoffArg> for HandoffMode {
+    fn from(arg: HandoffArg) -> HandoffMode {
+        match arg {
+            HandoffArg::Fresh => HandoffMode::FreshStart,
+            HandoffArg::Gapless => HandoffMode::Gapless,
+            HandoffArg::Off => HandoffMode::Off,
+        }
+    }
 }
 
 fn load_stations(path: &PathBuf) -> Result<Vec<Station>, String> {
@@ -150,8 +174,12 @@ async fn main() -> ExitCode {
     if args.ascii {
         app.glyphs = glyphs::Glyphs::ASCII;
     }
-    let options =
-        PlayOptions::with_buffer_seconds(args.buffer).with_song_handoff(!args.no_song_handoff);
+    let options = PcmOptions {
+        prefill: Duration::from_secs(args.buffer),
+        handoff: args.handoff.into(),
+        direct: !args.no_direct,
+        ..PcmOptions::default()
+    };
     let result = run(
         &mut terminal,
         app,
@@ -175,7 +203,7 @@ async fn run(
     mut app: App,
     playlist: &std::path::Path,
     config: Option<&std::path::Path>,
-    options: PlayOptions,
+    options: PcmOptions,
 ) -> std::io::Result<()> {
     let (msg_tx, mut msg_rx) = unbounded_channel::<Msg>();
     let (key_tx, mut key_rx) = unbounded_channel::<Option<KeyEvent>>();
@@ -206,6 +234,8 @@ async fn run(
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut spinner = tokio::time::interval(SPINNER_EVERY);
     spinner.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut meters = tokio::time::interval(METERS_EVERY);
+    meters.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut pending = vec![app.first_command()];
     let mut autoplay: Option<tokio::task::JoinHandle<()>> = None;
 
@@ -226,10 +256,17 @@ async fn run(
             // replace what the user has started or stopped meanwhile
             if matches!(
                 command,
-                Command::Play(_) | Command::AutoPlay(_) | Command::Switch(_) | Command::Stop
+                Command::Play(_)
+                    | Command::AutoPlay(_)
+                    | Command::Switch(_)
+                    | Command::CancelSwitch
+                    | Command::Stop
             ) && let Some(task) = autoplay.take()
             {
                 task.abort();
+            }
+            if command == Command::CancelSwitch {
+                continue;
             }
             let is_auto = matches!(command, Command::AutoPlay(_) | Command::Switch(_));
             let task = spawn(command, &app, &stations, playlist, options, &msg_tx);
@@ -254,11 +291,15 @@ async fn run(
             app.error(format!("Could not save the station: {error}"));
         }
         // the buffer fills and drains all the time: its state is read again for every draw
-        app.buffer = app.relay_control.as_ref().map(RelayControl::status);
+        app.buffer = app
+            .session
+            .as_ref()
+            .map(|session| session.status())
+            .or_else(|| app.loading.as_ref().map(|live| live.status()));
         if let Some(incoming) = &mut app.incoming {
-            incoming.buffer = incoming.control.as_ref().map(RelayControl::status);
+            incoming.buffer = incoming.live.as_ref().map(|live| live.status());
         }
-        app.track = app.relay_control.as_ref().and_then(RelayControl::track);
+        app.track = app.session.as_ref().and_then(|session| session.track());
         terminal.draw(|frame| ui::draw(frame, &mut app))?;
         if app.should_quit {
             return Ok(());
@@ -284,9 +325,16 @@ async fn run(
                 if app.active_renderer().is_some() {
                     pending = vec![Command::Refresh];
                 }
+                // now and then the network is looked at again, in the background
+                if app.background_scan_due() {
+                    pending.push(Command::Scan);
+                }
             }
             // only while something loads: the screen is drawn again for the next frame
-            _ = spinner.tick(), if app.is_loading() || app.buffer.is_some() || app.notice.is_some() || app.incoming.is_some() => app.tick_spinner(),
+            // what moves (a spinner, a notice that fades, a station that loads) is drawn often
+            _ = spinner.tick(), if app.is_loading() || app.notice.is_some() || app.incoming.is_some() => app.tick_spinner(),
+            // a buffer meter and a song only change now and then: a few times a second is enough
+            _ = meters.tick(), if app.buffer.is_some() => app.tick_spinner(),
         }
     }
 }
@@ -297,7 +345,7 @@ fn spawn(
     app: &App,
     stations: &Arc<Vec<Station>>,
     playlist: &std::path::Path,
-    options: PlayOptions,
+    options: PcmOptions,
     tx: &UnboundedSender<Msg>,
 ) -> Option<tokio::task::JoinHandle<()>> {
     let tx = tx.clone();
@@ -329,16 +377,14 @@ fn spawn(
     }
     let renderer = app.active_renderer().cloned()?;
     let stations = Arc::clone(stations);
-    let relay = app.relay.clone();
-    let control = app.relay_control.clone();
+    let session = app.session.clone();
     Some(tokio::spawn(async move {
         let msg = execute(
             command,
             renderer,
             &stations,
             Control {
-                relay: relay.as_ref(),
-                pause: control.as_ref(),
+                session: session.as_ref(),
             },
             options,
             &tx,
@@ -434,49 +480,62 @@ fn describe_check(checked: &streamer_core::check::Checked) -> String {
     }
 }
 
-/// What a command needs to know about a stream that goes through the relay of this program.
+/// What a command needs to know about the stream that this program plays to the renderer.
 #[derive(Clone, Copy)]
 struct Control<'a> {
-    /// The relay's address and the address of the station behind it.
-    relay: Option<&'a (String, String)>,
-    /// Pauses and resumes the processing of the stream.
-    pause: Option<&'a streamer_core::stream::RelayControl>,
+    /// The stream every station is played through, when one is playing.
+    session: Option<&'a Arc<PcmSession>>,
 }
 
-/// Loads a station on the renderer and plays it.
+/// Starts a station on the renderer, or, when a stream is playing already, switches it to the
+/// station behind the one that plays.
 async fn start_station(
     renderer: &Renderer,
     station: &Station,
-    options: &PlayOptions,
-    playing: Option<&streamer_core::stream::RelayControl>,
+    options: &PcmOptions,
+    playing: Option<&Arc<PcmSession>>,
     events: &UnboundedSender<Msg>,
 ) -> Result<Msg, renderer::PlayError> {
-    // a relay exists: its buffer is filling from now on, and is shown from now on
-    let on_relay = |control| {
-        let _ = events.send(Msg::Buffering(control));
+    // A station that the renderer plays as it is, is given to it. If it will not start it, the
+    // stream goes through this computer instead.
+    if options.direct && renderer.plays_directly(station).await {
+        match renderer.play_direct(station).await {
+            Ok(()) => {
+                return Ok(Msg::PlayingDirect {
+                    text: format!("Playing {}", station.name),
+                    station_url: station.url.clone(),
+                });
+            }
+            Err(error) => {
+                tracing::debug!(%error, "tui: the renderer would not play the station itself: relaying it");
+            }
+        }
+    }
+    // the buffer of the station is filling from now on, and is shown from now on
+    let on_loading = |live| {
+        let _ = events.send(Msg::Loading(live));
     };
-    let playback = match playing {
-        // a station plays: the renderer goes over to the new one by itself
-        Some(playing) => {
-            renderer
-                .switch_station_observed(station, options, playing, &on_relay)
-                .await?
+    let text = format!("Playing {}", station.name);
+    match playing {
+        Some(session) => {
+            let switched = session.switch(station, &on_loading).await?;
+            Ok(Msg::Switched {
+                text,
+                station_url: station.url.clone(),
+                heard_at: switched.heard_at,
+                lag: switched.lag,
+                lag_samples: switched.lag_samples,
+            })
         }
         None => {
-            renderer
-                .play_station_observed(station, options, &on_relay)
-                .await?
+            let session = renderer.start_pcm(station, options, &on_loading).await?;
+            Ok(Msg::Playing {
+                text,
+                session: Arc::new(session),
+                station_url: station.url.clone(),
+            })
         }
-    };
-    let mut text = format!("Playing {}", station.name);
-    if let Some(note) = playback.note() {
-        text.push_str(&format!(" ({note})"));
     }
-    Ok(Msg::Playing {
-        text,
-        playback,
-        station_url: station.url.clone(),
-    })
 }
 
 /// Runs `attempt` up to `tries` times, waiting `wait` after each failure that `retry_if` accepts
@@ -531,10 +590,9 @@ async fn execute(
     renderer: Renderer,
     stations: &[Station],
     control: Control<'_>,
-    options: PlayOptions,
+    options: PcmOptions,
     events: &UnboundedSender<Msg>,
 ) -> Msg {
-    let Control { relay, pause } = control;
     let failed = |what: &str, e: &dyn std::fmt::Display| Msg::Failed(format!("{what}: {e}"));
     let transport = &renderer.transport;
     match command {
@@ -555,30 +613,8 @@ async fn execute(
         Command::Switch(station) => {
             let asked = std::time::Instant::now();
             tracing::debug!(station = %station.name, "tui: switch asked");
-            // the buffer is filled before the renderer is told: only the first try waits for
-            // it, a try after that is a renderer that stayed stopped, which has nothing to wait
-            // for
-            let first = std::sync::atomic::AtomicBool::new(true);
-            let started = retried(
-                MANUAL_TRIES,
-                MANUAL_RETRY_AFTER,
-                renderer_stayed_stopped,
-                |_, _| tell_retry(events, &station),
-                || {
-                    // only the first try goes over from the station that plays; a try after it is
-                    // a renderer that stayed stopped, and is given the address at once
-                    let first = first.swap(false, std::sync::atomic::Ordering::SeqCst);
-                    let options = if first {
-                        options.with_preroll(Some(SWITCH_PREROLL))
-                    } else {
-                        options
-                    };
-                    let playing = pause.filter(|_| first);
-                    let (renderer, station) = (&renderer, &station);
-                    async move { start_station(renderer, station, &options, playing, events).await }
-                },
-            )
-            .await;
+            let started =
+                start_station(&renderer, &station, &options, control.session, events).await;
             tracing::debug!(
                 station = %station.name,
                 ok = started.is_ok(),
@@ -587,8 +623,7 @@ async fn execute(
             );
             match started {
                 Ok(msg) => msg,
-                // the renderer has not been told about it when the buffer did not fill: what
-                // played goes on
+                // the stream has not been touched when the station did not fill: what played goes on
                 Err(e @ renderer::PlayError::Stream(_)) => Msg::SwitchFailed(format!(
                     "Cannot start {}: {e}. The station that was playing goes on",
                     station.name
@@ -612,26 +647,17 @@ async fn execute(
         }
         Command::Pause => match transport.pause().await {
             Ok(()) => {
-                tracing::debug!(relayed = pause.is_some(), "tui: paused");
-                // the renderer has stopped taking data: the relay stops reading the station too
-                if let Some(relay_control) = pause {
-                    relay_control.pause().await;
-                }
+                tracing::debug!(streamed = control.session.is_some(), "tui: paused");
                 Msg::Done("Paused".to_string())
             }
             Err(e) => failed("Cannot pause", &e),
         },
         Command::Resume => {
-            // a relayed stream carries on where it was; one sent directly has gone stale while
-            // paused, so it is loaded again
-            tracing::debug!(relayed = pause.is_some(), "tui: resume pressed");
-            // the station behind the relay, from the playlist
-            let station =
-                relay.and_then(|(_, station_url)| stations.iter().find(|s| &s.url == station_url));
-            let result = match pause {
-                Some(relay_control) => {
-                    renderer::resume_relayed(transport, stations, relay_control, station).await
-                }
+            // the stream goes on from the live point: the renderer is given a fresh address of
+            // it, so that what waited in its buffers is not played
+            tracing::debug!(streamed = control.session.is_some(), "tui: resume pressed");
+            let result = match control.session {
+                Some(session) => session.restart().await,
                 None => renderer::resume(transport, stations).await,
             };
             tracing::debug!(ok = result.is_ok(), "tui: resume done");
@@ -668,24 +694,20 @@ async fn execute(
             }
         }
         Command::Refresh => {
-            let result = read_state(&renderer, stations, relay).await;
+            let result = read_state(&renderer, stations).await;
             Msg::Status {
                 uuid: renderer.uuid.clone(),
                 result,
             }
         }
-        // handled by `spawn`
-        Command::Scan | Command::Connect(_) | Command::Check(_) => {
+        // handled by `spawn`, or by the loop
+        Command::Scan | Command::Connect(_) | Command::Check(_) | Command::CancelSwitch => {
             Msg::Failed("unexpected command".to_string())
         }
     }
 }
 
-async fn read_state(
-    renderer: &Renderer,
-    stations: &[Station],
-    relay: Option<&(String, String)>,
-) -> Result<Playing, String> {
+async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing, String> {
     let status = renderer
         .transport
         .status()
@@ -699,10 +721,9 @@ async fn read_state(
     let known = status
         .uri
         .as_deref()
-        .and_then(|uri| app::resolve_station(uri, relay, stations));
+        .and_then(|uri| app::resolve_station(uri, stations));
     tracing::debug!(
         uri = status.uri.as_deref().unwrap_or(""),
-        relay = relay.map(|(url, _)| url.as_str()).unwrap_or(""),
         known = known.map(|s| s.name.as_str()).unwrap_or(""),
         "tui: the renderer was read"
     );
@@ -758,7 +779,7 @@ mod tests {
         renderer: Renderer,
         stations: &[Station],
         control: Control<'_>,
-        options: PlayOptions,
+        options: PcmOptions,
     ) -> Msg {
         let (events, _unused) = tokio::sync::mpsc::unbounded_channel();
         super::execute(command, renderer, stations, control, options, &events).await
@@ -870,8 +891,8 @@ mod tests {
                         }
                     }
                     let inner = if request.contains("GetProtocolInfo") {
-                        // like the Marantz: plain FLAC, no Ogg
-                        "<Source></Source><Sink>http-get:*:audio/flac:*,http-get:*:audio/mpeg:*</Sink>".to_string()
+                        // like the Marantz: plain FLAC and WAV, no Ogg
+                        "<Source></Source><Sink>http-get:*:audio/flac:*,http-get:*:audio/mpeg:*,http-get:*:audio/wav:*</Sink>".to_string()
                     } else if request.contains("GetTransportInfo") {
                         "<CurrentTransportState>PLAYING</CurrentTransportState>".to_string()
                     } else {
@@ -921,174 +942,29 @@ mod tests {
         (renderer, actions)
     }
 
-    /// A relay of this program, for its control. Nothing is fetched until a renderer asks.
-    async fn some_relay() -> streamer_core::stream::Relay {
-        streamer_core::stream::Relay::start_with(
-            "http://127.0.0.1:1/live",
-            streamer_core::stream::Conversion::OggFlacToFlac,
-            "audio/flac",
-            "127.0.0.1".parse().unwrap(),
-            // no start delay: nothing connects to this relay, so nothing could fill a buffer
-            Some(streamer_core::stream::BufferConfig::from_prefill_seconds(0)),
-        )
-        .await
-        .unwrap()
-    }
-
-    fn controls<'a>(pause: Option<&'a streamer_core::stream::RelayControl>) -> Control<'a> {
-        Control { relay: None, pause }
-    }
-
-    #[tokio::test]
-    async fn pausing_a_relayed_stream_pauses_the_renderer_and_the_relay() {
-        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
-        let relay = some_relay().await;
-        let control = relay.control().unwrap();
-        let msg = execute(
-            Command::Pause,
-            renderer,
-            &playlist_stations(),
-            controls(Some(&control)),
-            PlayOptions::default(),
-        )
-        .await;
-        assert!(matches!(&msg, Msg::Done(text) if text == "Paused"));
-        assert!(control.is_paused(), "the relay stops processing too");
-        assert_eq!(*actions.lock().unwrap(), ["Pause"]);
-    }
-
-    #[tokio::test]
-    async fn resuming_starts_the_stream_again_and_the_relay_works_again() {
-        // a live stream cannot go on from where it was paused: the renderer loads it again
-        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
-        let relay = some_relay().await;
-        let control = relay.control().unwrap();
-        control.pause().await;
-        let msg = execute(
-            Command::Resume,
-            renderer,
-            &playlist_stations(),
-            controls(Some(&control)),
-            PlayOptions::default(),
-        )
-        .await;
-        assert!(
-            matches!(&msg, Msg::Done(text) if text == "Playing"),
-            "{msg:?}"
-        );
-        assert!(!control.is_paused(), "the relay processes the stream again");
-        let actions = actions.lock().unwrap();
-        assert!(
-            actions.contains(&"SetAVTransportURI".to_string()),
-            "{actions:?}"
-        );
-        assert!(actions.contains(&"Play".to_string()));
-    }
-
-    fn relayed_controls<'a>(
-        pause: &'a streamer_core::stream::RelayControl,
-        relay: &'a (String, String),
-    ) -> Control<'a> {
-        Control {
-            relay: Some(relay),
-            pause: Some(pause),
+    /// Options for tests: a short buffer, and any free port.
+    fn quick() -> PcmOptions {
+        PcmOptions {
+            prefill: Duration::from_millis(100),
+            load_limit: Duration::from_secs(3),
+            relay: streamer_core::stream::wavrelay::RelayOptions {
+                port: 0,
+                ..Default::default()
+            },
+            handoff: HandoffMode::Gapless,
+            direct: true,
         }
-    }
-
-    #[tokio::test]
-    async fn a_relayed_stream_is_resumed_by_stopping_and_loading_a_fresh_address_of_the_relay() {
-        let (renderer, actions) = fake_renderer("http://192.168.0.121:44575/token.flac").await;
-        let relay = some_relay().await;
-        let control = relay.control().unwrap();
-        control.pause().await;
-        let mapping = (
-            "http://192.168.0.121:44575/token.flac".to_string(),
-            "http://example.org/rock".to_string(),
-        );
-        let msg = execute(
-            Command::Resume,
-            renderer,
-            &playlist_stations(),
-            relayed_controls(&control, &mapping),
-            PlayOptions::default(),
-        )
-        .await;
-        assert!(
-            matches!(&msg, Msg::Done(text) if text == "Playing"),
-            "{msg:?}"
-        );
-        assert!(
-            !control.is_paused(),
-            "the relay connects to the station again"
-        );
-        let actions = actions.lock().unwrap();
-        let position = |name: &str| actions.iter().position(|a| a == name);
-        // stopped first, then the stream is loaded, then played: a fresh start, with no resume
-        // from pause
-        let (stop, load, play) = (
-            position("Stop"),
-            position("SetAVTransportURI"),
-            position("Play"),
-        );
-        assert!(stop < load && load < play, "{actions:?}");
-        // and the address is not the one the renderer already has: a speaker that is paused with
-        // an address, and is told to load that same address, may take it for the stream it has
-        let loaded = actions.iter().find_map(|a| a.strip_prefix("uri=")).unwrap();
-        assert_eq!(loaded, format!("{}?start=1", relay.url()));
-        assert_ne!(loaded, "http://192.168.0.121:44575/token.flac");
-    }
-
-    #[tokio::test]
-    async fn every_resume_loads_another_address() {
-        let relay = some_relay().await;
-        let control = relay.control().unwrap();
-        let mapping = (
-            relay.url().to_string(),
-            "http://example.org/rock".to_string(),
-        );
-        let mut loaded = Vec::new();
-        for _ in 0..3 {
-            let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
-            control.pause().await;
-            execute(
-                Command::Resume,
-                renderer,
-                &playlist_stations(),
-                relayed_controls(&control, &mapping),
-                PlayOptions::default(),
-            )
-            .await;
-            loaded.extend(
-                actions
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .filter_map(|a| a.strip_prefix("uri="))
-                    .map(str::to_string),
-            );
-        }
-        assert_eq!(
-            loaded,
-            [1, 2, 3].map(|n| format!("{}?start={n}", relay.url()))
-        );
     }
 
     #[tokio::test]
     async fn a_stream_that_is_not_in_the_playlist_is_reloaded_from_what_the_renderer_has() {
-        // the relay's mapping names a station that is not in the list: no title to load it with
-        let (renderer, actions) = fake_renderer("http://192.168.0.121:44575/token.flac").await;
-        let relay = some_relay().await;
-        let control = relay.control().unwrap();
-        let mapping = (
-            "http://192.168.0.121:44575/token.flac".to_string(),
-            "http://example.org/not-in-the-list".to_string(),
-        );
+        let (renderer, actions) = fake_renderer("http://192.168.0.121:44575/token.wav").await;
         let msg = execute(
             Command::Resume,
             renderer,
             &playlist_stations(),
-            relayed_controls(&control, &mapping),
-            PlayOptions::default(),
+            Control { session: None },
+            PcmOptions::default(),
         )
         .await;
         assert!(matches!(msg, Msg::Done(_)));
@@ -1242,14 +1118,11 @@ mod tests {
         let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
         let (events, _received) = tokio::sync::mpsc::unbounded_channel();
         let msg = super::execute(
-            Command::AutoPlay(station_of("Ogg FLAC")),
+            Command::AutoPlay(served_station().await),
             renderer,
             &[],
-            Control {
-                relay: None,
-                pause: None,
-            },
-            PlayOptions::with_buffer_seconds(1),
+            Control { session: None },
+            quick(),
             &events,
         )
         .await;
@@ -1265,43 +1138,50 @@ mod tests {
         );
     }
 
-    /// A station for the Play tests: where it is, and what it is.
-    fn station_of(container: &str) -> Station {
+    /// A station for the Play tests that really plays: it is served by this test.
+    async fn served_station() -> Station {
         Station {
             name: "Jazz FM".to_string(),
-            // nothing listens here: the relay's early attempt fails quietly, which is all the
-            // tests need
+            url: station().await,
+            container: Some("Ogg FLAC".to_string()),
+            ..Station::default()
+        }
+    }
+
+    /// A station nothing listens at.
+    fn unreachable_station() -> Station {
+        Station {
+            name: "Jazz FM".to_string(),
             url: "http://127.0.0.1:1/live".to_string(),
-            container: Some(container.to_string()),
+            container: Some("Ogg FLAC".to_string()),
             ..Station::default()
         }
     }
 
     #[tokio::test]
-    async fn a_relayed_station_tells_about_its_buffer_the_moment_the_relay_exists() {
-        // the renderer plays plain FLAC only, and the station is Ogg FLAC: a relay is needed
-        let (renderer, _) = fake_renderer("http://127.0.0.1:1/x.flac").await;
+    async fn a_station_tells_about_its_buffer_the_moment_it_starts_loading() {
+        let (renderer, _) = fake_renderer("http://127.0.0.1:1/x.wav").await;
         let (events, mut received) = tokio::sync::mpsc::unbounded_channel();
         let msg = super::execute(
-            Command::Play(station_of("Ogg FLAC")),
+            Command::Play(served_station().await),
             renderer,
             &[],
-            Control {
-                relay: None,
-                pause: None,
-            },
-            PlayOptions::with_buffer_seconds(1),
+            Control { session: None },
+            quick(),
             &events,
         )
         .await;
-        assert!(matches!(msg, Msg::Playing { .. }), "{msg:?}");
-
-        // the buffer was announced while the stream was starting, before the result
-        let Ok(Msg::Buffering(control)) = received.try_recv() else {
+        let Msg::Playing { session, .. } = &msg else {
+            panic!("{msg:?}");
+        };
+        // the buffer was announced while the station was loading, before the result
+        let Ok(Msg::Loading(live)) = received.try_recv() else {
             panic!("the buffer was not announced");
         };
-        assert_eq!(control.status().target, std::time::Duration::from_secs(1));
+        assert_eq!(live.status().prefill, Duration::from_millis(100));
         assert!(received.try_recv().is_err(), "once");
+        // the renderer is given one address, and it is the one of the stream
+        assert!(session.url().ends_with("/stream.wav"), "{}", session.url());
     }
 
     #[tokio::test]
@@ -1309,14 +1189,11 @@ mod tests {
         let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
         let (events, _received) = tokio::sync::mpsc::unbounded_channel();
         let msg = super::execute(
-            Command::Switch(station_of("Ogg FLAC")),
+            Command::Switch(unreachable_station()),
             renderer,
             &[],
-            Control {
-                relay: None,
-                pause: None,
-            },
-            PlayOptions::with_buffer_seconds(1),
+            Control { session: None },
+            quick(),
             &events,
         )
         .await;
@@ -1335,101 +1212,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_renderer_is_told_the_song_along_with_the_station_when_a_stream_starts() {
-        // a station that says what the song is, and a renderer that needs the stream converted
-        let songs: &'static [u8] = include_bytes!("../../core/tests/fixtures/flac/songs.oga");
-        let url = station_serving(songs).await;
-        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
-        let (events, _received) = tokio::sync::mpsc::unbounded_channel();
-        let station = Station {
-            name: "Radio Calico".to_string(),
-            url,
-            container: Some("Ogg FLAC".to_string()),
-            ..Station::default()
-        };
-        let msg = super::execute(
-            Command::Play(station),
-            renderer,
-            &[],
-            Control {
-                relay: None,
-                pause: None,
-            },
-            PlayOptions::with_buffer_seconds(1),
-            &events,
-        )
-        .await;
-        assert!(matches!(msg, Msg::Playing { .. }), "{msg:?}");
-        let actions = actions.lock().unwrap();
-        let meta = actions
-            .iter()
-            .find_map(|a| a.strip_prefix("meta="))
-            .expect("metadata was sent");
-        // the song that the station announced, and the station
-        let doc = roxmltree::Document::parse(meta).expect("well formed");
-        let text = |name: &str| {
-            doc.descendants()
-                .find(|n| n.is_element() && n.tag_name().name() == name)
-                .and_then(|n| n.text())
-                .map(str::to_string)
-        };
-        // the relay had both songs at once; the first is what plays first, but the one the
-        // station announced last is the live edge: either way it is a real song, not the station
-        let title = text("title").unwrap();
-        assert!(
-            title == "Hold Me Now" || title == "Three Days Grace - Break",
-            "title was {title:?}"
-        );
-        assert_ne!(title, "Radio Calico");
-    }
-
-    #[tokio::test]
-    async fn a_stream_that_says_nothing_about_its_songs_is_told_as_the_station() {
-        let url = station().await; // only an encoder tag
-        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
-        let (events, _received) = tokio::sync::mpsc::unbounded_channel();
-        let station = Station {
-            name: "Radio Calico".to_string(),
-            url,
-            container: Some("Ogg FLAC".to_string()),
-            ..Station::default()
-        };
-        let started = std::time::Instant::now();
-        super::execute(
-            Command::Play(station),
-            renderer,
-            &[],
-            Control {
-                relay: None,
-                pause: None,
-            },
-            PlayOptions::with_buffer_seconds(1),
-            &events,
-        )
-        .await;
-        // the wait for a song is short: it does not hold the start back for long
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(4),
-            "{:?}",
-            started.elapsed()
-        );
-        let actions = actions.lock().unwrap();
-        let meta = actions
-            .iter()
-            .find_map(|a| a.strip_prefix("meta="))
-            .unwrap();
-        assert!(meta.contains("<dc:title>Radio Calico</dc:title>"), "{meta}");
-        assert!(!meta.contains("upnp:artist"));
-    }
-
-    #[tokio::test]
     async fn the_song_that_a_renderer_reports_for_a_direct_stream_is_picked_up() {
         // the renderer read the song from the stream itself and reports it
         let didl = "&lt;DIDL-Lite xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot;&gt;&lt;item id=&quot;0&quot; parentID=&quot;-1&quot; restricted=&quot;1&quot;&gt;&lt;dc:title&gt;Hold Me Now&lt;/dc:title&gt;&lt;upnp:artist&gt;Thompson Twins&lt;/upnp:artist&gt;&lt;upnp:album&gt;Greatest Hits&lt;/upnp:album&gt;&lt;upnp:class&gt;object.item.audioItem&lt;/upnp:class&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
         let (renderer, _) = fake_renderer_saying("http://example.org/jazz", didl).await;
-        let playing = read_state(&renderer, &playlist_stations(), None)
-            .await
-            .unwrap();
+        let playing = read_state(&renderer, &playlist_stations()).await.unwrap();
         let track = playing.track.expect("the reported song");
         assert_eq!(
             track.headline().as_deref(),
@@ -1444,9 +1231,7 @@ mod tests {
         let didl = "&lt;DIDL-Lite xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot;&gt;&lt;item id=&quot;0&quot; parentID=&quot;-1&quot; restricted=&quot;1&quot;&gt;&lt;dc:title&gt;&quot;&quot;&lt;/dc:title&gt;&lt;upnp:artist&gt;&quot;&quot;&lt;/upnp:artist&gt;&lt;upnp:album&gt;&quot;&quot;&lt;/upnp:album&gt;&lt;upnp:class&gt;object.item.audioItem&lt;/upnp:class&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
         // a station the playlist does not know, so that the title would be the renderer's
         let (renderer, _) = fake_renderer_saying("http://elsewhere.example/x", didl).await;
-        let playing = read_state(&renderer, &playlist_stations(), None)
-            .await
-            .unwrap();
+        let playing = read_state(&renderer, &playlist_stations()).await.unwrap();
         assert_eq!(
             playing.track, None,
             "no song, not a song of two quotation marks"
@@ -1473,9 +1258,7 @@ mod tests {
         let didl = didl_saying("<dc:title>Rock FM</dc:title>");
         let (renderer, _) =
             fake_renderer_saying("http://192.168.0.121:1/not-matched-yet.flac", didl).await;
-        let playing = read_state(&renderer, &playlist_stations(), None)
-            .await
-            .unwrap();
+        let playing = read_state(&renderer, &playlist_stations()).await.unwrap();
         assert_eq!(playing.station_url, None, "not matched");
         assert_eq!(playing.track, None, "and still not shown as a song");
     }
@@ -1487,9 +1270,7 @@ mod tests {
                 "<dc:title>{echoed}</dc:title><upnp:album>{echoed}</upnp:album>"
             ));
             let (renderer, _) = fake_renderer_saying("http://elsewhere.example/x", didl).await;
-            let playing = read_state(&renderer, &playlist_stations(), None)
-                .await
-                .unwrap();
+            let playing = read_state(&renderer, &playlist_stations()).await.unwrap();
             assert_eq!(playing.track, None, "{echoed:?}");
         }
     }
@@ -1501,9 +1282,7 @@ mod tests {
             "<dc:title>Hold Me Now</dc:title><upnp:artist>Thompson Twins</upnp:artist><upnp:album>Rock FM</upnp:album>",
         );
         let (renderer, _) = fake_renderer_saying("http://elsewhere.example/x", didl).await;
-        let playing = read_state(&renderer, &playlist_stations(), None)
-            .await
-            .unwrap();
+        let playing = read_state(&renderer, &playlist_stations()).await.unwrap();
         let track = playing.track.expect("the song");
         assert_eq!(
             track.headline().as_deref(),
@@ -1518,46 +1297,20 @@ mod tests {
         // we told the renderer the station's name as the title: that is no song
         let didl = "&lt;DIDL-Lite xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot;&gt;&lt;item id=&quot;0&quot; parentID=&quot;-1&quot; restricted=&quot;1&quot;&gt;&lt;dc:title&gt;Jazz FM&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.audioItem&lt;/upnp:class&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;";
         let (renderer, _) = fake_renderer_saying("http://example.org/jazz", didl).await;
-        let playing = read_state(&renderer, &playlist_stations(), None)
-            .await
-            .unwrap();
+        let playing = read_state(&renderer, &playlist_stations()).await.unwrap();
         assert_eq!(playing.track, None);
     }
 
     #[tokio::test]
-    async fn a_station_sent_directly_has_no_buffer_to_announce() {
-        // plain FLAC goes straight to a renderer that plays plain FLAC
-        let (renderer, _) = fake_renderer("http://127.0.0.1:1/x.flac").await;
-        let (events, mut received) = tokio::sync::mpsc::unbounded_channel();
-        let msg = super::execute(
-            Command::Play(station_of("FLAC")),
-            renderer,
-            &[],
-            Control {
-                relay: None,
-                pause: None,
-            },
-            PlayOptions::with_buffer_seconds(1),
-            &events,
-        )
-        .await;
-        let Msg::Playing { playback, .. } = msg else {
-            panic!("expected playing");
-        };
-        assert!(!playback.is_relayed());
-        assert!(received.try_recv().is_err(), "no relay, so no buffer");
-    }
-
-    #[tokio::test]
-    async fn resuming_a_direct_stream_still_loads_it_again() {
+    async fn resuming_a_stream_that_is_not_ours_loads_it_again() {
         // a stream that goes straight to the renderer has gone stale while paused
         let (renderer, actions) = fake_renderer("http://example.org/jazz").await;
         let msg = execute(
             Command::Resume,
             renderer,
             &playlist_stations(),
-            controls(None),
-            PlayOptions::default(),
+            Control { session: None },
+            PcmOptions::default(),
         )
         .await;
         assert!(matches!(msg, Msg::Done(_)), "{msg:?}");
@@ -1570,18 +1323,195 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pausing_a_direct_stream_only_pauses_the_renderer() {
+    async fn pausing_only_pauses_the_renderer() {
         let (renderer, actions) = fake_renderer("http://example.org/jazz").await;
         let msg = execute(
             Command::Pause,
             renderer,
             &playlist_stations(),
-            controls(None),
-            PlayOptions::default(),
+            Control { session: None },
+            PcmOptions::default(),
         )
         .await;
         assert!(matches!(msg, Msg::Done(_)));
         assert_eq!(*actions.lock().unwrap(), ["Pause"]);
+    }
+
+    #[tokio::test]
+    async fn a_switch_tells_the_renderer_the_next_address_of_the_same_stream() {
+        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.wav").await;
+        let (events, _received) = tokio::sync::mpsc::unbounded_channel();
+        let first = super::execute(
+            Command::Play(served_station().await),
+            renderer.clone(),
+            &[],
+            Control { session: None },
+            quick(),
+            &events,
+        )
+        .await;
+        let Msg::Playing { session, .. } = first else {
+            panic!("expected playing: {first:?}");
+        };
+        let loaded = actions
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|a| a.as_str() == "SetAVTransportURI")
+            .count();
+        assert_eq!(loaded, 1);
+        let second = super::execute(
+            Command::Switch(served_station().await),
+            renderer,
+            &[],
+            Control {
+                session: Some(&session),
+            },
+            quick(),
+            &events,
+        )
+        .await;
+        let Msg::Switched {
+            heard_at,
+            lag_samples,
+            ..
+        } = second
+        else {
+            panic!("expected a switch: {second:?}");
+        };
+        assert_eq!(lag_samples, 0, "nothing was measured: it is a guess");
+        assert!(
+            heard_at > std::time::Instant::now(),
+            "the new station is heard later"
+        );
+        let actions = actions.lock().unwrap();
+        let count = |name: &str| actions.iter().filter(|a| a.as_str() == name).count();
+        assert_eq!(count("SetAVTransportURI"), 1, "the first address, once");
+        // the first address has no query, and the next one is the same (see the relay's test)
+        let first_meta = actions
+            .iter()
+            .find(|a| a.starts_with("meta="))
+            .expect("the first metadata");
+        assert!(first_meta.contains("/stream.wav</res>"), "{first_meta}");
+        assert_eq!(
+            count("SetNextAVTransportURI"),
+            1,
+            "and the next one for the new station: {actions:?}"
+        );
+        // the renderer was told the station and its logo, not a name of our own
+        let told = actions
+            .iter()
+            .filter(|a| a.starts_with("meta="))
+            .collect::<Vec<_>>();
+        assert!(told.iter().all(|m| m.contains("Jazz FM")), "{told:?}");
+        assert!(told.iter().all(|m| !m.contains("Cacofone")), "{told:?}");
+    }
+
+    #[tokio::test]
+    async fn a_switch_starts_the_new_station_afresh_so_the_renderer_shows_everything_right() {
+        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.wav").await;
+        let (events, _received) = tokio::sync::mpsc::unbounded_channel();
+        let options = PcmOptions {
+            handoff: HandoffMode::FreshStart,
+            ..quick()
+        };
+        let first = super::execute(
+            Command::Play(served_station().await),
+            renderer.clone(),
+            &[],
+            Control { session: None },
+            options,
+            &events,
+        )
+        .await;
+        let Msg::Playing { session, .. } = first else {
+            panic!("expected playing: {first:?}");
+        };
+        let mut other = served_station().await;
+        other.name = "Rock FM".to_string();
+        other.logo = Some("http://example.org/rock.png".to_string());
+        let second = super::execute(
+            Command::Switch(other),
+            renderer,
+            &[],
+            Control {
+                session: Some(&session),
+            },
+            options,
+            &events,
+        )
+        .await;
+        let Msg::Switched { heard_at, .. } = second else {
+            panic!("expected a switch: {second:?}");
+        };
+        assert!(
+            heard_at <= std::time::Instant::now(),
+            "it plays when the renderer says it does"
+        );
+        let actions = actions.lock().unwrap();
+        let count = |name: &str| actions.iter().filter(|a| a.as_str() == name).count();
+        assert_eq!(count("SetAVTransportURI"), 2, "a start for each station");
+        assert_eq!(count("SetNextAVTransportURI"), 0, "and no next stream");
+        let uris: Vec<_> = actions.iter().filter(|a| a.starts_with("uri=")).collect();
+        assert!(
+            uris[1].contains("/stream.wav?start="),
+            "the same stream, under an address not loaded before: {uris:?}"
+        );
+        let told: Vec<_> = actions.iter().filter(|a| a.starts_with("meta=")).collect();
+        assert!(told[1].contains("Rock FM"), "{told:?}");
+        assert!(told[1].contains("rock.png"), "{told:?}");
+        // the served test station is 16-bit/44.1 kHz, and is sent as it is
+        assert!(told[1].contains("sampleFrequency=\"44100\""), "{told:?}");
+        assert!(told[1].contains("bitsPerSample=\"16\""), "{told:?}");
+    }
+
+    #[tokio::test]
+    async fn a_station_the_renderer_plays_as_it_is_is_given_to_it_without_a_stream_of_ours() {
+        let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
+        let (events, mut received) = tokio::sync::mpsc::unbounded_channel();
+        // plain FLAC: the fake renderer lists audio/flac
+        let mut station = served_station().await;
+        station.container = Some("FLAC".to_string());
+        let msg = super::execute(
+            Command::Play(station.clone()),
+            renderer,
+            &[],
+            Control { session: None },
+            quick(),
+            &events,
+        )
+        .await;
+        let Msg::PlayingDirect { station_url, .. } = &msg else {
+            panic!("expected a direct start: {msg:?}");
+        };
+        assert_eq!(station_url, &station.url);
+        let actions = actions.lock().unwrap();
+        assert!(
+            actions.contains(&format!("uri={}", station.url)),
+            "the renderer got the station's own address: {actions:?}"
+        );
+        assert!(received.try_recv().is_err(), "no buffer of ours is filling");
+    }
+
+    #[tokio::test]
+    async fn without_direct_a_station_the_renderer_plays_itself_still_goes_through_this_computer() {
+        let (renderer, _) = fake_renderer("http://127.0.0.1:1/x.flac").await;
+        let (events, _received) = tokio::sync::mpsc::unbounded_channel();
+        let mut station = served_station().await;
+        station.container = Some("FLAC".to_string());
+        let msg = super::execute(
+            Command::Play(station),
+            renderer,
+            &[],
+            Control { session: None },
+            PcmOptions {
+                direct: false,
+                ..quick()
+            },
+            &events,
+        )
+        .await;
+        assert!(matches!(msg, Msg::Playing { .. }), "{msg:?}");
     }
 
     fn playlist_stations() -> Vec<Station> {
@@ -1602,44 +1532,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_state_of_a_relayed_station_says_which_station_it_is() {
-        let relay_url = "http://192.168.0.121:44575/token.flac";
-        let renderer = renderer_playing(relay_url).await;
-        let stations = playlist_stations();
-        let relay = (relay_url.to_string(), "http://example.org/rock".to_string());
-
-        let playing = read_state(&renderer, &stations, Some(&relay))
-            .await
-            .unwrap();
-        assert_eq!(playing.state, "PLAYING");
-        assert_eq!(
-            playing.uri.as_deref(),
-            Some(relay_url),
-            "what the renderer says"
-        );
-        assert_eq!(
-            playing.station_url.as_deref(),
-            Some("http://example.org/rock")
-        );
-        assert_eq!(playing.title.as_deref(), Some("Rock FM"));
-    }
-
-    #[tokio::test]
-    async fn without_the_relay_the_station_behind_it_cannot_be_known() {
-        // for instance a stream that another program started
-        let renderer = renderer_playing("http://192.168.0.121:44575/token.flac").await;
-        let playing = read_state(&renderer, &playlist_stations(), None)
-            .await
-            .unwrap();
-        assert_eq!(playing.station_url, None);
-    }
-
-    #[tokio::test]
-    async fn a_station_sent_directly_is_known_by_its_own_address() {
+    async fn a_station_on_the_renderer_is_known_by_its_own_address() {
         let renderer = renderer_playing("http://example.org/jazz").await;
-        let playing = read_state(&renderer, &playlist_stations(), None)
-            .await
-            .unwrap();
+        let playing = read_state(&renderer, &playlist_stations()).await.unwrap();
         assert_eq!(
             playing.station_url.as_deref(),
             Some("http://example.org/jazz")
@@ -1649,61 +1544,6 @@ mod tests {
             Some("16-bit/44.1 kHz | ~900 kbps")
         );
         assert_eq!(playing.container.as_deref(), Some("Ogg FLAC"));
-    }
-
-    /// The whole way: the renderer reports the relay's address, the message that started the
-    /// playback gives the app the relay's address, and the list row ends up green.
-    #[tokio::test]
-    async fn a_relayed_station_ends_up_green_in_the_list() {
-        use ratatui::Terminal;
-        use ratatui::backend::TestBackend;
-        use ratatui::style::Color;
-
-        let relay_url = "http://192.168.0.121:44575/token.flac";
-        let renderer = renderer_playing(relay_url).await;
-        let stations = playlist_stations();
-        let mut app = App::new(stations.clone(), None);
-        // what `Msg::Playing` does to the app, without a real relay
-        app.relay = Some((relay_url.to_string(), "http://example.org/rock".to_string()));
-        let playing = read_state(&renderer, &stations, app.relay.as_ref())
-            .await
-            .unwrap();
-        app.on_msg(Msg::Status {
-            uuid: "fake".into(),
-            result: Ok(playing),
-        });
-        // the fake renderer must be the active one for its answer to count
-        app.renderers = vec![renderer];
-        app.active = Some(0);
-        let playing = read_state(&app.renderers[0], &stations, app.relay.as_ref())
-            .await
-            .unwrap();
-        app.on_msg(Msg::Status {
-            uuid: "fake".into(),
-            result: Ok(playing),
-        });
-        assert_eq!(
-            app.playing.as_ref().and_then(|p| p.station_url.as_deref()),
-            Some("http://example.org/rock")
-        );
-
-        let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
-        terminal.draw(|frame| ui::draw(frame, &mut app)).unwrap();
-        let cells = terminal.backend().buffer().clone();
-        let mut colours = Vec::new();
-        for y in 6..16 {
-            let line: String = (0..100)
-                .map(|x| cells[(x, y)].symbol().to_string())
-                .collect();
-            for name in ["Jazz FM", "Rock FM"] {
-                if let Some(at) = line.find(name) {
-                    colours.push((name, cells[(at as u16, y)].fg));
-                }
-            }
-        }
-        assert!(colours.contains(&("Rock FM", Color::Green)), "{colours:?}");
-        // the selected row (Jazz FM) is the white bar with black text
-        assert!(colours.contains(&("Jazz FM", Color::Black)), "{colours:?}");
     }
 
     fn temporary_playlist(text: &str) -> std::path::PathBuf {
