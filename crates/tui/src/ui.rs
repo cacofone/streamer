@@ -1,7 +1,7 @@
 //! Drawing the screen.
 
 use ratatui::Frame;
-use ratatui::layout::{Alignment, Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
@@ -124,10 +124,12 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     let format_width = rows.iter().map(|r| r.2.chars().count()).max().unwrap_or(0);
     let rate_width = rows.iter().map(|r| r.3.chars().count()).max().unwrap_or(0);
     let number_width = app.stations.len().to_string().len();
-    // borders (2), highlight symbol (2), the number and the spaces between columns
-    let fixed = 4
-        + number_width
-        + 2
+    // borders (2), highlight symbol (3), the number up to the name (the name starts at the value
+    // column), the spaces between columns and one blank column before the border
+    let number_cell = LABEL_WIDTH.max(number_width + 2);
+    let fixed = 2
+        + 3
+        + number_cell
         + 2
         + container_width
         + 2
@@ -135,7 +137,8 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
         + 2
         + format_width
         + 2
-        + rate_width;
+        + rate_width
+        + 1;
     let name_width = usize::from(area.width).saturating_sub(fixed).max(10);
 
     let glyphs = app.glyphs;
@@ -178,7 +181,11 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
                 (title, Style::new().fg(Color::DarkGray), Style::new())
             };
             let line = Line::from(vec![
-                Span::raw(format!("{:>number_width$}  ", i + 1)),
+                Span::raw(format!(
+                    "{:>number_width$}{}",
+                    i + 1,
+                    " ".repeat(number_cell - number_width)
+                )),
                 Span::styled(
                     format!("{:<name_width$}", truncate(name, name_width)),
                     name_style,
@@ -186,7 +193,7 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
                 Span::styled(format!("  {}", in_column(songs, songs_width)), column_style),
                 Span::styled(format!("  {container:<container_width$}"), column_style),
                 Span::styled(format!("  {format:<format_width$}"), column_style),
-                Span::styled(format!("  {rate:>rate_width$}"), column_style),
+                Span::styled(format!("  {rate:>rate_width$} "), column_style),
             ]);
             ListItem::new(line).style(row_style)
         })
@@ -194,8 +201,8 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     // two rows of context stay visible above and below the selection while scrolling; the look
     // of the highlighted row is set on the row itself, so no highlight style is used
     let list = List::new(items)
-        .block(Block::bordered().title(title))
-        .highlight_symbol(format!("{} ", glyphs.cursor))
+        .block(Block::bordered().title(box_title(title)))
+        .highlight_symbol(format!(" {} ", glyphs.cursor))
         .scroll_padding(2);
     // the state is kept in the app: the list scrolls only when the selection reaches the edge
     app.list.select(selected);
@@ -208,10 +215,14 @@ fn draw_selected(frame: &mut Frame, app: &App, area: Rect) {
         return;
     };
     let line = Line::from(vec![
-        Span::styled("Stream  ", Style::new().fg(Color::DarkGray)),
+        Span::raw(" ".repeat(LABEL_COLUMN)),
+        Span::styled(
+            format!("{:<LABEL_WIDTH$}", "Stream"),
+            Style::new().fg(Color::DarkGray),
+        ),
         Span::raw(truncate(
             &station.url,
-            usize::from(area.width).saturating_sub(8),
+            usize::from(area.width).saturating_sub(VALUE_COLUMN),
         )),
     ]);
     frame.render_widget(Paragraph::new(line), area);
@@ -225,6 +236,27 @@ const HEADER_PADDING: u16 = 3;
 const HEADER_MIN_HEIGHT: u16 = 6;
 /// The width of the labels (`Quality`, `Stream`) in front of the values of the top block.
 const LABEL_WIDTH: usize = 9;
+/// The column grid of the screen (0 is the left border): labels, titles and numbers start at
+/// `LABEL_COLUMN`, values at `VALUE_COLUMN`.
+const LABEL_COLUMN: usize = 1 + HEADER_PADDING as usize;
+const VALUE_COLUMN: usize = LABEL_COLUMN + LABEL_WIDTH;
+
+/// The title of a box: two border characters in front, so that the text starts at the label
+/// column.
+fn box_title(text: String) -> Line<'static> {
+    Line::from(vec![Span::raw("\u{2500}\u{2500}"), Span::raw(text)])
+}
+
+/// `word` as a cell of the label width, so that what follows starts at the value column; a word
+/// that is longer keeps two spaces after it.
+fn word_cell(word: &str) -> String {
+    let width = word.chars().count();
+    if width < LABEL_WIDTH {
+        format!("{word:<LABEL_WIDTH$}")
+    } else {
+        format!("{word}  ")
+    }
+}
 
 /// How much of the width of the screen the text of the top block can use.
 fn header_text_width(screen_width: u16) -> usize {
@@ -256,12 +288,12 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     let frames = app.glyphs.spinner;
     let frame = frames[app.spinner_frame % frames.len()];
     let yellow = Style::new().fg(Color::Yellow);
-    let spinning = |word: &'static str| {
+    let spinning = |word: &str| {
         vec![
             Span::raw(" "),
             Span::styled(frame, yellow),
             Span::raw(" "),
-            Span::styled(word, yellow),
+            Span::styled(word_cell(word), yellow),
         ]
     };
 
@@ -278,7 +310,7 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
         // about this station is
         let mut line = spinning("Loading");
         line.push(Span::styled(
-            format!("  {name}"),
+            name.clone(),
             Style::new().add_modifier(Modifier::BOLD),
         ));
         first = line;
@@ -309,7 +341,7 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
         } else {
             vec![
                 margin(),
-                Span::styled(state.to_string(), Style::new().fg(color)),
+                Span::styled(word_cell(state), Style::new().fg(color)),
             ]
         };
         if let Some(title) = &p.title {
@@ -319,7 +351,7 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
             } else {
                 Style::new().add_modifier(Modifier::BOLD)
             };
-            line.push(Span::styled(format!("  {title}"), title_style));
+            line.push(Span::styled(title.clone(), title_style));
         }
         if let Some(position) = &p.position {
             let time = match &p.duration {
@@ -423,7 +455,7 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     };
     // the three columns on the left are part of each line (the state line puts the spinner in
     // the middle one), so the block itself has no padding
-    let mut block = Block::bordered().title(title);
+    let mut block = Block::bordered().title(box_title(title));
     let inner = block.inner(area);
     let lines = now_playing_lines(app, header_text_width(area.width));
     // The meters are at the right end of their rows: the volume on the Quality row and the buffer
@@ -478,7 +510,7 @@ fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
 fn next_line(app: &App, incoming: &crate::app::Incoming) -> Line<'static> {
     let dim = Style::new().fg(Color::DarkGray);
     let mut spans = vec![
-        Span::styled(" Next ", dim),
+        Span::styled("\u{2500}\u{2500} Next ", dim),
         Span::styled("\u{2500}\u{2500}\u{2500} ", dim),
         Span::styled(
             incoming.name.clone(),
@@ -605,7 +637,10 @@ fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
     if app.notice.is_none()
         && let Some((done, total)) = app.checking
     {
-        let text = format!("Checking streams: {done}/{total} done (about 7 seconds each)...");
+        let text = format!(
+            "{}Checking streams: {done}/{total} done (about 7 seconds each)...",
+            " ".repeat(LABEL_COLUMN)
+        );
         frame.render_widget(
             Paragraph::new(text).style(Style::new().fg(Color::Yellow)),
             area,
@@ -622,7 +657,8 @@ fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
             notice.strength(),
         );
         frame.render_widget(
-            Paragraph::new(notice.text.clone()).style(Style::new().fg(color)),
+            Paragraph::new(format!("{}{}", " ".repeat(LABEL_COLUMN), notice.text))
+                .style(Style::new().fg(color)),
             area,
         );
     }
@@ -667,7 +703,7 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
             ("q", "Quit".into()),
         ]
     };
-    let mut spans = Vec::new();
+    let mut spans = vec![Span::raw(" ".repeat(LABEL_COLUMN))];
     for (i, (key, action)) in pairs.into_iter().enumerate() {
         if i > 0 {
             spans.push(Span::styled("  ", dim));
@@ -690,13 +726,14 @@ fn draw_picker(frame: &mut Frame, app: &App) {
         .collect();
     let list = List::new(items)
         .block(
-            Block::bordered()
-                .title(if app.is_searching() {
+            Block::bordered().title(box_title(
+                if app.is_searching() {
                     " Renderers (searching...) "
                 } else {
                     " Renderers "
-                })
-                .title_alignment(Alignment::Center),
+                }
+                .to_string(),
+            )),
         )
         .highlight_style(Style::new().add_modifier(Modifier::REVERSED))
         .highlight_symbol("> ");
@@ -1075,7 +1112,7 @@ mod tests {
         let screen = render(&mut app, 90, 14);
         assert!(screen.contains("│   Paused"));
         assert!(screen.contains("Volume #####-----   50"));
-        assert!(screen.contains("> 1  Jazz FM"));
+        assert!(screen.contains("> 1        Jazz FM"));
     }
 
     #[test]
@@ -1414,7 +1451,7 @@ mod tests {
     fn a_paused_station_keeps_all_its_details_on_the_screen() {
         let mut app = showing("PAUSED_PLAYBACK");
         let screen = render(&mut app, 100, 14);
-        assert!(screen.contains("│   Paused  Jazz FM"), "{screen}");
+        assert!(screen.contains("│   Paused   Jazz FM"), "{screen}");
         assert_details_shown(&screen);
     }
 
@@ -1423,7 +1460,7 @@ mod tests {
         let mut app = showing("PAUSED_PLAYBACK");
         app.resuming = true;
         let screen = render(&mut app, 100, 14);
-        assert!(screen.contains("│ ⠋ Resuming  Jazz FM"), "{screen}");
+        assert!(screen.contains("│ ⠋ Resuming Jazz FM"), "{screen}");
         assert_details_shown(&screen);
         assert!(!screen.contains("Loading"), "a resume is not a load");
         let cells = render_cells(&mut app, 100, 14);
@@ -1448,7 +1485,7 @@ mod tests {
         // the labels stay, and the old station's values are gone
         assert!(screen.contains("Quality") && screen.contains("Stream"));
         assert!(!screen.contains("24-bit/96 kHz | ~320 kbps"));
-        assert!(!screen.contains("Stream   http://example.org/jazz"));
+        assert!(!screen.contains("│   Stream   http://example.org/jazz"));
     }
 
     #[test]
@@ -2224,5 +2261,98 @@ mod tests {
     fn a_tiny_terminal_does_not_panic() {
         let _ = render(&mut app(), 10, 3);
         let _ = render(&mut app(), 1, 1);
+    }
+
+    /// The column (in characters) where `text` first appears in `line`.
+    fn column_of(line: &str, text: &str) -> usize {
+        let byte = line
+            .find(text)
+            .unwrap_or_else(|| panic!("{text:?} not in {line:?}"));
+        line[..byte].chars().count()
+    }
+
+    /// The column of the last character inside the right border of `line` that is not blank.
+    fn last_column(line: &str) -> usize {
+        let inside: String = line.chars().take(line.chars().count() - 1).collect();
+        inside.trim_end().chars().count() - 1
+    }
+
+    #[tokio::test]
+    async fn the_screen_sits_on_one_column_grid() {
+        use streamer_core::stream::TrackInfo;
+        let stations: Vec<Station> = (1..=120)
+            .map(|n| Station {
+                name: format!("Station {n}"),
+                url: format!("http://example.org/{n}"),
+                description: Some("16-bit/44.1 kHz | ~128 kbps".to_string()),
+                container: Some("MP3".to_string()),
+                track_info: Some("yes".to_string()),
+                ..Station::default()
+            })
+            .collect();
+        let mut app = App::new(stations, None);
+        app.selected = 104;
+        let mut playing = playing_jazz();
+        playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
+        playing.volume = Some(50);
+        playing.muted = Some(false);
+        app.playing = Some(playing);
+        app.track = Some(TrackInfo {
+            artist: Some("Thompson Twins".to_string()),
+            title: Some("Hold Me Now".to_string()),
+            ..TrackInfo::default()
+        });
+        app.buffer = Some(status(2500, 0));
+        app.incoming = Some(crate::app::Incoming {
+            name: "Radio Club 80 | Retro".to_string(),
+            live: None,
+            buffer: Some(status(2500, 0)),
+        });
+        let cells = render_cells(&mut app, 120, 14);
+        let line = |y| line_of(&cells, y);
+        let (l, v) = (LABEL_COLUMN, VALUE_COLUMN);
+        assert_eq!((l, v), (4, 13));
+
+        // box titles start at the label column, after two border characters
+        assert_eq!(column_of(&line(0), "Searching"), l, "{}", line(0));
+        assert!(line(0).starts_with("┌── "));
+        let list_top = (6..14).find(|y| line(*y).contains("Stations")).unwrap();
+        assert_eq!(column_of(&line(list_top), "Stations"), l);
+        assert!(line(list_top).starts_with("┌── "));
+
+        // labels at L, values at V
+        for (y, label) in [(1, "Playing"), (2, "Quality"), (3, "Stream"), (4, "Track")] {
+            assert_eq!(column_of(&line(y), label), l, "{}", line(y));
+        }
+        assert_eq!(column_of(&line(1), "Jazz FM"), v, "{}", line(1));
+        assert_eq!(column_of(&line(2), "24-bit"), v);
+        assert_eq!(column_of(&line(3), "http://"), v);
+        assert_eq!(column_of(&line(4), "Thompson"), v);
+
+        // the station behind the playing one, on the bottom border
+        assert!(line(5).starts_with("└── Next "), "{}", line(5));
+        assert_eq!(column_of(&line(5), "Next"), l);
+        assert_eq!(column_of(&line(5), "Radio Club"), v);
+
+        // the list: cursor in the spinner column, number at L, names at V
+        let row = (list_top + 1..14)
+            .find(|y| line(*y).contains("Station 105"))
+            .expect("the selected station is on screen");
+        let row_text = line(row);
+        assert_eq!(column_of(&row_text, "›"), 2, "{row_text}");
+        assert_eq!(column_of(&row_text, "105"), l, "{row_text}");
+        assert_eq!(column_of(&row_text, "Station 105"), v, "{row_text}");
+
+        // everything on the right ends in the same column: the meters and the bitrate column
+        let volume_end = last_column(&line(2));
+        assert_eq!(last_column(&line(3)), volume_end, "{}", line(3));
+        assert_eq!(last_column(&row_text), volume_end, "{row_text}");
+        assert_eq!(volume_end, 120 - 3);
+
+        // the lines under the list are indented to L, the address under the Stream value
+        let under = line(11);
+        assert_eq!(column_of(&under, "Stream"), l, "{under}");
+        assert_eq!(column_of(&under, "http://"), v, "{under}");
+        assert_eq!(column_of(&line(13), "Enter"), l, "{}", line(13));
     }
 }
