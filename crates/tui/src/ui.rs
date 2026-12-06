@@ -629,21 +629,53 @@ fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
-    let text = if app.picking {
-        "up/down choose   enter select   esc close".to_string()
+    let dim = Style::new().fg(Color::DarkGray);
+    // (key, action): the key in the normal colour, what it does dimmed
+    let pause = {
+        let a = app.pause_key_action();
+        let mut c = a.chars();
+        c.next()
+            .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+            .unwrap_or_default()
+    };
+    let pairs: Vec<(&str, String)> = if app.picking {
+        vec![
+            ("Up/Down", "Choose".into()),
+            ("Enter", "Select".into()),
+            ("Esc", "Close".into()),
+        ]
     } else if app.filtering {
-        "type to filter   up/down move   enter keep   esc clear".to_string()
+        vec![
+            ("Type", "Filter".into()),
+            ("Up/Down", "Move".into()),
+            ("Enter", "Keep".into()),
+            ("Esc", "Clear".into()),
+        ]
     } else {
         // `p` says what it does now: pause while playing, resume when paused
-        format!(
-            "enter play  p {}  s stop  +/- volume  m mute  / filter  c check  C check all  d device  r rescan  q quit",
-            app.pause_key_action()
-        )
+        vec![
+            ("Enter", "Play".into()),
+            ("p", pause),
+            ("s", "Stop".into()),
+            ("+/-", "Volume".into()),
+            ("m", "Mute".into()),
+            ("/", "Filter".into()),
+            ("c", "Check".into()),
+            ("C", "Check All".into()),
+            ("d", "Device".into()),
+            ("r", "Rescan".into()),
+            ("q", "Quit".into()),
+        ]
     };
-    frame.render_widget(
-        Paragraph::new(text).style(Style::new().fg(Color::DarkGray)),
-        area,
-    );
+    let mut spans = Vec::new();
+    for (i, (key, action)) in pairs.into_iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::styled("  ", dim));
+        }
+        spans.push(Span::raw(key));
+        spans.push(Span::styled(format!(" :{action}"), dim));
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
 fn draw_picker(frame: &mut Frame, app: &App) {
@@ -735,9 +767,9 @@ mod tests {
         assert_eq!(screen.matches("http://example.org/jazz").count(), 1);
         assert!(!screen.contains("http://example.org/rock"));
         assert!(screen.contains("Searching for renderers"));
-        assert!(screen.contains("p resume"), "nothing plays yet");
+        assert!(screen.contains("p :Resume"), "nothing plays yet");
         assert!(!screen.contains("space"));
-        assert!(screen.contains("c check"));
+        assert!(screen.contains("c :Check"));
     }
 
     #[test]
@@ -1448,15 +1480,15 @@ mod tests {
         let mut app = app();
         app.playing = Some(playing_jazz());
         let line = hint_line(&mut app);
-        assert!(line.contains("p pause"), "{line:?}");
-        assert!(!line.contains("p resume"));
+        assert!(line.contains("p :Pause"), "{line:?}");
+        assert!(!line.contains("p :Resume"));
 
         let mut paused = playing_jazz();
         paused.state = "PAUSED_PLAYBACK".to_string();
         app.playing = Some(paused);
         let line = hint_line(&mut app);
-        assert!(line.contains("p resume"), "{line:?}");
-        assert!(!line.contains("p pause"));
+        assert!(line.contains("p :Resume"), "{line:?}");
+        assert!(!line.contains("p :Pause"));
 
         // and the space bar is not mentioned
         assert!(!line.contains("space"));
