@@ -52,6 +52,7 @@ pub fn router(shared: Shared) -> Router {
         .route("/api/state", get(state))
         .route("/api/events", get(events))
         .route("/api/stations", get(stations))
+        .route("/api/featured", get(featured))
         .route("/api/play/{index}", post(play))
         .route("/api/pause", simple(Request::PauseOrResume))
         .route("/api/stop", simple(Request::Stop))
@@ -111,6 +112,13 @@ async fn stations(State(shared): State<Shared>, Query(query): Query<Filter>) -> 
         .map(|index| StationRow::of(index, &stations[index]))
         .collect();
     axum::Json(rows).into_response()
+}
+
+/// The station to feature, if there is one.
+async fn featured(State(shared): State<Shared>) -> Response {
+    let stations = shared.stations.borrow();
+    let featured = playlist::featured(&stations).map(|i| StationRow::of(i, &stations[i]));
+    axum::Json(featured).into_response()
 }
 
 /// The route of a request that needs nothing from the URL.
@@ -220,6 +228,31 @@ mod tests {
             .collect();
         assert_eq!(names, ["Jazz", "Jazz Live"]);
         assert_eq!(rows[1]["index"], 2);
+    }
+
+    #[tokio::test]
+    async fn the_station_with_the_highest_rate_is_featured() {
+        let (requests, _) = mpsc::channel(8);
+        let (_, view) = watch::channel(View::default());
+        let mut hi = station("Hi");
+        hi.description = Some("24-bit/192 kHz | ~5580 kbps".to_string());
+        let (_, stations) = watch::channel(vec![station("Plain"), hi]);
+        let app = router(Shared {
+            requests,
+            view,
+            stations,
+        });
+        let response = app
+            .oneshot(
+                HttpRequest::get("/api/featured")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let featured: serde_json::Value = serde_json::from_str(&body(response).await).unwrap();
+        assert_eq!(featured["name"], "Hi");
+        assert_eq!(featured["hi_res"], true);
     }
 
     #[tokio::test]

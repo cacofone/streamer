@@ -10,7 +10,7 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.5v13l11-6.5z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -54,16 +54,31 @@
   <div class="scrim" id="scrim" hidden></div>
 
   <main class="main">
-    <header class="top">
-      <button class="icon-btn only-small" id="open-side" type="button" aria-label="Speakers and library"><svg><use href="#i-menu"/></svg></button>
-      <label class="search">
-        <svg><use href="#i-search"/></svg>
-        <input id="filter" type="search" placeholder="Search stations" autocomplete="off" aria-label="Search stations">
-        <kbd>/</kbd>
-      </label>
-      <div class="seg" role="group" aria-label="Layout">
-        <button type="button" id="view-grid" aria-label="Grid" title="Grid" aria-pressed="true"><svg><use href="#i-grid"/></svg></button>
-        <button type="button" id="view-list" aria-label="List" title="List" aria-pressed="false"><svg><use href="#i-list"/></svg></button>
+    <div class="glow" id="glow"></div>
+    <header class="head">
+      <section class="hero" id="hero" hidden>
+        <div class="art hero-art" id="hero-art"></div>
+        <div class="hero-text">
+          <p class="eyebrow" id="hero-eyebrow">Featured stream</p>
+          <h2 id="hero-title"></h2>
+          <p class="hero-sub" id="hero-sub"></p>
+          <button class="pill-btn solid" id="hero-play" type="button"><svg><use href="#i-play"/></svg>Play</button>
+        </div>
+      </section>
+      <div class="tools">
+        <div class="tools-row">
+          <button class="icon-btn only-small" id="open-side" type="button" aria-label="Speakers and library"><svg><use href="#i-menu"/></svg></button>
+          <label class="search">
+            <svg><use href="#i-search"/></svg>
+            <input id="filter" type="search" placeholder="Search stations" autocomplete="off" aria-label="Search stations">
+            <kbd>/</kbd>
+          </label>
+          <button class="pill-btn hide-small" id="check-all-top" type="button"><svg><use href="#i-check"/></svg><span>Check all streams</span></button>
+          <div class="seg" role="group" aria-label="Layout">
+            <button type="button" id="view-grid" aria-label="Grid" title="Grid" aria-pressed="true"><svg><use href="#i-grid"/></svg></button>
+            <button type="button" id="view-list" aria-label="List" title="List" aria-pressed="false"><svg><use href="#i-list"/></svg></button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -81,7 +96,7 @@
         <span class="muted" id="count"></span>
       </div>
       <div class="grid" id="grid"></div>
-      <p class="empty" id="empty" hidden>No station matches your search.</p>
+      <p class="no-results" id="empty" hidden>No station matches your search.</p>
     </div>
   </main>
 
@@ -92,6 +107,7 @@
         <div class="np-title"><span class="spinner" id="spinner" hidden></span><span id="title">Nothing playing</span></div>
         <div class="np-sub" id="subtitle"></div>
       </div>
+      <div class="tags" id="tags"></div>
     </div>
 
     <div class="center">
@@ -104,7 +120,6 @@
         <div class="bar" title="How full the buffer is"><i id="buffer-fill"></i></div>
         <span class="muted" id="buffer-val"></span>
       </div>
-      <div class="tags" id="tags"></div>
     </div>
 
     <div class="right">

@@ -266,6 +266,12 @@ pub struct StationRow {
     pub container: String,
     /// Whether the stream names its songs: `yes`, `no` or nothing when that is not known.
     pub songs: Option<String>,
+    /// The bit depth, when the playlist says.
+    pub bits: Option<u32>,
+    /// The bit rate, when the playlist says.
+    pub kbps: Option<u32>,
+    /// Whether it is better than CD quality.
+    pub hi_res: bool,
 }
 
 impl StationRow {
@@ -292,6 +298,9 @@ impl StationRow {
             rate: rate.to_string(),
             container,
             songs: station.track_info.clone(),
+            bits: station.bit_depth(),
+            kbps: station.kbps(),
+            hi_res: station.is_hi_res(),
         }
     }
 }
@@ -380,5 +389,9 @@ mod tests {
         );
         assert_eq!(row.container, "unreachable");
         assert_eq!(row.index, 3);
+        assert_eq!(
+            (row.bits, row.kbps, row.hi_res),
+            (Some(24), Some(5580), true)
+        );
     }
 }

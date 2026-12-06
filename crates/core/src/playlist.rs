@@ -161,6 +161,59 @@ pub fn matching(stations: &[Station], filter: &str) -> Vec<usize> {
         .collect()
 }
 
+/// The index of the station to feature: the one with the highest bit rate.
+pub fn featured(stations: &[Station]) -> Option<usize> {
+    stations
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| s.kbps().map(|kbps| (i, kbps)))
+        // the first one wins a tie
+        .min_by_key(|&(i, kbps)| (std::cmp::Reverse(kbps), i))
+        .map(|(i, _)| i)
+}
+
+impl Station {
+    /// The audio format from the description (`24-bit/192 kHz | ~5580 kbps`): bits and rate in
+    /// Hz, each when it is there.
+    fn format_parts(&self) -> (Option<u32>, Option<f64>) {
+        let Some(description) = &self.description else {
+            return (None, None);
+        };
+        let format = description.split('|').next().unwrap_or("");
+        let (bits, rate) = format.split_once('/').unwrap_or((format, ""));
+        let bits = bits
+            .trim()
+            .strip_suffix("-bit")
+            .and_then(|n| n.trim().parse().ok());
+        let rate = rate
+            .trim()
+            .strip_suffix("kHz")
+            .and_then(|n| n.trim().parse::<f64>().ok())
+            .map(|khz| khz * 1000.0);
+        (bits, rate)
+    }
+
+    /// The bit depth of the stream, from the description.
+    pub fn bit_depth(&self) -> Option<u32> {
+        self.format_parts().0
+    }
+
+    /// The bit rate in kilobits per second, from the description (`~5580 kbps`).
+    pub fn kbps(&self) -> Option<u32> {
+        let description = self.description.as_deref()?;
+        let rate = description.split('|').nth(1)?.trim();
+        rate.trim_start_matches('~')
+            .strip_suffix("kbps")
+            .and_then(|n| n.trim().parse().ok())
+    }
+
+    /// Whether the stream is better than CD quality: more than 16 bits, or more than 48 kHz.
+    pub fn is_hi_res(&self) -> bool {
+        let (bits, rate) = self.format_parts();
+        bits.is_some_and(|bits| bits > 16) || rate.is_some_and(|hz| hz > 48_000.0)
+    }
+}
+
 /// Whether two stream addresses are the same, ignoring how they are written (a trailing slash on
 /// a bare host, the case of the host).
 pub fn same_address(a: &str, b: &str) -> bool {
@@ -393,6 +446,43 @@ http://10.0.0.1:8000/jazz\n\
 file:///etc/passwd\n\
 ftp://example.org/x\n\
 http://example.org/noinfo\n";
+
+    fn station_of(name: &str, container: &str, description: &str) -> Station {
+        Station {
+            name: name.to_string(),
+            url: format!("http://example.org/{name}"),
+            container: Some(container.to_string()),
+            description: Some(description.to_string()),
+            ..Station::default()
+        }
+    }
+
+    #[test]
+    fn the_quality_is_read_from_the_description() {
+        let s = station_of("A", "Ogg FLAC", "24-bit/192 kHz | ~5580 kbps");
+        assert_eq!((s.bit_depth(), s.kbps()), (Some(24), Some(5580)));
+        assert!(s.is_hi_res());
+        let cd = station_of("B", "FLAC", "16-bit/44.1 kHz | ~900 kbps");
+        assert!(!cd.is_hi_res());
+        // 16 bits, but above 48 kHz
+        assert!(station_of("C", "FLAC", "16-bit/96 kHz | ~1800 kbps").is_hi_res());
+        let bare = Station::default();
+        assert_eq!(
+            (bare.bit_depth(), bare.kbps(), bare.is_hi_res()),
+            (None, None, false)
+        );
+    }
+
+    #[test]
+    fn the_station_with_the_highest_rate_is_featured() {
+        let stations = vec![
+            station_of("Rock", "FLAC", "16-bit/44.1 kHz | ~900 kbps"),
+            station_of("Jazz", "Ogg FLAC", "24-bit/192 kHz | ~5580 kbps"),
+            station_of("Pop", "Ogg FLAC", "24-bit/192 kHz | ~5580 kbps"),
+        ];
+        assert_eq!(featured(&stations), Some(1));
+        assert_eq!(featured(&[Station::default()]), None);
+    }
 
     #[test]
     fn a_filter_matches_part_of_a_name_whatever_its_case() {

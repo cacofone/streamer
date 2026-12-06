@@ -13,6 +13,7 @@ let lastCue = 0;
 let noticeTimer = null;
 let speakersKey = "";
 let filterTimer = null;
+let featured = null;
 let layout = localStorage.getItem("layout") === "list" ? "list" : "grid";
 
 /** Sends a request to the player. The header tells the server it comes from this page. */
@@ -45,8 +46,13 @@ function draw(next) {
   }
   byId("checking").textContent = view.checking ? `${view.checking[0]}/${view.checking[1]}` : "";
   byId("check-all").disabled = !!view.checking;
+  byId("check-all-top").disabled = !!view.checking;
+  byId("check-all-top").lastElementChild.textContent = view.checking
+    ? `Checking ${view.checking[0]}/${view.checking[1]}`
+    : "Check all streams";
   if (view.stations_rev !== stationsRev) {
     stationsRev = view.stations_rev;
+    loadFeatured();
     loadStations();
   } else {
     markPlaying();
@@ -128,7 +134,8 @@ function drawPlayer() {
   const track = now.phase === "loading" ? null : now.track;
   const trackLine = track ? [track.headline, track.details].filter(Boolean).join(" · ") : "";
   const time = now.position ? (now.duration ? `${now.position} / ${now.duration}` : now.position) : "";
-  byId("subtitle").textContent = trackLine || time || (now.container && now.quality ? `${now.container} · ${now.quality}` : "");
+  const speaker = view.renderers.find((r) => r.active);
+  byId("subtitle").textContent = trackLine || time || (speaker ? speaker.name : "");
 
   setArt(byId("np-art"), now.title || "", now.logo);
 
@@ -155,10 +162,9 @@ function drawPlayer() {
 
 function drawTags(now) {
   const tags = [];
-  if (now.container) tags.push([now.container, ""]);
-  if (now.quality) {
-    for (const part of now.quality.split("|")) tags.push([part.trim(), "hi"]);
-  }
+  const format = now.quality ? now.quality.split("|")[0].trim() : "";
+  const label = [format, now.container].filter(Boolean).join(" ");
+  if (label) tags.push([label, ""]);
   if (now.output) tags.push([`⮕ ${now.output}`, "out"]);
   const spans = tags.map(([text, kind]) => {
     const span = document.createElement("span");
@@ -228,6 +234,34 @@ async function loadStations(show) {
   }
 }
 
+/** Fetches the station to feature. */
+async function loadFeatured() {
+  try {
+    const response = await fetch("/api/featured");
+    featured = await response.json();
+    drawHero();
+  } catch {
+    // the page is drawn again at the next change
+  }
+}
+
+function drawHero() {
+  const hero = byId("hero");
+  hero.hidden = !featured;
+  if (!featured) return;
+  byId("hero-eyebrow").textContent = featured.hi_res ? "Featured Hi-Res Stream" : "Featured Stream";
+  byId("hero-title").textContent = featured.name;
+  byId("hero-sub").textContent = [
+    featured.container,
+    featured.format,
+    featured.kbps ? `${featured.kbps} kbps` : "",
+  ]
+    .filter(Boolean)
+    .join(" • ");
+  setArt(byId("hero-art"), featured.name, featured.logo);
+  byId("glow").style.setProperty("--hue", hue(featured.name));
+}
+
 function hue(text) {
   let hash = 0;
   for (const ch of text) hash = (hash * 31 + ch.codePointAt(0)) % 360;
@@ -241,6 +275,7 @@ function initials(name) {
 
 /** The artwork of a station: its logo over a colour made from its name, which shows without it. */
 function setArt(element, name, logo) {
+  element.classList.remove("has-logo");
   element.style.setProperty("--hue", hue(name));
   const mark = document.createElement("span");
   mark.className = "initials";
@@ -254,7 +289,10 @@ function setArt(element, name, logo) {
     image.src = logo;
     // the colour and the initials show until the logo has arrived, or for good when it does not
     image.className = "logo";
-    image.addEventListener("load", () => image.classList.add("loaded"));
+    image.addEventListener("load", () => {
+      image.classList.add("loaded");
+      element.classList.add("has-logo");
+    });
     image.addEventListener("error", () => image.remove());
     parts.push(image);
   }
@@ -289,7 +327,10 @@ function card(station) {
   play.className = "play";
   play.setAttribute("aria-label", `Play ${station.name}`);
   play.innerHTML = '<svg><use href="#i-play"/></svg>';
-  art.append(eq, play);
+  const tag = document.createElement("span");
+  tag.className = "tag";
+  tag.textContent = [station.container, station.bits ? `${station.bits}-bit` : ""].filter(Boolean).join(" ");
+  art.append(tag, eq, play);
 
   const meta = document.createElement("div");
   meta.className = "meta";
@@ -298,7 +339,7 @@ function card(station) {
   name.textContent = station.name;
   const sub = document.createElement("p");
   sub.className = "sub";
-  sub.textContent = station.container;
+  sub.textContent = [station.container, station.kbps ? `${station.kbps} kbps` : ""].filter(Boolean).join(" • ");
   const badges = document.createElement("div");
   badges.className = "badges";
   for (const [text, kind] of [
@@ -371,6 +412,8 @@ function wire() {
   byId("mute").addEventListener("click", () => send("/api/mute"));
   byId("cancel").addEventListener("click", () => send("/api/cancel"));
   byId("check-all").addEventListener("click", () => send("/api/check"));
+  byId("check-all-top").addEventListener("click", () => send("/api/check"));
+  byId("hero-play").addEventListener("click", () => featured && send(`/api/play/${featured.index}`));
   byId("search-again").addEventListener("click", () => send("/api/renderers/search"));
   byId("open-side").addEventListener("click", openSide);
   byId("close-side").addEventListener("click", closeSide);
@@ -423,5 +466,6 @@ function onKey(event) {
 }
 
 wire();
+loadFeatured();
 loadStations();
 connect();
