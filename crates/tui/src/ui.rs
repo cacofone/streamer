@@ -29,6 +29,9 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     if app.picking {
         draw_picker(frame, app);
     }
+    if app.showing_help {
+        draw_help_box(frame, app);
+    }
 }
 
 /// `24-bit/192 kHz | ~5580 kbps` as (`24-bit/192 kHz`, `~5580 kbps`).
@@ -382,17 +385,26 @@ fn now_playing_lines(app: &App, width: usize) -> Vec<Line<'static>> {
 
     // Quality: the format, what the stream is, and whether it goes through this computer
     let mut spans = vec![margin(), label("Quality")];
-    if let Some(quality) = quality {
-        spans.push(Span::raw(quality));
-    }
+    // what the station is, then what is sent: both start with the name of the format
+    let has_container = container.is_some();
     if let Some(container) = container {
-        spans.push(Span::styled(format!("  {container}"), dim));
+        spans.push(Span::styled(container, dim));
+    }
+    if let Some(quality) = quality {
+        let gap = if has_container { " " } else { "" };
+        spans.push(Span::raw(format!("{gap}{quality}")));
     }
     if let Some(session) = &app.session
         && app.starting.is_none()
     {
+        let format = session.format();
         spans.push(Span::styled(
-            format!("  via this computer \u{2192} {}", session.format().label()),
+            format!(
+                "  {}  {} | {} kbps",
+                app.glyphs.flow,
+                format.pcm_label(),
+                format.kbps()
+            ),
             yellow,
         ));
     }
@@ -694,12 +706,7 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
             ("p", pause),
             ("s", "Stop".into()),
             ("+/-", "Volume".into()),
-            ("m", "Mute".into()),
-            ("/", "Filter".into()),
-            ("c", "Check".into()),
-            ("C", "Check All".into()),
-            ("d", "Device".into()),
-            ("r", "Rescan".into()),
+            ("h", "Help".into()),
             ("q", "Quit".into()),
         ]
     };
@@ -712,6 +719,150 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
         spans.push(Span::styled(format!(" :{action}"), dim));
     }
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
+}
+
+/// What the help box lists: a heading and, for each key, the key and what it does.
+type HelpGroup<'a> = (&'a str, Vec<(&'a str, &'a str)>);
+
+/// The width of the three columns of the help box.
+const HELP_COLUMNS: [usize; 3] = [25, 25, 22];
+/// The width of the box when the three groups stand side by side.
+const HELP_WIDTH: u16 = 80;
+
+/// The box that lists every key, over the screen.
+fn draw_help_box(frame: &mut Frame, app: &App) {
+    let screen = frame.area();
+    let groups: [HelpGroup; 3] = [
+        (
+            "Playback",
+            vec![
+                ("Enter", "Play"),
+                ("p", "Pause / Resume"),
+                ("s", "Stop"),
+                ("+/-", "Volume"),
+                ("m", "Mute"),
+            ],
+        ),
+        (
+            "Stations",
+            vec![
+                (app.glyphs.arrows, "Move"),
+                ("g/G", "First / last"),
+                ("Home/End", "First / last"),
+                ("/", "Filter"),
+                ("c", "Check station"),
+                ("C", "Check all"),
+            ],
+        ),
+        (
+            "Renderer",
+            vec![("d", "Choose device"), ("r", "Search again")],
+        ),
+    ];
+    let dim = Style::new().fg(Color::DarkGray);
+    let key_cell = |key: &str| Span::raw(format!("{key:<LABEL_WIDTH$}"));
+    let side_by_side = screen.width >= HELP_WIDTH;
+
+    // `body` is the rows that can be left out when the screen is short; `last` stays
+    let mut body: Vec<Line> = Vec::new();
+    let last: Vec<Line>;
+    let width: u16;
+    if side_by_side {
+        let rows = groups.iter().map(|g| g.1.len()).max().unwrap_or(0);
+        let cell = |group: Option<&HelpGroup>, row: usize, column: usize| -> Vec<Span> {
+            let room = HELP_COLUMNS[column];
+            let (key, text, style) = match group {
+                None => ("", "", dim),
+                Some((heading, _)) if row == 0 => {
+                    return vec![Span::styled(
+                        format!("{heading:<room$}"),
+                        Style::new().add_modifier(Modifier::BOLD),
+                    )];
+                }
+                Some((_, keys)) => match keys.get(row - 1) {
+                    Some((key, text)) => (*key, *text, dim),
+                    None => ("", "", dim),
+                },
+            };
+            vec![
+                key_cell(key),
+                Span::styled(format!("{text:<width$}", width = room - LABEL_WIDTH), style),
+            ]
+        };
+        for row in 0..=rows {
+            let mut spans = Vec::new();
+            for (column, group) in groups.iter().enumerate() {
+                spans.extend(cell(Some(group), row, column));
+            }
+            body.push(Line::from(spans));
+        }
+        body.push(Line::default());
+        let mut spans = vec![key_cell("q")];
+        spans.push(Span::styled(
+            format!("{:<width$}", "Quit", width = HELP_COLUMNS[0] - LABEL_WIDTH),
+            dim,
+        ));
+        spans.push(key_cell("h ? Esc"));
+        spans.push(Span::styled("Close this help", dim));
+        last = vec![Line::from(spans)];
+        width = HELP_WIDTH;
+    } else {
+        for (n, (heading, keys)) in groups.iter().enumerate() {
+            if n > 0 {
+                body.push(Line::default());
+            }
+            body.push(Line::styled(
+                heading.to_string(),
+                Style::new().add_modifier(Modifier::BOLD),
+            ));
+            for (key, text) in keys {
+                body.push(Line::from(vec![
+                    key_cell(key),
+                    Span::styled(text.to_string(), dim),
+                ]));
+            }
+        }
+        body.push(Line::default());
+        last = vec![
+            Line::from(vec![key_cell("q"), Span::styled("Quit", dim)]),
+            Line::from(vec![
+                key_cell("h ? Esc"),
+                Span::styled("Close this help", dim),
+            ]),
+        ];
+        let widest = body.iter().chain(&last).map(Line::width).max().unwrap_or(0);
+        // two borders, the margin on the left (as in the top block) and a little on the right
+        width = u16::try_from(widest + 2 + 2 + 2).unwrap_or(u16::MAX);
+    }
+
+    // a blank row above and below when there is room; a short screen loses rows from the body
+    let room = usize::from(screen.height.saturating_sub(2));
+    let padded = body.len() + last.len() + 2 <= room;
+    if !padded {
+        body.truncate(room.saturating_sub(last.len()));
+    }
+    let mut lines: Vec<Line> = Vec::new();
+    if padded {
+        lines.push(Line::default());
+    }
+    lines.extend(body);
+    lines.extend(last);
+    if padded {
+        lines.push(Line::default());
+    }
+    let height = u16::try_from(lines.len() + 2).unwrap_or(u16::MAX);
+    let area = centered(screen, width, height);
+    let block = Block::bordered().title(box_title(" Keys ".to_string()));
+    let inner = block.inner(area);
+    frame.render_widget(Clear, area);
+    frame.render_widget(block, area);
+    // the content starts three columns in from the border, like the top block
+    let text = Rect {
+        x: inner.x + 2,
+        width: inner.width.saturating_sub(2),
+        ..inner
+    };
+    frame.render_widget(Paragraph::new(lines), text);
 }
 
 fn draw_picker(frame: &mut Frame, app: &App) {
@@ -806,7 +957,7 @@ mod tests {
         assert!(screen.contains("Searching for renderers"));
         assert!(screen.contains("p :Resume"), "nothing plays yet");
         assert!(!screen.contains("space"));
-        assert!(screen.contains("c :Check"));
+        assert!(screen.contains("h :Help"));
     }
 
     #[test]
@@ -1343,7 +1494,7 @@ mod tests {
         let cells = render_cells(&mut app, 100, 14);
         let line = line_of(&cells, 2);
         assert!(
-            line.contains("24-bit/96 kHz | ~320 kbps  Ogg FLAC"),
+            line.contains("Ogg FLAC 24-bit/96 kHz | ~320 kbps"),
             "{line:?}"
         );
     }
@@ -1438,7 +1589,7 @@ mod tests {
     fn assert_details_shown(screen: &str) {
         assert!(screen.contains("Jazz FM"), "{screen}");
         assert!(
-            screen.contains("Quality  24-bit/96 kHz | ~320 kbps  Ogg FLAC"),
+            screen.contains("Quality  Ogg FLAC 24-bit/96 kHz | ~320 kbps"),
             "{screen}"
         );
         assert!(
@@ -1878,7 +2029,7 @@ mod tests {
         assert_eq!(
             quality_and_stream(&mut app),
             (
-                "24-bit/96 kHz | ~320 kbps  Ogg FLAC".to_string(),
+                "Ogg FLAC 24-bit/96 kHz | ~320 kbps".to_string(),
                 "http://example.org/jazz".to_string()
             )
         );
@@ -1896,7 +2047,7 @@ mod tests {
         app.stations[0].container = Some("Ogg FLAC".to_string());
         app.starting = Some("Jazz FM".to_string());
         let (quality, stream) = quality_and_stream(&mut app);
-        assert_eq!(quality, "24-bit/96 kHz | ~320 kbps  Ogg FLAC");
+        assert_eq!(quality, "Ogg FLAC 24-bit/96 kHz | ~320 kbps");
         assert_eq!(
             stream, "",
             "the station's own address is not shown while it starts"
@@ -2062,7 +2213,7 @@ mod tests {
             "never the address of the stream"
         );
         assert!(
-            quality.contains("via this computer \u{2192} WAV 24/192"),
+            quality.contains("⮕  PCM 24-bit/192 kHz | 9216 kbps"),
             "{quality:?}"
         );
         let screen = render(&mut app, 110, 14);
@@ -2354,5 +2505,131 @@ mod tests {
         assert_eq!(column_of(&under, "Stream"), l, "{under}");
         assert_eq!(column_of(&under, "http://"), v, "{under}");
         assert_eq!(column_of(&line(13), "Enter"), l, "{}", line(13));
+    }
+
+    #[test]
+    fn the_key_line_is_short_and_fits_80_columns() {
+        let short = "Enter :Play  p :Pause  s :Stop  +/- :Volume  h :Help  q :Quit";
+        for width in [120, 80] {
+            let mut app = app();
+            app.playing = Some(playing_jazz());
+            let line = line_of(&render_cells(&mut app, width, 14), 13);
+            assert_eq!(line.trim_end(), format!("    {short}"), "{width}");
+        }
+        let mut app = app();
+        let mut paused = playing_jazz();
+        paused.state = "PAUSED_PLAYBACK".to_string();
+        app.playing = Some(paused);
+        let line = line_of(&render_cells(&mut app, 80, 14), 13);
+        assert!(
+            line.contains("p :Resume") && !line.contains("p :Pause"),
+            "{line:?}"
+        );
+    }
+
+    fn lines_of(cells: &ratatui::buffer::Buffer) -> Vec<String> {
+        (0..cells.area.height).map(|y| line_of(cells, y)).collect()
+    }
+
+    const HELP_KEYS: [&str; 17] = [
+        "Playback",
+        "Stations",
+        "Renderer",
+        "Enter",
+        "Pause / Resume",
+        "Stop",
+        "+/-",
+        "Mute",
+        "↑/↓",
+        "g/G",
+        "Home/End",
+        "/",
+        "Check station",
+        "Check all",
+        "Choose device",
+        "Search again",
+        "Close this help",
+    ];
+
+    #[test]
+    fn the_help_box_has_three_groups_side_by_side() {
+        let mut app = app();
+        app.showing_help = true;
+        let cells = render_cells(&mut app, 120, 24);
+        let lines = lines_of(&cells);
+        let text = lines.join("\n");
+        for key in HELP_KEYS {
+            assert!(text.contains(key), "{key} in\n{text}");
+        }
+        let top = lines.iter().position(|l| l.contains("Keys")).unwrap();
+        // 80 wide and 13 high, in the middle
+        let left = column_of(&lines[top], "┌");
+        assert_eq!(left, (120 - 80) / 2);
+        assert_eq!(column_of(&lines[top], "Keys"), left + 4, "{}", lines[top]);
+        assert!(lines[top].contains("┌── Keys ──"));
+        let bottom = (top + 1..24).find(|y| lines[*y].contains('└')).unwrap();
+        assert_eq!(bottom - top + 1, 13);
+        let lines: Vec<String> = lines[top..=bottom].to_vec();
+        // the three headings share a row, the content starts three columns in
+        let heading = lines.iter().find(|l| l.contains("Playback")).unwrap();
+        assert!(heading.contains("Stations") && heading.contains("Renderer"));
+        assert_eq!(column_of(heading, "Playback"), left + 3);
+        assert_eq!(column_of(heading, "Stations"), left + 3 + 25);
+        assert_eq!(column_of(heading, "Renderer"), left + 3 + 50);
+        let row = lines.iter().find(|l| l.contains("Enter")).unwrap();
+        assert_eq!(column_of(row, "Enter"), left + 3);
+        assert_eq!(column_of(row, "Play"), left + 3 + LABEL_WIDTH);
+        // the last row
+        let last = lines
+            .iter()
+            .find(|l| l.contains("Close this help"))
+            .unwrap();
+        assert!(last.contains("q") && last.contains("Quit") && last.contains("h ? Esc"));
+    }
+
+    #[test]
+    fn the_help_box_fits_80_columns_and_stacks_on_a_narrow_screen() {
+        let mut app = app();
+        app.showing_help = true;
+        let wide = lines_of(&render_cells(&mut app, 80, 24));
+        let heading = wide.iter().find(|l| l.contains("Playback")).unwrap();
+        assert!(heading.contains("Renderer"), "{heading}");
+
+        let cells = render_cells(&mut app, 60, 40);
+        let lines = lines_of(&cells);
+        let text = lines.join("\n");
+        for key in HELP_KEYS {
+            assert!(text.contains(key), "{key} in\n{text}");
+        }
+        // stacked: the headings are on rows of their own, and the box is narrower than the screen
+        let top = lines.iter().position(|l| l.contains("Keys")).unwrap();
+        let rows: Vec<usize> = ["Playback", "Stations", "Renderer"]
+            .iter()
+            .map(|h| top + lines[top..].iter().position(|l| l.contains(h)).unwrap())
+            .collect();
+        assert!(rows[0] < rows[1] && rows[1] < rows[2]);
+        let left = column_of(&lines[top], "┌── Keys");
+        let right = lines[top].chars().position(|c| c == '┐').unwrap();
+        assert!(right - left + 1 < 60);
+        // every row of the box is closed on the right, in the same column
+        let bottom = (top + 1..40).find(|y| lines[*y].contains('└')).unwrap();
+        for line in &lines[top..=bottom] {
+            let cells: Vec<char> = line.chars().collect();
+            assert!(['┌', '│', '└'].contains(&cells[left]), "{line:?}");
+            assert!(['┐', '│', '┘'].contains(&cells[right]), "{line:?}");
+        }
+    }
+
+    #[test]
+    fn a_short_screen_keeps_the_last_row_of_the_help_box() {
+        let mut app = app();
+        app.showing_help = true;
+        let lines = lines_of(&render_cells(&mut app, 60, 12));
+        let text = lines.join("\n");
+        assert!(
+            text.contains("Close this help") && text.contains("Quit"),
+            "{text}"
+        );
+        assert!(text.contains("Playback"));
     }
 }

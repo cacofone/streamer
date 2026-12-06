@@ -243,6 +243,8 @@ pub struct App {
     pub active: Option<usize>,
     /// Whether the renderer list is open.
     pub picking: bool,
+    /// Whether the box that lists all the keys is open.
+    pub showing_help: bool,
     /// The selected row of the renderer list.
     pub pick: usize,
     pub scanning: bool,
@@ -316,6 +318,7 @@ impl App {
             renderers: Vec::new(),
             active: None,
             picking: false,
+            showing_help: false,
             pick: 0,
             scanning: true,
             starting: None,
@@ -622,6 +625,18 @@ impl App {
 
     /// Handles a key and returns what to do on the network.
     pub fn on_key(&mut self, key: KeyEvent) -> Vec<Command> {
+        // the help box takes every key: it closes, or quits, and nothing else happens behind it
+        if self.showing_help {
+            let ctrl_c =
+                key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c');
+            match key.code {
+                _ if ctrl_c => self.should_quit = true,
+                KeyCode::Char('q') => self.should_quit = true,
+                KeyCode::Char('h' | '?') | KeyCode::Esc => self.showing_help = false,
+                _ => {}
+            }
+            return Vec::new();
+        }
         self.notice = None;
         // what pause and stop act on is the stream, whichever station is in it: nothing waits
         // for the keys
@@ -650,6 +665,7 @@ impl App {
                 self.selected = self.visible().len().saturating_sub(1);
             }
             KeyCode::Char('/') => self.filtering = true,
+            KeyCode::Char('h' | '?') => self.showing_help = true,
             // while a station loads behind the one that plays, Esc gives it up
             KeyCode::Esc if self.is_tuning() => return self.cancel_switch(),
             KeyCode::Esc => {
@@ -775,8 +791,14 @@ impl App {
     /// Runs `commands` only when a renderer is chosen; otherwise says what to do.
     /// Starts a station: from now on until it plays, the top block says it is loading.
     fn start(&mut self, station: Station) -> Command {
-        // while something plays it goes on until the new station is ready
-        if self.is_playing() && self.starting.is_none() && !self.resuming {
+        // While one of our stations plays it goes on until the new station is ready. Something
+        // else that plays (another input of the renderer, say) has nothing to hand over: the new
+        // station starts afresh.
+        let ours = self
+            .playing
+            .as_ref()
+            .is_some_and(|p| p.station_url.is_some());
+        if ours && self.is_playing() && self.starting.is_none() && !self.resuming {
             self.held = None;
             self.station_state = SavedState::Playing;
             self.incoming = Some(Incoming {
@@ -811,18 +833,35 @@ impl App {
         self.track = None;
     }
 
+    /// Whether what the renderer has loaded is not ours: another input (an optical one, say) or
+    /// an address that is neither a station of the playlist nor the stream of this program.
+    fn is_foreign(&self, playing: &Playing) -> bool {
+        let Some(uri) = playing.uri.as_deref().filter(|u| !u.is_empty()) else {
+            return false;
+        };
+        if playing.state == "NO_MEDIA_PRESENT" {
+            return false;
+        }
+        let ours = resolve_station(uri, &self.stations).is_some()
+            || url::Url::parse(uri)
+                .is_ok_and(|u| u.path() == streamer_core::stream::wavrelay::STREAM_PATH);
+        !ours
+    }
+
     /// Starts the station that was started last, now that the renderer's state is known: unless
-    /// the renderer is playing (it is not interrupted), or the station is not in the playlist
+    /// the renderer is playing (it is not interrupted), or has something else of its own loaded
+    /// (another input, another stream: it is left alone), or the station is not in the playlist
     /// any more.
     fn autostart(&mut self, url: &str, state: SavedState, playing: &Playing) -> Vec<Command> {
-        let busy = matches!(playing.state.as_str(), "PLAYING" | "TRANSITIONING");
+        let busy = matches!(playing.state.as_str(), "PLAYING" | "TRANSITIONING")
+            || self.is_foreign(playing);
         let Some(index) = self.stations.iter().position(|s| s.url == url) else {
             return Vec::new();
         };
         let station = self.stations[index].clone();
         if busy || self.starting.is_some() {
             self.info(format!(
-                "Not starting {}: the renderer is playing something",
+                "Not starting {}: the renderer is on something else",
                 station.name
             ));
             return Vec::new();
@@ -2157,7 +2196,7 @@ mod tests {
         });
         assert_eq!(
             app.on_key(key(KeyCode::Enter)),
-            [Command::Switch(station("Jazz"))]
+            [Command::Play(station("Jazz"))]
         );
     }
 
@@ -2613,6 +2652,109 @@ mod tests {
             app.current_track().unwrap().title.as_deref(),
             Some("Reported")
         );
+    }
+
+    #[test]
+    fn the_help_box_opens_and_closes_and_takes_every_other_key() {
+        for open in ['h', '?'] {
+            let mut app = app_with_renderer();
+            let selected = app.selected;
+            assert!(app.on_key(key(KeyCode::Char(open))).is_empty());
+            assert!(app.showing_help);
+            assert_eq!(app.selected, selected);
+            for close in [KeyCode::Char('h'), KeyCode::Char('?'), KeyCode::Esc] {
+                app.showing_help = true;
+                assert!(app.on_key(key(close)).is_empty());
+                assert!(!app.showing_help, "{close:?}");
+            }
+        }
+        // nothing happens behind the box
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('h')));
+        for code in [
+            KeyCode::Char('p'),
+            KeyCode::Char('s'),
+            KeyCode::Char('+'),
+            KeyCode::Char('d'),
+            KeyCode::Char('/'),
+            KeyCode::Char('j'),
+            KeyCode::Enter,
+        ] {
+            assert!(app.on_key(key(code)).is_empty(), "{code:?}");
+        }
+        assert!(app.showing_help);
+        assert!(!app.picking && !app.filtering);
+        assert_eq!(app.selected, 0);
+        // but it can be quit
+        app.on_key(key(KeyCode::Char('q')));
+        assert!(app.should_quit);
+        let mut app = app_with_renderer();
+        app.showing_help = true;
+        app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        assert!(app.should_quit);
+    }
+
+    #[test]
+    fn h_is_typed_into_the_filter_and_does_nothing_in_the_picker() {
+        let mut app = app_with_renderer();
+        app.on_key(key(KeyCode::Char('/')));
+        app.on_key(key(KeyCode::Char('h')));
+        assert!(!app.showing_help);
+        assert_eq!(app.filter, "h");
+        let mut app = app_with_renderer();
+        app.picking = true;
+        app.on_key(key(KeyCode::Char('h')));
+        assert!(!app.showing_help);
+    }
+
+    #[test]
+    fn a_station_chosen_while_another_input_plays_starts_afresh() {
+        // the renderer plays its optical input: nothing of ours, so nothing loads behind it
+        let mut app = app_with_renderer();
+        app.playing = Some(Playing {
+            state: "PLAYING".to_string(),
+            uri: Some("http://127.0.0.1:8015/analoginput/analog/analog/0/opticalin1".to_string()),
+            ..Playing::default()
+        });
+        let commands = app.on_key(key(KeyCode::Enter));
+        assert!(
+            matches!(commands.as_slice(), [Command::Play(_)]),
+            "{commands:?}"
+        );
+        assert!(app.incoming.is_none());
+        assert!(app.starting.is_some());
+    }
+
+    #[test]
+    fn the_saved_station_is_not_started_on_a_renderer_that_has_something_else_loaded() {
+        let saved = |state, uri: &str| {
+            let mut app = app_with_renderer();
+            app.autostart = Some((station("Jazz").url, SavedState::Playing));
+            let playing = Playing {
+                state,
+                uri: Some(uri.to_string()),
+                ..Playing::default()
+            };
+            let commands = app.autostart(&station("Jazz").url, SavedState::Playing, &playing);
+            (commands, app)
+        };
+        let optical = "http://127.0.0.1:8015/analoginput/analog/analog/0/opticalin1";
+        for state in ["PLAYING", "PAUSED_PLAYBACK", "STOPPED"] {
+            let (commands, app) = saved(state.to_string(), optical);
+            assert!(commands.is_empty(), "{state}");
+            assert!(app.starting.is_none(), "{state}");
+        }
+        // what was left by this program, or by a station of the list, is ours
+        let (commands, _) = saved(
+            "STOPPED".to_string(),
+            "http://192.168.0.121:49173/stream.wav",
+        );
+        assert_eq!(commands.len(), 1);
+        let (commands, _) = saved("STOPPED".to_string(), &station("Rock").url);
+        assert_eq!(commands.len(), 1);
+        // nothing loaded: free
+        let (commands, _) = saved("NO_MEDIA_PRESENT".to_string(), optical);
+        assert_eq!(commands.len(), 1);
     }
 
     #[test]

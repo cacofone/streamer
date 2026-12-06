@@ -18,6 +18,10 @@ pub struct Glyphs {
     pub thin_bar: &'static str,
     /// Marks the selected row.
     pub cursor: &'static str,
+    /// Between what the station is and what is sent to the renderer.
+    pub flow: &'static str,
+    /// Up and down, as the help box names the keys that move the selection.
+    pub arrows: &'static str,
     /// The frames of the spinner shown while a station is starting, one cell wide each.
     pub spinner: &'static [&'static str],
 }
@@ -30,6 +34,8 @@ impl Glyphs {
         // the upper quarter block (Symbols for Legacy Computing, U+1FB82): not in every font
         thin_bar: "\u{1FB82}",
         cursor: "›",
+        flow: "⮕",
+        arrows: "↑/↓",
         // a ring of braille dots that turns once in ten steps
         spinner: &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
     };
@@ -40,6 +46,8 @@ impl Glyphs {
         bar_empty: "-",
         thin_bar: "-",
         cursor: ">",
+        flow: "->",
+        arrows: "<>",
         spinner: &["|", "/", "-", "\\"],
     };
 }

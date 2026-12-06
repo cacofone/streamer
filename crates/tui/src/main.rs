@@ -299,7 +299,13 @@ async fn run(
         if let Some(incoming) = &mut app.incoming {
             incoming.buffer = incoming.live.as_ref().map(|live| live.status());
         }
-        app.track = app.session.as_ref().and_then(|session| session.track());
+        // While a station loads behind the one that plays, and until it is heard, the song of the
+        // old one stays with the rest of the block. The song is read from the relay's timeline,
+        // which runs ahead of the clock when the renderer takes a new connection's first seconds
+        // at once, so it would clear the song before the station changes.
+        if app.incoming.is_none() {
+            app.track = app.session.as_ref().and_then(|session| session.track());
+        }
         terminal.draw(|frame| ui::draw(frame, &mut app))?;
         if app.should_quit {
             return Ok(());
@@ -595,6 +601,10 @@ async fn execute(
 ) -> Msg {
     let failed = |what: &str, e: &dyn std::fmt::Display| Msg::Failed(format!("{what}: {e}"));
     let transport = &renderer.transport;
+    {
+        let what = format!("{command:?}");
+        tracing::debug!(command = %what.chars().take(40).collect::<String>(), "tui: command");
+    }
     match command {
         Command::Play(station) => {
             let started = retried(
@@ -723,6 +733,7 @@ async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing
         .as_deref()
         .and_then(|uri| app::resolve_station(uri, stations));
     tracing::debug!(
+        state = status.state.as_str(),
         uri = status.uri.as_deref().unwrap_or(""),
         known = known.map(|s| s.name.as_str()).unwrap_or(""),
         "tui: the renderer was read"

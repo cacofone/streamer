@@ -102,6 +102,20 @@ impl OutputFormat {
         }
     }
 
+    /// How a renderer names it, such as `PCM 24-bit/48 kHz` or `PCM 16-bit/44.1 kHz`.
+    pub fn pcm_label(self) -> String {
+        format!(
+            "PCM {}-bit/{} kHz",
+            self.bits,
+            f64::from(self.rate) / 1000.0
+        )
+    }
+
+    /// How much data this is every second, in kilobits (1000 bits): `9216` for 24-bit/192 kHz.
+    pub fn kbps(self) -> usize {
+        self.bytes_per_second() * 8 / 1000
+    }
+
     /// The header of a WAV stream that never ends: the sizes are the largest a header can say.
     pub fn wav_header(self) -> Vec<u8> {
         let frame = u16::try_from(self.frame_bytes()).unwrap_or(u16::MAX);
@@ -175,6 +189,10 @@ mod tests {
     fn what_is_sent_is_named_by_its_depth_and_rate() {
         assert_eq!(OutputFormat::HI_RES.label(), "WAV 24/192");
         assert_eq!(OutputFormat::LADDER[4].label(), "WAV 16/44.1");
+        assert_eq!(OutputFormat::HI_RES.pcm_label(), "PCM 24-bit/192 kHz");
+        assert_eq!(OutputFormat::HI_RES.kbps(), 9216);
+        assert_eq!(OutputFormat::LADDER[4].kbps(), 1411);
+        assert_eq!(OutputFormat::LADDER[4].pcm_label(), "PCM 16-bit/44.1 kHz");
     }
 
     #[test]
