@@ -297,20 +297,21 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
 .transport .icon-btn { justify-self: end; margin-right: 14px; }
 .icon-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--muted); }
 .icon-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-3); }
+.transport .icon-btn { background: var(--surface-3); }
 .icon-btn.small { width: 28px; height: 28px; }
 .icon-btn.small svg { width: 16px; height: 16px; }
 .round { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--brand-ink); background: var(--brand); transition: box-shadow .25s ease; }
 .round:hover:not(:disabled) { box-shadow: var(--inner-glow); }
 .round svg { width: 20px; height: 20px; }
 /* the state and the percentage take the same width, so the bar is in the middle */
-.line { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: 10px; width: 100%; max-width: 460px; height: 28px; font-size: 12px; }
-.line .state { text-transform: capitalize; font-weight: 600; }
-.line-val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.line { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: 12px; width: 100%; max-width: 460px; height: 28px; font-size: 12px; }
+.line .state { text-transform: capitalize; font-weight: 600; text-align: right; }
+.line-val { text-align: left; color: var(--muted); font-variant-numeric: tabular-nums; }
 .state.playing { color: var(--accent); }
 .state.paused, .state.loading, .state.resuming { color: var(--warn); }
 .state.stopped { color: var(--bad); }
 .state.idle { color: var(--muted); }
-.bar { position: relative; flex: 1; height: 5px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.bar { position: relative; flex: 1; height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
 .bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--muted); transition: width .25s, background .25s; }
 /* how full a buffer is: the accent, dim when it is nearly empty and full strength when it is full */
 .bar i.good { background: var(--accent); }
@@ -322,7 +323,8 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
    values (the % sign hangs to the right of them). */
 .right { display: flex; justify-content: flex-end; min-width: 0; }
 .meters {
-  display: grid; grid-template-columns: 112px minmax(0, 1fr) 34px 56px; align-items: center; row-gap: 6px; column-gap: 8px;
+  --btn: 32px;
+  display: grid; grid-template-columns: var(--btn) var(--btn) minmax(0, 1fr) var(--btn) var(--btn); align-items: center; row-gap: 6px; column-gap: 12px;
   width: 100%; max-width: 360px; font-size: 12px;
 }
 .next, .volume { display: contents; }
@@ -331,9 +333,28 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
 .m-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
 .m-val { display: flex; justify-content: flex-end; color: var(--muted); font-variant-numeric: tabular-nums; }
 .m-val .u { width: 9px; }
-.m-act { display: flex; justify-content: flex-end; }
+.m-act { display: contents; }
+/* the volume: the speaker, minus, the bar, plus and the number, with round buttons that are always there */
+.volume .m-label .muted { display: none; }
+.meters .icon-btn.small { width: var(--btn); height: var(--btn); background: var(--surface-3); }
+.meters .icon-btn.small svg { width: 16px; height: 16px; }
+.volume .m-label .icon-btn.small svg { width: 20px; height: 20px; }
+.volume .m-label, .volume #volume-down, .volume .vol-hit, .volume #volume-up, .volume .m-val { grid-row: 2; }
+.volume .m-label { grid-column: 1; justify-content: flex-start; }
+.volume #volume-down { grid-column: 2; }
+.volume .vol-hit { grid-column: 3; }
+.volume #volume-up { grid-column: 4; }
+.volume .m-val { grid-column: 5; justify-self: end; width: 44px; justify-content: center; }
+.volume .m-val .u { display: none; }
+/* the next station: the same columns, its name over the first two */
+/* it ends at the bar and is wider than its two columns, so it grows to the left: more of the name fits */
+.next .m-label { grid-row: 1; grid-column: 1 / 3; justify-self: end; justify-content: flex-end; width: 176px; }
+.next .bar { grid-row: 1; grid-column: 3; }
+.next .m-val { grid-row: 1; grid-column: 5; justify-self: end; width: 44px; justify-content: center; }
+.next .m-act { display: contents; }
+.next .m-act .icon-btn { grid-row: 1; grid-column: 4; }
 .next .bar i { background: var(--accent); }
-.vol-hit { display: flex; align-items: center; height: 28px; touch-action: none; user-select: none; }
+.vol-hit { display: flex; align-items: center; height: var(--btn); touch-action: none; user-select: none; }
 .vol-hit .bar { width: 100%; }
 .vol-bar i { background: var(--text); }
 .volume.muted-on .vol-bar i { background: var(--muted); }
@@ -404,7 +425,6 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
   .np-text { flex: 1; max-width: none; }
   .np-meta, .next { display: none; }
   .right { grid-area: vol; margin-bottom: 3px; }
-  .meters { max-width: none; }
   .np-art { width: 48px; }
   .toast { left: 14px; right: 14px; bottom: calc(var(--player) + 10px); max-width: none; }
 }
@@ -414,10 +434,7 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
 
 /* a finger is bigger than a pointer: larger buttons for the volume on a touch screen */
 @media (pointer: coarse) {
-  .meters { grid-template-columns: 112px minmax(0, 1fr) 34px 88px; }
-  .meters .m-act .icon-btn.small, .meters .m-label .icon-btn.small { width: 40px; height: 40px; }
-  .vol-hit { height: 40px; }
-  .vol-hit .bar { height: 8px; }
+  .meters { --btn: 40px; }
 }
 /* on a touch screen a tap picks a station (the highlight and its play button) and the play button starts it */
 @media (pointer: coarse) {
@@ -437,20 +454,5 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
 }
 /* on a phone the volume bar is exactly as wide as the buffer bar below it: both rows share the side columns */
 @media (max-width: 760px) {
-  .meters { grid-template-columns: 40px 40px minmax(0, 1fr) 40px 40px; column-gap: 12px; }
-  .bar, .vol-hit .bar { height: 8px; }
-  .line .state { text-align: right; }
-  .line-val { text-align: left; }
-  .meters .m-act { display: contents; }
-  .meters .m-label .muted { display: none; }
-  .meters .icon-btn.small, .transport #stop { background: var(--surface-3); }
-  .meters .icon-btn.small { width: 40px; height: 40px; }
-  .meters .m-label, .meters #volume-down, .meters .vol-hit, .meters #volume-up, .meters .m-val { grid-row: 1; }
-  .meters .m-label { grid-column: 1; justify-content: flex-start; }
-  .meters .m-label .icon-btn.small svg { width: 20px; height: 20px; }
-  .meters #volume-down { grid-column: 2; }
-  .meters .vol-hit { grid-column: 3; height: 40px; }
-  .meters #volume-up { grid-column: 4; }
-  .meters .m-val { grid-column: 5; justify-self: end; width: 44px; justify-content: center; }
-  .meters .m-val .u { display: none; }
+  .meters { --btn: 40px; max-width: none; }
 }

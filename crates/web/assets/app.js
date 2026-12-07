@@ -231,10 +231,10 @@ function drawNext(now) {
   byId("next-name").textContent = next.name;
   bar(byId("next-fill"), counting ? 100 : next.buffer, null);
   // one chip for both: the buffer filling, then the seconds until it is heard. The cancel
-  // button keeps its place when it cannot be used, so the chip does not change size.
+  // button keeps its place, dimmed, when it cannot be used, so nothing around it changes size.
   byId("next-num").textContent = String(counting ? next.plays_in : next.buffer);
   byId("next-unit").textContent = counting ? "s" : "%";
-  byId("cancel").style.visibility = now.can_cancel ? "visible" : "hidden";
+  byId("cancel").disabled = !now.can_cancel;
 }
 
 /** Fills a bar `percent` wide; `level` shades it (a buffer is dim when it is nearly empty). */
