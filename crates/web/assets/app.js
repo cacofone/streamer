@@ -16,7 +16,9 @@ let filterTimer = null;
 let featured = null;
 // how the list is ordered: a column and a direction, or none (the order of the playlist)
 let sort = JSON.parse(localStorage.getItem("sort") || "null");
-let layout = localStorage.getItem("layout") === "list" ? "list" : "grid";
+// the list is the first choice on a phone; a layout picked by the user is kept
+const savedLayout = localStorage.getItem("layout");
+let layout = savedLayout ? (savedLayout === "list" ? "list" : "grid") : matchMedia("(max-width: 760px)").matches ? "list" : "grid";
 
 /** Sends a request to the player. The header tells the server it comes from this page. */
 async function send(path) {
@@ -362,7 +364,7 @@ function card(station) {
   setArt(art, station.name, station.logo);
   const eq = document.createElement("span");
   eq.className = "eq";
-  eq.append(document.createElement("i"), document.createElement("i"), document.createElement("i"));
+  eq.append(byId("eq-icon").content.cloneNode(true));
   const play = document.createElement("button");
   play.type = "button";
   play.className = "play";
@@ -408,8 +410,12 @@ function card(station) {
   article.addEventListener("click", (event) => {
     if (event.target.closest(".check")) {
       send(`/api/check/${station.index}`);
-    } else {
+    } else if (event.target.closest(".play")) {
       send(`/api/play/${station.index}`);
+    } else {
+      // a click on the card only picks the station; its play button starts it
+      for (const other of byId("grid").querySelectorAll(".picked")) other.classList.remove("picked");
+      article.classList.add("picked");
     }
   });
   return article;
@@ -544,9 +550,10 @@ function setTheme(choice) {
   applyTheme();
 }
 
-function setLayout(next) {
+/** Shows a layout. Only a choice made by the user is remembered, not the default for the screen. */
+function setLayout(next, remember = true) {
   layout = next;
-  localStorage.setItem("layout", layout);
+  if (remember) localStorage.setItem("layout", layout);
   byId("view-grid").setAttribute("aria-pressed", String(layout === "grid"));
   byId("view-list").setAttribute("aria-pressed", String(layout === "list"));
   byId("grid").className = `grid${layout === "list" ? " list" : ""}`;
@@ -587,7 +594,7 @@ function wire() {
     button.addEventListener("click", () => sortBy(button.dataset.sort));
   }
   markSort();
-  setLayout(layout);
+  setLayout(layout, false);
   for (const button of document.querySelectorAll("[data-theme-choice]")) {
     button.addEventListener("click", () => setTheme(button.dataset.themeChoice));
   }

@@ -80,7 +80,8 @@ button:disabled { opacity: .4; cursor: default; }
 .group h2 { font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); padding: 0 8px 4px; }
 .group-head { display: flex; align-items: center; justify-content: space-between; }
 .group-head .icon-btn { width: 28px; height: 28px; }
-.hint { font-size: 12px; color: var(--muted); padding: 0 8px 4px; min-height: 1.4em; }
+/* one line of a fixed height, so a message that comes and goes does not move what is below it */
+.hint { font-size: 12px; line-height: 16px; height: 20px; color: var(--muted); padding: 0 8px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav {
   display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 10px;
   color: var(--muted); font-weight: 600; text-align: left;
@@ -172,7 +173,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .card:hover, .card:focus-within { background: var(--surface); }
 /* hover gives a card the soft background, with no outline; the station that plays has the same
    background and also an outline that is a little lighter (dark theme) or darker (light theme) */
-.card.playing { background: var(--surface); border-color: color-mix(in srgb, var(--surface) 80%, var(--text)); }
+.card.playing, .card.picked { background: var(--surface); border-color: color-mix(in srgb, var(--surface) 80%, var(--text)); }
 .art {
   --hue: 220; /* set from the station's name by the page */
   position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: 10px;
@@ -187,10 +188,15 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .card .play {
   position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
   color: var(--brand-ink); background: var(--brand);
-  opacity: 0; transition: opacity .15s, box-shadow .25s ease;
+  opacity: 0; transition: opacity .15s;
 }
-.card:hover .play, .card:focus-within .play { opacity: 1; }
-.card .play:hover { box-shadow: var(--inner-glow); }
+.card:hover .play, .card:focus-within .play, .card.picked .play { opacity: 1; }
+/* the logo dims under the play button, so that the button is easy to see */
+.art::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / .5); opacity: 0; transition: opacity .15s; pointer-events: none; }
+.card:hover .art::after, .card:focus-within .art::after, .card.picked .art::after, .card.playing .art::after { opacity: 1; }
+.card .play, .eq { z-index: 1; }
+/* the station that plays has nothing to start: it shows the equaliser instead */
+.card.playing .play { display: none; }
 .meta { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .name { font-size: 14px; font-weight: 650; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
 .card.playing .name { color: var(--accent); }
@@ -205,13 +211,14 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .card:hover .check, .card .check:focus-visible { opacity: 1; }
 .card .check:hover { background: rgb(0 0 0 / .8); }
 
-.eq { position: absolute; left: 8px; bottom: 8px; display: none; align-items: flex-end; gap: 3px; height: 18px; padding: 4px 6px; border-radius: 6px; background: rgb(0 0 0 / .55); box-sizing: content-box; }
-.card.playing .eq { display: flex; }
-.eq i { width: 3px; height: 100%; background: var(--accent); border-radius: 1px; transform-origin: bottom; transform: scaleY(.3); }
-body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
-.eq i:nth-child(2) { animation-delay: -.3s !important; }
-.eq i:nth-child(3) { animation-delay: -.6s !important; }
-@keyframes eq { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
+/* it takes the place of the play button, which the playing station does not have: the C is as big as that button */
+.eq { position: absolute; right: 3px; bottom: 3px; display: none; }
+.card.playing .eq { display: block; }
+/* the streaming sign: the logo, with the wave inside the C running left to right while the station plays */
+.eq svg { display: block; width: 45px; height: 45px; color: var(--accent); }
+/* the wave runs from left to right, and a copy of it follows, so that it does not end */
+body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear infinite; }
+@keyframes logo-wave { from { transform: translateX(0); } to { transform: translateX(489.6px); } }
 
 /* list layout: the same cards, as rows of aligned columns */
 .cell { display: none; }
@@ -239,7 +246,8 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
 .grid.list .art { width: 48px; }
 .grid.list .art .initials { font-size: 16px; }
 .grid.list .card .play { inset: 0; margin: auto; width: 32px; height: 32px; }
-.grid.list .card .eq { display: none; }
+.grid.list .card .eq { left: 50%; right: auto; bottom: 50%; transform: translate(-50%, 50%); }
+.grid.list .card .eq svg { width: 40px; height: 40px; }
 .grid.list .meta { display: contents; }
 .grid.list .name { -webkit-line-clamp: 1; }
 .grid.list .sub { display: none; }
@@ -375,8 +383,14 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   .content { --gutter: 14px; padding: 0 var(--gutter) 28px; }
   .heading h1 { font-size: 22px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-  /* the layout switch next to the search is left out on a phone; the theme switch in the sidebar is not */
-  .tools-row .seg, kbd { display: none; }
+  /* the layout switch stays next to the search; the keyboard hint does not */
+  kbd { display: none; }
+  .seg button { width: 38px; height: 38px; }
+  /* the list on a phone: the logo, the name, the quality and the check mark */
+  .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 108px 30px; column-gap: 12px; }
+  .list-head { min-height: 44px; }
+  .list-head > :nth-child(7) { visibility: hidden; overflow: hidden; white-space: nowrap; }
+  .grid.list .name { -webkit-line-clamp: 2; }
   .player {
     grid-template-columns: 1fr auto; grid-template-areas: "vol vol" "np transport" "line line"; gap: 17px 12px; padding: 8px 14px calc(18px + env(safe-area-inset-bottom, 0px)); align-items: center;
   }
@@ -404,10 +418,18 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   .vol-hit { height: 40px; }
   .vol-hit .bar { height: 8px; }
 }
+/* on a touch screen a tap picks a station (the highlight and its play button) and the play button starts it */
+@media (pointer: coarse) {
+  .card .play, .grid.list .card .play { width: 40px; height: 40px; }
+  .eq svg { width: 50px; height: 50px; }
+  .grid.list .card .eq svg { width: 50px; height: 50px; }
+}
 /* on a touch screen a pressed button flashes the accent colour and fades back, with no other movement */
 @media (pointer: coarse) {
-  .meters .icon-btn.small, .transport #stop { transition: background-color .4s ease; }
+  .meters .icon-btn.small, .transport #stop, .card .play { transition: background-color .4s ease, opacity .15s; }
   .meters .icon-btn.small:active:not(:disabled), .transport #stop:active:not(:disabled) { background: var(--accent); transition-duration: .05s; }
+  /* the orange play button turns light and back to orange */
+  .card .play:active { background: var(--brand-glow); transition-duration: .05s; }
 }
 @media (pointer: coarse) and (max-width: 760px) {
   :root { --player: 169px; }
@@ -416,8 +438,8 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
 @media (max-width: 760px) {
   .meters { grid-template-columns: 40px 40px minmax(0, 1fr) 40px 40px; column-gap: 12px; }
   .bar, .vol-hit .bar { height: 8px; }
-  .line .state { text-align: left; }
-  .line-val { text-align: right; }
+  .line .state { text-align: right; }
+  .line-val { text-align: left; }
   .meters .m-act { display: contents; }
   .meters .m-label .muted { display: none; }
   .meters .icon-btn.small, .transport #stop { background: var(--surface-3); }
@@ -428,6 +450,6 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   .meters #volume-down { grid-column: 2; }
   .meters .vol-hit { grid-column: 3; height: 40px; }
   .meters #volume-up { grid-column: 4; }
-  .meters .m-val { grid-column: 5; justify-content: flex-end; }
+  .meters .m-val { grid-column: 5; justify-self: end; width: 44px; justify-content: center; }
   .meters .m-val .u { display: none; }
 }
