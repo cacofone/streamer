@@ -14,6 +14,10 @@ let noticeTimer = null;
 let speakersKey = "";
 let filterTimer = null;
 let featured = null;
+// how long a picked station stays picked when it is not played
+const PICK_SECONDS = 5;
+let pickTimer = null;
+
 // how the list is ordered: a column and a direction, or none (the order of the playlist)
 let sort = JSON.parse(localStorage.getItem("sort") || "null");
 // the list is the first choice on a phone; a layout picked by the user is kept
@@ -416,6 +420,9 @@ function card(station) {
       // a click on the card only picks the station; its play button starts it
       for (const other of byId("grid").querySelectorAll(".picked")) other.classList.remove("picked");
       article.classList.add("picked");
+      // a pick that is not used is let go after a few seconds
+      clearTimeout(pickTimer);
+      pickTimer = setTimeout(() => article.classList.remove("picked"), PICK_SECONDS * 1000);
     }
   });
   return article;

@@ -168,9 +168,10 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .card {
   position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--radius);
   background: transparent; border: 1px solid transparent; cursor: pointer;
-  transition: border-color .3s ease, background-color .3s ease;
+  transition: border-color .5s ease, background-color .5s ease;
 }
-.card:hover, .card:focus-within { background: var(--surface); }
+/* hover only counts on a screen that can hover: on a touch screen it would stay after a tap */
+@media (hover: hover) { .card:hover, .card:focus-within { background: var(--surface); } }
 /* hover gives a card the soft background, with no outline; the station that plays has the same
    background and also an outline that is a little lighter (dark theme) or darker (light theme) */
 .card.playing, .card.picked { background: var(--surface); border-color: color-mix(in srgb, var(--surface) 80%, var(--text)); }
@@ -188,12 +189,14 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .card .play {
   position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
   color: var(--brand-ink); background: var(--brand);
-  opacity: 0; transition: opacity .15s;
+  opacity: 0; transition: opacity .5s ease;
 }
-.card:hover .play, .card:focus-within .play, .card.picked .play { opacity: 1; }
+.card.picked .play { opacity: 1; }
+@media (hover: hover) { .card:hover .play, .card:focus-within .play { opacity: 1; } }
 /* the logo dims under the play button, so that the button is easy to see */
-.art::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / .5); opacity: 0; transition: opacity .15s; pointer-events: none; }
-.card:hover .art::after, .card:focus-within .art::after, .card.picked .art::after, .card.playing .art::after { opacity: 1; }
+.art::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / .5); opacity: 0; transition: opacity .5s ease; pointer-events: none; }
+.card.picked .art::after, .card.playing .art::after { opacity: 1; }
+@media (hover: hover) { .card:hover .art::after, .card:focus-within .art::after { opacity: 1; } }
 .card .play, .eq { z-index: 1; }
 /* the station that plays has nothing to start: it shows the equaliser instead */
 .card.playing .play { display: none; }
@@ -205,10 +208,11 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .check {
   position: absolute; top: 18px; left: 18px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-  color: #fff; background: rgb(0 0 0 / .55); backdrop-filter: blur(6px); opacity: 0; transition: opacity .15s;
+  color: #fff; background: rgb(0 0 0 / .55); backdrop-filter: blur(6px); opacity: 0; transition: opacity .5s ease, background-color .5s ease;
 }
 .card .check svg { width: 16px; height: 16px; }
-.card:hover .check, .card .check:focus-visible { opacity: 1; }
+.card.picked .check, .card .check:focus-visible { opacity: 1; }
+@media (hover: hover) { .card:hover .check { opacity: 1; } }
 .card .check:hover { background: rgb(0 0 0 / .8); }
 
 /* it takes the place of the play button, which the playing station does not have: the C is as big as that button */
@@ -256,7 +260,8 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
 .grid.list .c-info { color: var(--text); }
 .grid.list .cell.hi { color: var(--accent); }
 .grid.list .card .check { position: static; opacity: .6; width: 30px; color: var(--text); background: var(--surface-3); }
-.grid.list .card:hover .check { opacity: 1; }
+@media (hover: hover) { .grid.list .card:hover .check { opacity: 1; } }
+.grid.list .card.picked .check { opacity: 1; }
 @media (max-width: 1000px) {
   .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 132px 64px; }
   .list-head > :nth-child(3), .list-head > :nth-child(4), .list-head > :nth-child(6),
@@ -444,7 +449,7 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
 }
 /* on a touch screen a pressed button flashes the accent colour and fades back, with no other movement */
 @media (pointer: coarse) {
-  .meters .icon-btn.small, .transport #stop, .card .play { transition: background-color .4s ease, opacity .15s; }
+  .meters .icon-btn.small, .transport #stop, .card .play { transition: background-color .4s ease, opacity .5s ease; }
   .meters .icon-btn.small:active:not(:disabled), .transport #stop:active:not(:disabled) { background: var(--accent); transition-duration: .05s; }
   /* the orange play button turns light and back to orange */
   .card .play:active { background: var(--brand-glow); transition-duration: .05s; }
