@@ -242,7 +242,7 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
 .grid.list .meta { display: contents; }
 .grid.list .name { -webkit-line-clamp: 1; }
 .grid.list .sub { display: none; }
-.grid.list .cell { display: block; min-width: 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid.list .cell { display: block; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grid.list .c-kbps { font-variant-numeric: tabular-nums; }
 .grid.list .c-info { color: var(--text); }
 .grid.list .cell.hi { color: var(--accent); }
@@ -269,8 +269,8 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
 .np-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .np-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; }
 .np-title #title { overflow: hidden; text-overflow: ellipsis; }
-.np-sub, .np-meta { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.45em; }
-.np-meta { display: flex; align-items: center; min-height: 28px; font-size: 11.5px; }
+.np-sub, .np-meta { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.45em; }
+.np-meta { display: flex; align-items: center; min-height: 28px; font-size: 12px; }
 .meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the arrow stands on the baseline and is as tall as a capital letter, so its point is at the middle of an H */
 .chev { display: inline-block; margin: 0 .5em; color: var(--accent); }
@@ -362,14 +362,14 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   .head { padding: 12px 14px 0; gap: 14px; }
   .hero-art { width: 76px; }
   .hero h2 { font-size: 19px; }
-  .eyebrow, .hero-sub { font-size: 12.5px; }
+  .eyebrow, .hero-sub { font-size: 13px; }
   .hide-small { display: none; }
   .content { --gutter: 14px; padding: 0 var(--gutter) 28px; }
   .heading h1 { font-size: 22px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
   .seg, kbd { display: none; }
   .player {
-    grid-template-columns: 1fr auto; grid-template-areas: "np transport" "line line" "vol vol"; gap: 6px 12px; padding: 8px 14px align-items: center;
+    grid-template-columns: 1fr auto; grid-template-areas: "np transport" "line line" "vol vol"; gap: 6px 12px; padding: 8px 14px; align-items: center;
   }
   .np { grid-area: np; align-items: center; }
   .center { display: contents; }
