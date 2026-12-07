@@ -22,6 +22,11 @@ const APP_JS: &str = include_str!("../assets/app.js");
 const STYLE_CSS: &str = include_str!("../assets/style.css");
 const LOGO_SVG: &str = include_str!("../assets/logo.svg");
 const FAVICON_SVG: &str = include_str!("../assets/favicon.svg");
+const FAVICON_ICO: &[u8] = include_bytes!("../assets/favicon.ico");
+const APPLE_TOUCH_ICON: &[u8] = include_bytes!("../assets/apple-touch-icon.png");
+const ICON_192: &[u8] = include_bytes!("../assets/icon-192.png");
+const ICON_512: &[u8] = include_bytes!("../assets/icon-512.png");
+const MANIFEST: &str = include_str!("../assets/site.webmanifest");
 
 /// The header that every request that changes something carries. A page of another site cannot
 /// send it without the browser asking this server first, which it does not answer: so only this
@@ -59,6 +64,26 @@ pub fn router(shared: Shared) -> Router {
             "/favicon.svg",
             get(|| async { page(FAVICON_SVG, "image/svg+xml") }),
         )
+        .route(
+            "/favicon.ico",
+            get(|| async { file(FAVICON_ICO, "image/x-icon") }),
+        )
+        .route(
+            "/apple-touch-icon.png",
+            get(|| async { file(APPLE_TOUCH_ICON, "image/png") }),
+        )
+        .route(
+            "/icon-192.png",
+            get(|| async { file(ICON_192, "image/png") }),
+        )
+        .route(
+            "/icon-512.png",
+            get(|| async { file(ICON_512, "image/png") }),
+        )
+        .route(
+            "/site.webmanifest",
+            get(|| async { page(MANIFEST, "application/manifest+json") }),
+        )
         .route("/api/state", get(state))
         .route("/api/events", get(events))
         .route("/api/stations", get(stations))
@@ -76,6 +101,18 @@ pub fn router(shared: Shared) -> Router {
         .route("/api/renderers/list", simple(Request::ListRenderers))
         .route("/api/renderers/{index}", post(choose))
         .with_state(shared)
+}
+
+/// A file that is not text: an icon.
+fn file(body: &'static [u8], kind: &'static str) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, kind),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        body,
+    )
+        .into_response()
 }
 
 fn page(body: &'static str, kind: &'static str) -> Response {
@@ -239,6 +276,28 @@ mod tests {
             assert_eq!(response.status(), StatusCode::OK, "{path}");
             assert_eq!(response.headers()[header::CONTENT_TYPE], "image/svg+xml");
             assert!(body(response).await.contains("lyre"), "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_icons_and_the_manifest_are_served() {
+        let png = [0x89, b'P', b'N', b'G'];
+        for (path, kind, start) in [
+            ("/favicon.ico", "image/x-icon", &[0u8, 0, 1, 0][..]),
+            ("/apple-touch-icon.png", "image/png", &png[..]),
+            ("/icon-192.png", "image/png", &png[..]),
+            ("/icon-512.png", "image/png", &png[..]),
+            ("/site.webmanifest", "application/manifest+json", &b"{"[..]),
+        ] {
+            let (app, _) = app();
+            let response = app
+                .oneshot(HttpRequest::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            assert_eq!(response.headers()[header::CONTENT_TYPE], kind, "{path}");
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            assert!(bytes.starts_with(start), "{path}");
         }
     }
 

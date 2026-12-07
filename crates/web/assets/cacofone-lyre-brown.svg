@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 10 84 84" role="img" aria-label="Cacofone lyre logo">
+  <g id="lyre">
+    <!-- the arms, with a small curl at each top -->
+    <g fill="none" stroke="#b4532a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M31 38V24C31 15 22 15 22 23"/>
+      <path d="M69 38V24C69 15 78 15 78 23"/>
+      <path d="M31 38C31 50 24 55 24 64C24 76 32 82 41 84"/>
+      <path d="M69 38C69 50 76 55 76 64C76 76 68 82 59 84"/>
+      <!-- the bar across -->
+      <path d="M31 37H69"/>
+    </g>
+    <!-- the base -->
+    <rect x="34" y="78" width="32" height="14" rx="7" fill="#b4532a"/>
+    <!-- the strings, as a sound wave -->
+    <g fill="none" stroke="#b4532a" stroke-width="4.4" stroke-linecap="round">
+      <path d="M37 54V64"/>
+      <path d="M43.5 49V69"/>
+      <path d="M50 44V74"/>
+      <path d="M56.5 49V69"/>
+      <path d="M63 54V64"/>
+    </g>
+  </g>
+</svg>
