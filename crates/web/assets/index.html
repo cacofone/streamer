@@ -97,7 +97,13 @@
       </div>
       <div class="list-sentinel" id="list-sentinel" hidden></div>
       <div class="list-head" id="list-head" hidden>
-        <span></span><span>Station</span><span>Song titles</span><span>Format</span><span>Quality</span><span>Bitrate</span><span>Refresh</span>
+        <span></span>
+        <button type="button" class="sort" data-sort="name">Station<i class="arrow"></i></button>
+        <button type="button" class="sort" data-sort="songs">Song titles<i class="arrow"></i></button>
+        <button type="button" class="sort" data-sort="format">Format<i class="arrow"></i></button>
+        <button type="button" class="sort" data-sort="quality">Quality<i class="arrow"></i></button>
+        <button type="button" class="sort" data-sort="bitrate">Bitrate<i class="arrow"></i></button>
+        <span>Refresh</span>
       </div>
       <div class="grid" id="grid"></div>
       <p class="no-results" id="empty" hidden>No station matches your search.</p>

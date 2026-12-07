@@ -14,6 +14,8 @@ let noticeTimer = null;
 let speakersKey = "";
 let filterTimer = null;
 let featured = null;
+// how the list is ordered: a column and a direction, or none (the order of the playlist)
+let sort = JSON.parse(localStorage.getItem("sort") || "null");
 let layout = localStorage.getItem("layout") === "list" ? "list" : "grid";
 
 /** Sends a request to the player. The header tells the server it comes from this page. */
@@ -251,7 +253,8 @@ function showNotice(notice) {
 async function loadStations(show) {
   const filter = byId("filter").value;
   try {
-    const response = await fetch(`/api/stations?filter=${encodeURIComponent(filter)}`);
+    const order = sort ? `&sort=${sort.by}&dir=${sort.dir}` : "";
+    const response = await fetch(`/api/stations?filter=${encodeURIComponent(filter)}${order}`);
     stations = await response.json();
   } catch {
     return;
@@ -425,6 +428,26 @@ function closeSide() {
 
 // ---- wiring ----
 
+/** A click on a column goes ascending, then descending, then back to the order of the playlist. */
+function sortBy(column) {
+  if (!sort || sort.by !== column) sort = { by: column, dir: "asc" };
+  else if (sort.dir === "asc") sort = { by: column, dir: "desc" };
+  else sort = null;
+  if (sort) localStorage.setItem("sort", JSON.stringify(sort));
+  else localStorage.removeItem("sort");
+  markSort();
+  loadStations();
+}
+
+function markSort() {
+  for (const button of document.querySelectorAll("#list-head .sort")) {
+    const active = sort && sort.by === button.dataset.sort;
+    button.classList.toggle("active", !!active);
+    button.setAttribute("aria-sort", active ? (sort.dir === "asc" ? "ascending" : "descending") : "none");
+    button.querySelector(".arrow").textContent = active ? (sort.dir === "asc" ? "▲" : "▼") : "";
+  }
+}
+
 function setLayout(next) {
   layout = next;
   localStorage.setItem("layout", layout);
@@ -463,6 +486,10 @@ function wire() {
     }
   });
   document.addEventListener("keydown", onKey);
+  for (const button of document.querySelectorAll("#list-head .sort")) {
+    button.addEventListener("click", () => sortBy(button.dataset.sort));
+  }
+  markSort();
   setLayout(layout);
 }
 

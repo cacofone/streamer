@@ -224,6 +224,9 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
 }
 /* floating: flat, as wide as the page, with only a line underneath */
+.list-head .sort { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 6px 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+.list-head .sort:hover, .list-head .sort.active { color: var(--text); }
+.list-head .arrow { font-style: normal; font-size: 9px; }
 .list-head.stuck {
   margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) + 13px);
   border-radius: 0; border-top: 0; border-left: 0; border-right: 0;
@@ -245,7 +248,7 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
 .grid.list .card:hover .check { opacity: 1; }
 @media (max-width: 1000px) {
   .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 132px 64px; }
-  .list-head span:nth-child(3), .list-head span:nth-child(4), .list-head span:nth-child(6),
+  .list-head > :nth-child(3), .list-head > :nth-child(4), .list-head > :nth-child(6),
   .grid.list .c-info, .grid.list .c-format, .grid.list .c-kbps { display: none; }
 }
 

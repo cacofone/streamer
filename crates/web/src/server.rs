@@ -102,12 +102,22 @@ async fn events(
 struct Filter {
     #[serde(default)]
     filter: String,
+    /// The column to order by (see [`playlist::SortBy::parse`]); none keeps the playlist's order.
+    #[serde(default)]
+    sort: String,
+    /// `desc` for the other way round.
+    #[serde(default)]
+    dir: String,
 }
 
 /// The stations whose name contains `filter`.
 async fn stations(State(shared): State<Shared>, Query(query): Query<Filter>) -> Response {
     let stations = shared.stations.borrow();
-    let rows: Vec<StationRow> = playlist::matching(&stations, &query.filter)
+    let mut indices = playlist::matching(&stations, &query.filter);
+    if let Some(by) = playlist::SortBy::parse(&query.sort) {
+        indices = playlist::sorted(&stations, indices, by, query.dir == "desc");
+    }
+    let rows: Vec<StationRow> = indices
         .into_iter()
         .map(|index| StationRow::of(index, &stations[index]))
         .collect();
@@ -253,6 +263,47 @@ mod tests {
         let featured: serde_json::Value = serde_json::from_str(&body(response).await).unwrap();
         assert_eq!(featured["name"], "Hi");
         assert_eq!(featured["hi_res"], true);
+    }
+
+    #[tokio::test]
+    async fn the_stations_are_ordered_by_a_column_in_either_direction() {
+        let (requests, _) = mpsc::channel(8);
+        let (_, view) = watch::channel(View::default());
+        let mut slow = station("Slow");
+        slow.description = Some("16-bit/44.1 kHz | ~900 kbps".to_string());
+        let mut fast = station("Fast");
+        fast.description = Some("24-bit/192 kHz | ~5580 kbps".to_string());
+        let (_, stations) = watch::channel(vec![station("None"), slow, fast]);
+        let app = router(Shared {
+            requests,
+            view,
+            stations,
+        });
+        let names = |uri: &'static str| {
+            let app = app.clone();
+            async move {
+                let response = app
+                    .oneshot(HttpRequest::get(uri).body(Body::empty()).unwrap())
+                    .await
+                    .unwrap();
+                let rows: serde_json::Value = serde_json::from_str(&body(response).await).unwrap();
+                rows.as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|r| r["name"].as_str().unwrap().to_string())
+                    .collect::<Vec<_>>()
+            }
+        };
+        assert_eq!(
+            names("/api/stations?sort=bitrate&dir=desc").await,
+            ["Fast", "Slow", "None"]
+        );
+        assert_eq!(
+            names("/api/stations?sort=bitrate").await,
+            ["Slow", "Fast", "None"]
+        );
+        // no column: the order of the playlist
+        assert_eq!(names("/api/stations").await, ["None", "Slow", "Fast"]);
     }
 
     #[tokio::test]

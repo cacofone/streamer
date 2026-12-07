@@ -161,6 +161,80 @@ pub fn matching(stations: &[Station], filter: &str) -> Vec<usize> {
         .collect()
 }
 
+/// What the list of stations can be ordered by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortBy {
+    /// The name, alphabetically.
+    Name,
+    /// Whether the stream names its songs.
+    Songs,
+    /// The kind of stream (`FLAC`, `Ogg FLAC`, ...), alphabetically.
+    Format,
+    /// The audio quality: the bit depth first, then the sample rate.
+    Quality,
+    /// The bit rate.
+    Bitrate,
+}
+
+impl SortBy {
+    /// The column that a short name stands for (`name`, `songs`, `format`, `quality`, `bitrate`).
+    pub fn parse(name: &str) -> Option<SortBy> {
+        Some(match name {
+            "name" => SortBy::Name,
+            "songs" => SortBy::Songs,
+            "format" => SortBy::Format,
+            "quality" => SortBy::Quality,
+            "bitrate" => SortBy::Bitrate,
+            _ => return None,
+        })
+    }
+}
+
+/// Puts these indices of `stations` in order. A station that has nothing to compare (no
+/// bit rate, say) always comes last, whichever way the order goes; stations that compare equal
+/// stay in the order of the playlist.
+pub fn sorted(
+    stations: &[Station],
+    mut indices: Vec<usize>,
+    by: SortBy,
+    descending: bool,
+) -> Vec<usize> {
+    // one kind of key for every column: a number, then a text; none when there is nothing to compare
+    let key = |i: usize| -> Option<(u64, String)> {
+        let station = &stations[i];
+        match by {
+            SortBy::Name => Some((0, station.name.to_lowercase())),
+            SortBy::Songs => Some((
+                u64::from(station.track_info.as_deref() == Some("yes")),
+                String::new(),
+            )),
+            SortBy::Format => station.container.as_ref().map(|c| (0, c.to_lowercase())),
+            SortBy::Quality => {
+                let (bits, rate) = station.format_parts();
+                bits.map(|bits| {
+                    (
+                        u64::from(bits) * 1_000_000 + rate.map_or(0, |hz| hz as u64),
+                        String::new(),
+                    )
+                })
+            }
+            SortBy::Bitrate => station.kbps().map(|kbps| (u64::from(kbps), String::new())),
+        }
+    };
+    indices.sort_by(|&a, &b| {
+        let (x, y) = (key(a), key(b));
+        let order = match (x, y) {
+            (None, None) => std::cmp::Ordering::Equal,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (Some(x), Some(y)) if descending => y.cmp(&x),
+            (Some(x), Some(y)) => x.cmp(&y),
+        };
+        order.then(a.cmp(&b))
+    });
+    indices
+}
+
 /// The index of the station to feature: the one with the highest bit rate.
 pub fn featured(stations: &[Station]) -> Option<usize> {
     stations
@@ -482,6 +556,55 @@ http://example.org/noinfo\n";
         ];
         assert_eq!(featured(&stations), Some(1));
         assert_eq!(featured(&[Station::default()]), None);
+    }
+
+    #[test]
+    fn the_stations_are_ordered_by_a_column_with_the_ones_without_a_value_last() {
+        let mut jazz = station_of("Jazz", "Ogg FLAC", "24-bit/96 kHz | ~2620 kbps");
+        jazz.track_info = Some("yes".to_string());
+        let rock = station_of("rock", "FLAC", "16-bit/44.1 kHz | ~900 kbps");
+        let pop = station_of("Pop", "Ogg FLAC", "24-bit/192 kHz | ~5580 kbps");
+        let bare = Station {
+            name: "Bare".to_string(),
+            url: "http://example.org/bare".to_string(),
+            ..Station::default()
+        };
+        let stations = vec![jazz, rock, pop, bare];
+        let all = || vec![0, 1, 2, 3];
+        // names, whatever their case
+        assert_eq!(sorted(&stations, all(), SortBy::Name, false), [3, 0, 2, 1]);
+        assert_eq!(sorted(&stations, all(), SortBy::Name, true), [1, 2, 0, 3]);
+        // the best quality first or last, and the station with none always last
+        assert_eq!(
+            sorted(&stations, all(), SortBy::Quality, false),
+            [1, 0, 2, 3]
+        );
+        assert_eq!(
+            sorted(&stations, all(), SortBy::Quality, true),
+            [2, 0, 1, 3]
+        );
+        assert_eq!(
+            sorted(&stations, all(), SortBy::Bitrate, true),
+            [2, 0, 1, 3]
+        );
+        // kinds of stream: the ones that are the same stay in the order of the playlist
+        assert_eq!(
+            sorted(&stations, all(), SortBy::Format, false),
+            [1, 0, 2, 3]
+        );
+        // song titles: those that have them first when descending
+        assert_eq!(sorted(&stations, all(), SortBy::Songs, true), [0, 1, 2, 3]);
+        // only the indices that are given are ordered
+        assert_eq!(
+            sorted(&stations, vec![2, 1], SortBy::Bitrate, false),
+            [1, 2]
+        );
+    }
+
+    #[test]
+    fn a_column_is_named_by_a_short_word() {
+        assert_eq!(SortBy::parse("quality"), Some(SortBy::Quality));
+        assert_eq!(SortBy::parse("nonsense"), None);
     }
 
     #[test]
