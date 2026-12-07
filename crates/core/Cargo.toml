@@ -29,7 +29,7 @@ socket2 = { version = "0.6.5", features = ["all"] }
 symphonia = { version = "0.6.1", default-features = false, features = ["flac", "ogg", "mp3", "aac"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
-toml = { version = "0.9", default-features = false, features = ["parse", "display", "serde"] }
+toml = { version = "1.2", default-features = false, features = ["parse", "display", "serde"] }
 tracing = "0.1.44"
 url = "2.5.9"
 
