@@ -47,6 +47,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
+html { -webkit-tap-highlight-color: transparent; }
 body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden; }
 svg { width: 20px; height: 20px; flex: none; }
 h1, h2, h3, p { margin: 0; }
@@ -354,7 +355,7 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   .player { grid-template-columns: minmax(0, 1fr) minmax(230px, 1.1fr) minmax(0, 1fr); gap: 16px; }
 }
 @media (max-width: 760px) {
-  :root { --side: 0px; --player: 158px; }
+  :root { --side: 0px; --player: 169px; --side-col: 92px; }
   .only-small { display: grid !important; }
   .shell { grid-template-columns: 1fr; grid-template-areas: "main" "player"; }
   .side {
@@ -377,19 +378,17 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   /* the layout switch next to the search is left out on a phone; the theme switch in the sidebar is not */
   .tools-row .seg, kbd { display: none; }
   .player {
-    /* the volume sits above the controls, away from the bottom edge of the screen, where a drag along it can be
-       taken by the phone's own gestures; the controls and the buffer are at the bottom */
-    grid-template-columns: auto 1fr; grid-template-areas: "np np" "vol vol" "transport line"; gap: 6px 12px;
-    padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); align-items: center;
+    grid-template-columns: 1fr auto; grid-template-areas: "vol vol" "np transport" "line line"; gap: 17px 12px; padding: 8px 14px calc(18px + env(safe-area-inset-bottom, 0px)); align-items: center;
   }
   .np { grid-area: np; align-items: center; }
   .center { display: contents; }
-  .transport { grid-area: transport; display: flex; width: auto; gap: 14px; align-items: center; }
+  .transport { grid-area: transport; display: flex; width: auto; gap: 8px; align-items: center; }
+  .transport #stop { width: 40px; height: 40px; }
   .transport .icon-btn { margin-right: 0; }
-  .line { grid-area: line; max-width: none; height: auto; grid-template-columns: auto 1fr auto; }
+  .line { grid-area: line; max-width: none; height: auto; grid-template-columns: var(--side-col) 1fr var(--side-col); gap: 12px; }
   .np-text { flex: 1; max-width: none; }
   .np-meta, .next { display: none; }
-  .right { grid-area: vol; }
+  .right { grid-area: vol; margin-bottom: 3px; }
   .meters { max-width: none; }
   .np-art { width: 48px; }
   .toast { left: 14px; right: 14px; bottom: calc(var(--player) + 10px); max-width: none; }
@@ -405,6 +404,30 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   .vol-hit { height: 40px; }
   .vol-hit .bar { height: 8px; }
 }
+/* on a touch screen a pressed button flashes the accent colour and fades back, with no other movement */
+@media (pointer: coarse) {
+  .meters .icon-btn.small, .transport #stop { transition: background-color .4s ease; }
+  .meters .icon-btn.small:active:not(:disabled), .transport #stop:active:not(:disabled) { background: var(--accent); transition-duration: .05s; }
+}
 @media (pointer: coarse) and (max-width: 760px) {
-  :root { --player: 172px; }
+  :root { --player: 169px; }
+}
+/* on a phone the volume bar is exactly as wide as the buffer bar below it: both rows share the side columns */
+@media (max-width: 760px) {
+  .meters { grid-template-columns: 40px 40px minmax(0, 1fr) 40px 40px; column-gap: 12px; }
+  .bar, .vol-hit .bar { height: 8px; }
+  .line .state { text-align: left; }
+  .line-val { text-align: right; }
+  .meters .m-act { display: contents; }
+  .meters .m-label .muted { display: none; }
+  .meters .icon-btn.small, .transport #stop { background: var(--surface-3); }
+  .meters .icon-btn.small { width: 40px; height: 40px; }
+  .meters .m-label, .meters #volume-down, .meters .vol-hit, .meters #volume-up, .meters .m-val { grid-row: 1; }
+  .meters .m-label { grid-column: 1; justify-content: flex-start; }
+  .meters .m-label .icon-btn.small svg { width: 20px; height: 20px; }
+  .meters #volume-down { grid-column: 2; }
+  .meters .vol-hit { grid-column: 3; height: 40px; }
+  .meters #volume-up { grid-column: 4; }
+  .meters .m-val { grid-column: 5; justify-content: flex-end; }
+  .meters .m-val .u { display: none; }
 }
