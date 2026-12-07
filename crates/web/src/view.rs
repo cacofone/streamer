@@ -59,8 +59,8 @@ pub struct Now {
     pub quality: Option<String>,
     /// What the stream is, from the playlist: `Ogg FLAC`, ...
     pub container: Option<String>,
-    /// What is sent to the renderer, when it goes through this computer: `24-bit / 192 kHz PCM`.
-    pub sent: Option<String>,
+    /// What is sent to the renderer, when it goes through this computer.
+    pub sent: Option<Sent>,
     /// What happens to the audio between the station and the speaker, when it is known.
     pub path: Option<Path>,
     /// The address of the station.
@@ -79,6 +79,15 @@ pub struct Now {
     pub pause_action: &'static str,
     /// Whether the station that loads behind the one that plays can be given up.
     pub can_cancel: bool,
+}
+
+/// What is sent to the renderer.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Sent {
+    /// The resolution: `24-bit / 192 kHz`.
+    pub resolution: String,
+    /// Whether it is the resolution that the station has, so that the page says it only once.
+    pub same: bool,
 }
 
 /// What happens to the audio between the station and the speaker.
@@ -217,13 +226,23 @@ fn now(player: &Player) -> Now {
     now.duration = playing.duration.clone();
     now.quality = playing.quality.clone();
     now.container = playing.container.clone();
+    let station = playing
+        .station_url
+        .as_deref()
+        .and_then(|url| streamer_core::playlist::find_by_url(player.stations(), url));
     now.sent = player.session().map(|session| {
         let format = session.format();
-        format!(
-            "{}-bit / {} kHz PCM",
-            format.bits,
-            streamer_core::check::format_rate(format.rate)
-        )
+        Sent {
+            resolution: format!(
+                "{}-bit / {} kHz",
+                format.bits,
+                streamer_core::check::format_rate(format.rate)
+            ),
+            same: station.is_some_and(|s| {
+                s.bit_depth() == Some(u32::from(format.bits))
+                    && s.sample_rate() == Some(format.rate)
+            }),
+        }
     });
     now.path = player.signal_path().map(|path| match path {
         SignalPath::Direct => Path {

@@ -404,6 +404,14 @@ impl Player {
             playing.container = station.container.clone();
             playing.station_url = Some(station.url.clone());
         }
+        // This program was started again while a station played: the speaker holds the address of
+        // the old stream, which nobody serves. That is a stop, not a station that plays, so it
+        // does not stand in the way of the start below, and a press of play starts the station
+        // again instead of asking the speaker to resume what is gone.
+        if self.is_stale_relay(&playing) {
+            playing.state = TransportState::Stopped;
+            self.station_state = SavedState::Stopped;
+        }
         // the first time the renderer is heard from: start the station that was started last
         let first = self.autostart.take();
         let commands = first

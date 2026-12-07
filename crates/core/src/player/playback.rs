@@ -333,6 +333,27 @@ impl Player {
         !ours
     }
 
+    /// Whether the renderer holds the stream of this program from before: this program was started
+    /// again while a station played, and the speaker still has the address of a stream that nobody
+    /// serves any more. It is not playing, whatever it says, and it cannot be resumed.
+    pub(super) fn is_stale_relay(&self, playing: &Playing) -> bool {
+        // a stream that is being started, or is played by this program now, is not stale
+        if self.session.is_some() || !matches!(self.playback, Playback::Idle | Playback::Held(_)) {
+            return false;
+        }
+        let Some(uri) = playing
+            .uri
+            .as_deref()
+            .and_then(|uri| url::Url::parse(uri).ok())
+        else {
+            return false;
+        };
+        // only a stream at an address of this computer is ours: another computer may run a
+        // program like this one, and what it plays is left alone
+        uri.path() == crate::stream::wavrelay::STREAM_PATH
+            && uri.host_str().is_some_and(is_address_of_this_computer)
+    }
+
     /// Starts the station that was started last, now that the renderer's state is known: unless
     /// the renderer is playing (it is not interrupted), or has something else of its own loaded
     /// (another input, another stream: it is left alone), or the station is not in the playlist
@@ -376,4 +397,12 @@ impl Player {
             }
         }
     }
+}
+
+/// Whether this is one of the addresses of this computer.
+fn is_address_of_this_computer(host: &str) -> bool {
+    let Ok(address) = host.parse::<std::net::IpAddr>() else {
+        return false;
+    };
+    if_addrs::get_if_addrs().is_ok_and(|interfaces| interfaces.iter().any(|i| i.ip() == address))
 }

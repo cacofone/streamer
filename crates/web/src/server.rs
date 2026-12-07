@@ -20,6 +20,8 @@ use crate::view::{StationRow, View};
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 const APP_JS: &str = include_str!("../assets/app.js");
 const STYLE_CSS: &str = include_str!("../assets/style.css");
+const LOGO_SVG: &str = include_str!("../assets/logo.svg");
+const FAVICON_SVG: &str = include_str!("../assets/favicon.svg");
 
 /// The header that every request that changes something carries. A page of another site cannot
 /// send it without the browser asking this server first, which it does not answer: so only this
@@ -48,6 +50,14 @@ pub fn router(shared: Shared) -> Router {
         .route(
             "/style.css",
             get(|| async { page(STYLE_CSS, "text/css; charset=utf-8") }),
+        )
+        .route(
+            "/logo.svg",
+            get(|| async { page(LOGO_SVG, "image/svg+xml") }),
+        )
+        .route(
+            "/favicon.svg",
+            get(|| async { page(FAVICON_SVG, "image/svg+xml") }),
         )
         .route("/api/state", get(state))
         .route("/api/events", get(events))
@@ -216,6 +226,20 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert!(body(response).await.contains("<title>"));
+    }
+
+    #[tokio::test]
+    async fn the_logo_and_the_icon_are_served_as_images() {
+        for path in ["/logo.svg", "/favicon.svg"] {
+            let (app, _) = app();
+            let response = app
+                .oneshot(HttpRequest::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            assert_eq!(response.headers()[header::CONTENT_TYPE], "image/svg+xml");
+            assert!(body(response).await.contains("lyre"), "{path}");
+        }
     }
 
     #[tokio::test]

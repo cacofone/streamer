@@ -167,23 +167,33 @@ function spaced(format) {
   return format ? format.replace("/", " / ") : "";
 }
 
-/** What the station sends, what is sent to the speaker, and what happens in between. */
+/** The small arrow between what the station sends and what the speaker gets. Its point is at the
+ * middle of the height of a capital letter: the arrow stands on the baseline and is as tall as one. */
+function chevron() {
+  const span = document.createElement("span");
+  span.className = "chev";
+  span.innerHTML = '<svg viewBox="0 0 6 10" aria-hidden="true"><path d="m1 1 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return span;
+}
+
+/** What the station sends, what is sent to the speaker, and what happens in between: the
+ * resolution is said once when it is the same on both sides. */
 function drawMeta(now) {
   const format = spaced(now.quality ? now.quality.split("|")[0].trim() : "");
-  const source = [format, now.container].filter(Boolean).join(" ");
-  const text = now.sent ? `${source} → ${now.sent}` : source;
+  const source = [format, now.container].filter(Boolean).join(" · ");
+  const sent = now.sent ? (now.sent.same ? "PCM" : `${now.sent.resolution} PCM`) : "";
   const path = now.path ? pathLabel(now.path) : "";
-  const key = `${text}\n${path}\n${now.path ? now.path.kind : ""}`;
+  const key = `${source}\n${sent}\n${path}\n${now.path ? now.path.kind : ""}`;
   const meta = byId("meta");
-  meta.title = [text, path].filter(Boolean).join("  ");
+  meta.title = [source, sent && `→ ${sent}`, path].filter(Boolean).join("  ");
   // only a change is drawn: the line is read on every update
   if (meta.dataset.key === key) return;
   meta.dataset.key = key;
-  const nodes = [];
   const line = document.createElement("span");
   line.className = "meta-text";
-  line.textContent = text;
-  nodes.push(line);
+  line.append(source);
+  if (sent) line.append(chevron(), sent);
+  const nodes = [line];
   if (path) {
     const mark = document.createElement("span");
     mark.className = `path ${now.path.kind}`;
@@ -225,7 +235,7 @@ function drawNext(now) {
   byId("cancel").style.visibility = now.can_cancel ? "visible" : "hidden";
 }
 
-/** Fills a bar `percent` wide; `level` colours it (a buffer is green when it is well filled). */
+/** Fills a bar `percent` wide; `level` shades it (a buffer is dim when it is nearly empty). */
 function bar(fill, percent, level) {
   fill.style.width = `${Math.max(0, Math.min(100, percent || 0))}%`;
   fill.className = level || "";
@@ -448,6 +458,24 @@ function markSort() {
   }
 }
 
+// ---- the theme: System follows the device, Light and Dark are fixed ----
+
+const systemLight = window.matchMedia("(prefers-color-scheme: light)");
+
+function applyTheme() {
+  const choice = localStorage.getItem("theme") || "system";
+  document.documentElement.dataset.theme = choice === "system" ? (systemLight.matches ? "light" : "dark") : choice;
+  for (const button of document.querySelectorAll("[data-theme-choice]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.themeChoice === choice));
+  }
+}
+
+function setTheme(choice) {
+  if (choice === "system") localStorage.removeItem("theme");
+  else localStorage.setItem("theme", choice);
+  applyTheme();
+}
+
 function setLayout(next) {
   layout = next;
   localStorage.setItem("layout", layout);
@@ -491,6 +519,12 @@ function wire() {
   }
   markSort();
   setLayout(layout);
+  for (const button of document.querySelectorAll("[data-theme-choice]")) {
+    button.addEventListener("click", () => setTheme(button.dataset.themeChoice));
+  }
+  // on System the page follows the device when it changes, for example at sunset
+  systemLight.addEventListener("change", applyTheme);
+  applyTheme();
 }
 
 function onKey(event) {

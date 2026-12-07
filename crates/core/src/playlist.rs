@@ -272,6 +272,11 @@ impl Station {
         self.format_parts().0
     }
 
+    /// The sample rate in Hz, from the description.
+    pub fn sample_rate(&self) -> Option<u32> {
+        self.format_parts().1.map(|hz| hz.round() as u32)
+    }
+
     /// The bit rate in kilobits per second, from the description (`~5580 kbps`).
     pub fn kbps(&self) -> Option<u32> {
         let description = self.description.as_deref()?;
@@ -535,6 +540,11 @@ http://example.org/noinfo\n";
     fn the_quality_is_read_from_the_description() {
         let s = station_of("A", "Ogg FLAC", "24-bit/192 kHz | ~5580 kbps");
         assert_eq!((s.bit_depth(), s.kbps()), (Some(24), Some(5580)));
+        assert_eq!(s.sample_rate(), Some(192_000));
+        assert_eq!(
+            station_of("B", "FLAC", "16-bit/44.1 kHz | ~900 kbps").sample_rate(),
+            Some(44_100)
+        );
         assert!(s.is_hi_res());
         let cd = station_of("B", "FLAC", "16-bit/44.1 kHz | ~900 kbps");
         assert!(!cd.is_hi_res());
