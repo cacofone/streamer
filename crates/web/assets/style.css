@@ -218,7 +218,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .eq svg { display: block; width: 45px; height: 45px; color: var(--accent); }
 /* the wave runs from left to right, and a copy of it follows, so that it does not end */
 body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear infinite; }
-@keyframes logo-wave { from { transform: translateX(0); } to { transform: translateX(489.6px); } }
+@keyframes logo-wave { from { transform: translateX(0); } to { transform: translateX(490px); } }
 
 /* list layout: the same cards, as rows of aligned columns */
 .cell { display: none; }
@@ -369,11 +369,12 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
   .side {
     /* as tall as what is visible: on a phone the address bar takes some of the screen, and 100vh
        counts the part under it, so the bottom of the bar (the appearance switch) could not be reached */
-    position: fixed; z-index: 8; top: 0; left: 0; bottom: auto; height: 100vh; height: 100dvh;
+    position: fixed; z-index: 8; top: 0; left: 0; bottom: auto; height: 100vh;
     width: min(300px, 86vw); transform: translateX(-100%); transition: transform .25s;
     overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   }
   .group.grow { flex: 1 0 auto; }
+  @supports (height: 100dvh) { .side { height: 100dvh; } }
   .side.open { transform: none; }
   .head { padding: 12px 14px 0; gap: 14px; }
   .hero-art { width: 76px; }
