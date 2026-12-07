@@ -354,7 +354,7 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   .player { grid-template-columns: minmax(0, 1fr) minmax(230px, 1.1fr) minmax(0, 1fr); gap: 16px; }
 }
 @media (max-width: 760px) {
-  :root { --side: 0px; --player: 146px; }
+  :root { --side: 0px; --player: 158px; }
   .only-small { display: grid !important; }
   .shell { grid-template-columns: 1fr; grid-template-areas: "main" "player"; }
   .side {
@@ -377,13 +377,16 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   /* the layout switch next to the search is left out on a phone; the theme switch in the sidebar is not */
   .tools-row .seg, kbd { display: none; }
   .player {
-    grid-template-columns: 1fr auto; grid-template-areas: "np transport" "line line" "vol vol"; gap: 6px 12px; padding: 8px 14px; align-items: center;
+    /* the volume sits above the controls, away from the bottom edge of the screen, where a drag along it can be
+       taken by the phone's own gestures; the controls and the buffer are at the bottom */
+    grid-template-columns: auto 1fr; grid-template-areas: "np np" "vol vol" "transport line"; gap: 6px 12px;
+    padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); align-items: center;
   }
   .np { grid-area: np; align-items: center; }
   .center { display: contents; }
   .transport { grid-area: transport; display: flex; width: auto; gap: 14px; align-items: center; }
   .transport .icon-btn { margin-right: 0; }
-  .line { grid-area: line; max-width: none; height: auto; }
+  .line { grid-area: line; max-width: none; height: auto; grid-template-columns: auto 1fr auto; }
   .np-text { flex: 1; max-width: none; }
   .np-meta, .next { display: none; }
   .right { grid-area: vol; }
@@ -403,5 +406,5 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   .vol-hit .bar { height: 8px; }
 }
 @media (pointer: coarse) and (max-width: 760px) {
-  :root { --player: 160px; }
+  :root { --player: 172px; }
 }
