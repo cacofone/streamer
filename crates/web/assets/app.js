@@ -160,19 +160,50 @@ function drawPlayer() {
   drawNext(now);
 }
 
+/** `24-bit/192 kHz` as `24-bit / 192 kHz`. */
+function spaced(format) {
+  return format ? format.replace("/", " / ") : "";
+}
+
+/** What the station sends, what is sent to the speaker, and what happens in between. */
 function drawMeta(now) {
-  const format = now.quality ? now.quality.split("|")[0].trim() : "";
-  const label = [format, now.container].filter(Boolean).join(" ");
+  const format = spaced(now.quality ? now.quality.split("|")[0].trim() : "");
+  const source = [format, now.container].filter(Boolean).join(" ");
+  const text = now.sent ? `${source} → ${now.sent}` : source;
+  const path = now.path ? pathLabel(now.path) : "";
+  const key = `${text}\n${path}\n${now.path ? now.path.kind : ""}`;
   const meta = byId("meta");
-  meta.textContent = [label, now.output ? `⮕ ${now.output}` : ""].filter(Boolean).join("  ");
-  meta.title = now.stream || "";
+  meta.title = [text, path].filter(Boolean).join("  ");
+  // only a change is drawn: the line is read on every update
+  if (meta.dataset.key === key) return;
+  meta.dataset.key = key;
+  const nodes = [];
+  const line = document.createElement("span");
+  line.className = "meta-text";
+  line.textContent = text;
+  nodes.push(line);
+  if (path) {
+    const mark = document.createElement("span");
+    mark.className = `path ${now.path.kind}`;
+    if (now.path.kind !== "converted") mark.innerHTML = '<svg><use href="#i-check"/></svg>';
+    mark.append(path);
+    nodes.push(mark);
+  }
+  meta.replaceChildren(...nodes);
+}
+
+function pathLabel(path) {
+  if (path.kind === "direct") return "Direct";
+  if (path.kind === "bit-perfect") return "Bit-perfect";
+  const what = `${path.detail || "format"} converted`;
+  return what.charAt(0).toUpperCase() + what.slice(1);
 }
 
 function drawVolume(now) {
   const box = byId("volume");
   box.classList.toggle("muted-on", now.muted);
   bar(byId("volume-fill"), now.volume, null);
-  byId("volume-val").textContent = now.volume == null ? "" : now.muted ? "mute" : String(now.volume);
+  byId("volume-val").textContent = now.volume == null ? "" : String(now.volume);
   byId("mute").firstElementChild.firstElementChild.setAttribute("href", now.muted ? "#i-mute" : "#i-vol");
   byId("mute").setAttribute("aria-label", now.muted ? "Unmute" : "Mute");
 }
@@ -187,7 +218,8 @@ function drawNext(now) {
   bar(byId("next-fill"), counting ? 100 : next.buffer, null);
   // one chip for both: the buffer filling, then the seconds until it is heard. The cancel
   // button keeps its place when it cannot be used, so the chip does not change size.
-  byId("next-val").textContent = counting ? `${next.plays_in}s` : `${next.buffer}%`;
+  byId("next-num").textContent = String(counting ? next.plays_in : next.buffer);
+  byId("next-unit").textContent = counting ? "s" : "%";
   byId("cancel").style.visibility = now.can_cancel ? "visible" : "hidden";
 }
 
@@ -248,13 +280,7 @@ function drawHero() {
   if (!featured) return;
   byId("hero-eyebrow").textContent = featured.hi_res ? "Featured Hi-Res Stream" : "Featured Stream";
   byId("hero-title").textContent = featured.name;
-  byId("hero-sub").textContent = [
-    featured.container,
-    featured.format,
-    featured.kbps ? `${featured.kbps} kbps` : "",
-  ]
-    .filter(Boolean)
-    .join(" • ");
+  byId("hero-sub").textContent = [spaced(featured.format), featured.container].filter(Boolean).join(" · ");
   setArt(byId("hero-art"), featured.name, featured.logo);
   byId("glow").style.setProperty("--hue", hue(featured.name));
 }
@@ -272,6 +298,11 @@ function initials(name) {
 
 /** The artwork of a station: its logo over a colour made from its name, which shows without it. */
 function setArt(element, name, logo) {
+  // the player bar asks on every update: only a different station redraws the logo, so the image
+  // that is shown is not thrown away and loaded again
+  const key = logo || `name:${name}`;
+  if (element.dataset.art === key) return;
+  element.dataset.art = key;
   element.classList.remove("has-logo");
   element.style.setProperty("--hue", hue(name));
   const mark = document.createElement("span");
@@ -324,10 +355,7 @@ function card(station) {
   play.className = "play";
   play.setAttribute("aria-label", `Play ${station.name}`);
   play.innerHTML = '<svg><use href="#i-play"/></svg>';
-  const tag = document.createElement("span");
-  tag.className = "tag";
-  tag.textContent = [station.container, station.bits ? `${station.bits}-bit` : ""].filter(Boolean).join(" ");
-  art.append(tag, eq, play);
+  art.append(eq, play);
 
   const meta = document.createElement("div");
   meta.className = "meta";
@@ -336,21 +364,25 @@ function card(station) {
   name.textContent = station.name;
   const sub = document.createElement("p");
   sub.className = "sub";
-  sub.textContent = [station.container, station.kbps ? `${station.kbps} kbps` : ""].filter(Boolean).join(" • ");
-  const badges = document.createElement("div");
-  badges.className = "badges";
-  for (const [text, kind] of [
-    [station.format, "hi"],
-    [station.rate, ""],
-    [station.songs === "yes" ? "♪ Track info" : "", "songs"],
-  ]) {
-    if (!text) continue;
-    const badge = document.createElement("span");
-    badge.className = `badge ${kind}`.trim();
-    badge.textContent = text;
-    badges.append(badge);
-  }
-  meta.append(name, sub, badges);
+  // what matters most about a station is its resolution: the better ones are tinted
+  sub.textContent = station.format ? spaced(station.format) : station.container;
+  sub.className = `sub res${station.hi_res ? " hi" : ""}`;
+  // the columns of the list layout (the grid layout does not show them)
+  const cell = (kind, text) => {
+    const span = document.createElement("span");
+    span.className = `cell ${kind}`;
+    span.textContent = text;
+    return span;
+  };
+  const songs = station.songs === "yes" ? "Yes" : "";
+  meta.append(
+    name,
+    sub,
+    cell("c-info", songs),
+    cell("c-format", station.container),
+    cell(`c-quality res${station.hi_res ? " hi" : ""}`, spaced(station.format)),
+    cell("c-kbps", station.kbps ? `${station.kbps} kbps` : ""),
+  );
 
   const check = document.createElement("button");
   check.type = "button";
@@ -399,6 +431,8 @@ function setLayout(next) {
   byId("view-grid").setAttribute("aria-pressed", String(layout === "grid"));
   byId("view-list").setAttribute("aria-pressed", String(layout === "list"));
   byId("grid").className = `grid${layout === "list" ? " list" : ""}`;
+  byId("list-head").hidden = layout !== "list";
+  byId("list-sentinel").hidden = layout !== "list";
 }
 
 function wire() {
@@ -461,6 +495,16 @@ function onKey(event) {
     send(actions[event.key]);
   }
 }
+
+// the header of the list is "stuck" while it floats at the top: the page then makes it flat and
+// as wide as the page. The marker above it tells when it has scrolled out of view.
+new IntersectionObserver(
+  ([entry]) => {
+    const floating = !entry.isIntersecting && entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0);
+    byId("list-head").classList.toggle("stuck", floating);
+  },
+  { root: document.querySelector(".main") },
+).observe(byId("list-sentinel"));
 
 wire();
 loadFeatured();

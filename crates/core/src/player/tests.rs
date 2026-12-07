@@ -184,3 +184,18 @@ fn a_stop_with_nothing_started_before_has_no_station_to_start() {
     player.on_msg(Msg::Stopped);
     assert_eq!(player.pause_or_resume(), [Command::Resume]);
 }
+
+#[test]
+fn a_station_the_speaker_fetches_itself_is_a_direct_path() {
+    let mut player = player_with_renderer();
+    assert_eq!(player.signal_path(), None, "nothing plays");
+    *player.playing_mut() = Some(Playing {
+        state: TransportState::Playing,
+        station_url: Some(station("Rock").url),
+        ..Playing::default()
+    });
+    assert_eq!(player.signal_path(), Some(SignalPath::Direct));
+    // something that is not a station of the playlist says nothing about the path
+    player.playing_mut().as_mut().unwrap().station_url = None;
+    assert_eq!(player.signal_path(), None);
+}

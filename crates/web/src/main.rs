@@ -92,6 +92,23 @@ impl From<HandoffArg> for HandoffMode {
     }
 }
 
+/// The addresses to open the page at. When the server listens on every address, 0.0.0.0 is not
+/// one to type, so the addresses of this computer on the network are given instead.
+fn page_urls(listening: SocketAddr) -> Vec<String> {
+    if !listening.ip().is_unspecified() {
+        return vec![format!("http://{listening}/")];
+    }
+    let mut urls = vec![format!("http://localhost:{}/", listening.port())];
+    if let Ok(interfaces) = streamer_core::ssdp::socket::list_interfaces(None) {
+        urls.extend(
+            interfaces
+                .iter()
+                .map(|i| format!("http://{}:{}/  ({})", i.addr, listening.port(), i.name)),
+        );
+    }
+    urls
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args = Args::parse();
@@ -172,7 +189,10 @@ async fn main() -> ExitCode {
         stations,
     });
     let address = listener.local_addr().unwrap_or(args.listen);
-    println!("Cacofone Streamer is at http://{address}/  (Ctrl-C to quit)");
+    for url in page_urls(address) {
+        println!("Cacofone Streamer is at {url}");
+    }
+    println!("(Ctrl-C to quit)");
     // the streams of changes that pages keep open never end by themselves: Ctrl-C ends the
     // server without waiting for them
     let served = tokio::select! {
@@ -186,5 +206,24 @@ async fn main() -> ExitCode {
             eprintln!("error: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_that_is_given_is_the_one_to_open() {
+        let address: SocketAddr = "127.0.0.1:8080".parse().unwrap();
+        assert_eq!(page_urls(address), ["http://127.0.0.1:8080/"]);
+    }
+
+    #[test]
+    fn listening_on_every_address_gives_one_to_type_instead_of_0_0_0_0() {
+        let address: SocketAddr = "0.0.0.0:9000".parse().unwrap();
+        let urls = page_urls(address);
+        assert_eq!(urls[0], "http://localhost:9000/");
+        assert!(urls.iter().all(|u| !u.contains("0.0.0.0")), "{urls:?}");
     }
 }

@@ -16,6 +16,7 @@ mod effects;
 mod events;
 mod messages;
 mod playback;
+mod signal;
 #[cfg(test)]
 mod tests;
 
@@ -34,6 +35,7 @@ pub use effects::{Effects, Input};
 pub use events::{Event, SaveTarget};
 pub use messages::{Action, Done, Failure, Msg, Playing, SwitchFailure};
 pub use playback::{Already, Handover, Incoming, Playback, Switch};
+pub use signal::{SignalPath, compare as compare_signal};
 
 /// How much one step of the volume changes it.
 pub const VOLUME_STEP: i16 = 1;

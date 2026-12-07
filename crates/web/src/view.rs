@@ -2,7 +2,7 @@
 //! it as it is.
 
 use serde::Serialize;
-use streamer_core::player::{Incoming, PauseAction, Player, Search};
+use streamer_core::player::{Incoming, PauseAction, Player, Search, SignalPath};
 use streamer_core::playlist::Station;
 use streamer_core::stream::live::LiveStatus;
 use streamer_core::upnp::TransportState;
@@ -59,9 +59,10 @@ pub struct Now {
     pub quality: Option<String>,
     /// What the stream is, from the playlist: `Ogg FLAC`, ...
     pub container: Option<String>,
-    /// What is sent to the renderer, when it goes through this computer: `PCM 24-bit/192 kHz |
-    /// 9216 kbps`.
-    pub output: Option<String>,
+    /// What is sent to the renderer, when it goes through this computer: `24-bit / 192 kHz PCM`.
+    pub sent: Option<String>,
+    /// What happens to the audio between the station and the speaker, when it is known.
+    pub path: Option<Path>,
     /// The address of the station.
     pub stream: Option<String>,
     /// The station's logo, from the playlist.
@@ -78,6 +79,15 @@ pub struct Now {
     pub pause_action: &'static str,
     /// Whether the station that loads behind the one that plays can be given up.
     pub can_cancel: bool,
+}
+
+/// What happens to the audio between the station and the speaker.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Path {
+    /// `direct` (the speaker fetches the stream itself), `bit-perfect` or `converted`.
+    pub kind: &'static str,
+    /// For `converted`, what changed: `rate`, `depth` or `rate and depth`.
+    pub detail: Option<&'static str>,
 }
 
 /// A song.
@@ -207,9 +217,31 @@ fn now(player: &Player) -> Now {
     now.duration = playing.duration.clone();
     now.quality = playing.quality.clone();
     now.container = playing.container.clone();
-    now.output = player.session().map(|session| {
+    now.sent = player.session().map(|session| {
         let format = session.format();
-        format!("{} | {} kbps", format.pcm_label(), format.kbps())
+        format!(
+            "{}-bit / {} kHz PCM",
+            format.bits,
+            streamer_core::check::format_rate(format.rate)
+        )
+    });
+    now.path = player.signal_path().map(|path| match path {
+        SignalPath::Direct => Path {
+            kind: "direct",
+            detail: None,
+        },
+        SignalPath::BitPerfect => Path {
+            kind: "bit-perfect",
+            detail: None,
+        },
+        SignalPath::Converted { rate, depth } => Path {
+            kind: "converted",
+            detail: Some(match (rate, depth) {
+                (true, true) => "rate and depth",
+                (true, false) => "rate",
+                _ => "depth",
+            }),
+        },
     });
     // the address of the stream the renderer gets never changes and says nothing: the station's
     // own address is the one shown
@@ -268,9 +300,7 @@ pub struct StationRow {
     pub container: String,
     /// Whether the stream names its songs: `yes`, `no` or nothing when that is not known.
     pub songs: Option<String>,
-    /// The bit depth, when the playlist says.
-    pub bits: Option<u32>,
-    /// The bit rate, when the playlist says.
+    /// The bit rate in kilobits per second, when the playlist says.
     pub kbps: Option<u32>,
     /// Whether it is better than CD quality.
     pub hi_res: bool,
@@ -300,7 +330,6 @@ impl StationRow {
             rate: rate.to_string(),
             container,
             songs: station.track_info.clone(),
-            bits: station.bit_depth(),
             kbps: station.kbps(),
             hi_res: station.is_hi_res(),
         }
@@ -366,6 +395,19 @@ mod tests {
     }
 
     #[test]
+    fn a_station_the_speaker_fetches_itself_is_shown_as_direct() {
+        let mut player = Player::new(vec![station("Jazz")], None);
+        *player.playing_mut() = Some(Playing {
+            state: TransportState::Playing,
+            station_url: Some(station("Jazz").url),
+            ..Playing::default()
+        });
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(view.now.path.as_ref().map(|p| p.kind), Some("direct"));
+        assert_eq!(view.now.sent, None);
+    }
+
+    #[test]
     fn the_logo_of_the_station_that_plays_is_shown() {
         let mut jazz = station("Jazz");
         jazz.logo = Some("http://example.org/jazz.png".to_string());
@@ -391,9 +433,7 @@ mod tests {
         );
         assert_eq!(row.container, "unreachable");
         assert_eq!(row.index, 3);
-        assert_eq!(
-            (row.bits, row.kbps, row.hi_res),
-            (Some(24), Some(5580), true)
-        );
+        assert!(row.hi_res);
+        assert_eq!(row.kbps, Some(5580));
     }
 }

@@ -95,6 +95,10 @@
         <h1>Stations</h1>
         <span class="muted" id="count"></span>
       </div>
+      <div class="list-sentinel" id="list-sentinel" hidden></div>
+      <div class="list-head" id="list-head" hidden>
+        <span></span><span>Station</span><span>Song titles</span><span>Format</span><span>Quality</span><span>Bitrate</span><span>Refresh</span>
+      </div>
       <div class="grid" id="grid"></div>
       <p class="no-results" id="empty" hidden>No station matches your search.</p>
     </div>
@@ -123,18 +127,22 @@
     </div>
 
     <div class="right">
-      <div class="next idle" id="next">
-        <span class="next-text"><span class="muted">Next</span> <strong id="next-name"></strong></span>
-        <div class="bar next-bar"><i id="next-fill"></i></div>
-        <span class="next-val" id="next-val"></span>
-        <button class="icon-btn small" id="cancel" type="button" aria-label="Cancel" title="Cancel (Esc)"><svg><use href="#i-x"/></svg></button>
-      </div>
-      <div class="volume" id="volume">
-        <button class="icon-btn small" id="mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#i-vol"/></svg></button>
-        <button class="icon-btn small" id="volume-down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#i-minus"/></svg></button>
-        <div class="bar vol-bar"><i id="volume-fill"></i></div>
-        <button class="icon-btn small" id="volume-up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#i-plus"/></svg></button>
-        <span class="vol-val" id="volume-val"></span>
+      <div class="meters">
+        <div class="next idle" id="next">
+          <span class="m-label"><span class="muted">Next</span><strong class="m-name" id="next-name"></strong></span>
+          <div class="bar"><i id="next-fill"></i></div>
+          <span class="m-val"><span class="n" id="next-num"></span><span class="u" id="next-unit"></span></span>
+          <span class="m-act"><button class="icon-btn small" id="cancel" type="button" aria-label="Cancel" title="Cancel (Esc)"><svg><use href="#i-x"/></svg></button></span>
+        </div>
+        <div class="volume" id="volume">
+          <span class="m-label"><button class="icon-btn small" id="mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#i-vol"/></svg></button><span class="muted">Volume</span></span>
+          <div class="bar vol-bar"><i id="volume-fill"></i></div>
+          <span class="m-val"><span class="n" id="volume-val"></span><span class="u"></span></span>
+          <span class="m-act">
+            <button class="icon-btn small" id="volume-down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#i-minus"/></svg></button>
+            <button class="icon-btn small" id="volume-up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#i-plus"/></svg></button>
+          </span>
+        </div>
       </div>
     </div>
   </footer>
