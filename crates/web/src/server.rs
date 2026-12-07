@@ -275,7 +275,7 @@ mod tests {
                 .unwrap();
             assert_eq!(response.status(), StatusCode::OK, "{path}");
             assert_eq!(response.headers()[header::CONTENT_TYPE], "image/svg+xml");
-            assert!(body(response).await.contains("lyre"), "{path}");
+            assert!(body(response).await.contains("id=\"mark\""), "{path}");
         }
     }
 

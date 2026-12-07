@@ -324,6 +324,8 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
 .m-val .u { width: 9px; }
 .m-act { display: flex; justify-content: flex-end; }
 .next .bar i { background: var(--accent); }
+.vol-hit { display: flex; align-items: center; height: 28px; touch-action: none; user-select: none; }
+.vol-hit .bar { width: 100%; }
 .vol-bar i { background: var(--text); }
 .volume.muted-on .vol-bar i { background: var(--muted); }
 .volume.muted-on .m-val { text-decoration: line-through; }
@@ -391,4 +393,15 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+}
+
+/* a finger is bigger than a pointer: larger buttons for the volume on a touch screen */
+@media (pointer: coarse) {
+  .meters { grid-template-columns: 112px minmax(0, 1fr) 34px 88px; }
+  .meters .m-act .icon-btn.small, .meters .m-label .icon-btn.small { width: 40px; height: 40px; }
+  .vol-hit { height: 40px; }
+  .vol-hit .bar { height: 8px; }
+}
+@media (pointer: coarse) and (max-width: 760px) {
+  :root { --player: 160px; }
 }
