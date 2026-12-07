@@ -106,8 +106,8 @@
       <div class="np-text">
         <div class="np-title"><span class="spinner" id="spinner" hidden></span><span id="title">Nothing playing</span></div>
         <div class="np-sub" id="subtitle"></div>
+        <div class="np-meta" id="meta"></div>
       </div>
-      <div class="tags" id="tags"></div>
     </div>
 
     <div class="center">
@@ -118,18 +118,19 @@
       <div class="line">
         <span class="state" id="state"></span>
         <div class="bar" title="How full the buffer is"><i id="buffer-fill"></i></div>
-        <span class="muted" id="buffer-val"></span>
+        <span class="line-val" id="buffer-val"></span>
       </div>
     </div>
 
     <div class="right">
-      <div class="next" id="next" hidden>
-        <div class="next-text"><span class="muted">Next</span> <strong id="next-name"></strong></div>
-        <div class="bar next-bar"><i id="next-fill"></i><b id="next-count"></b></div>
-        <button class="icon-btn" id="cancel" type="button" aria-label="Cancel" title="Cancel (Esc)"><svg><use href="#i-x"/></svg></button>
+      <div class="next idle" id="next">
+        <span class="next-text"><span class="muted">Next</span> <strong id="next-name"></strong></span>
+        <div class="bar next-bar"><i id="next-fill"></i></div>
+        <span class="next-val" id="next-val"></span>
+        <button class="icon-btn small" id="cancel" type="button" aria-label="Cancel" title="Cancel (Esc)"><svg><use href="#i-x"/></svg></button>
       </div>
       <div class="volume" id="volume">
-        <button class="icon-btn" id="mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#i-vol"/></svg></button>
+        <button class="icon-btn small" id="mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#i-vol"/></svg></button>
         <button class="icon-btn small" id="volume-down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#i-minus"/></svg></button>
         <div class="bar vol-bar"><i id="volume-fill"></i></div>
         <button class="icon-btn small" id="volume-up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#i-plus"/></svg></button>

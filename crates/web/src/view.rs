@@ -104,6 +104,8 @@ pub struct Notice {
     pub id: u64,
     pub text: String,
     pub error: bool,
+    /// Whether the page shows what it says somewhere else already.
+    pub echo: bool,
 }
 
 /// Something for the page to do once, such as scrolling to a station.

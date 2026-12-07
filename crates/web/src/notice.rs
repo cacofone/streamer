@@ -100,9 +100,37 @@ pub fn event_text(event: &Event) -> Option<String> {
     Some(text)
 }
 
+/// Whether the page shows what this event says somewhere else already (the state beside the
+/// controls, the volume bar, the Next row, the speaker list), so that a message would only repeat
+/// it. A small screen hides some of those, so the page still shows the message there.
+pub fn is_echo(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Playing { .. }
+            | Event::Loading { .. }
+            | Event::SwitchCancelled
+            | Event::ChooseRenderer
+            | Event::Held { .. }
+            | Event::Done(_)
+            | Event::Stopped
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_the_page_shows_already_is_an_echo_and_a_failure_is_not() {
+        assert!(is_echo(&Event::Loading {
+            station: "Jazz".to_string()
+        }));
+        assert!(is_echo(&Event::Stopped));
+        assert!(!is_echo(&Event::NoRendererSelected));
+        assert!(!is_echo(&Event::Failed(
+            streamer_core::player::Failure::NoVolumeControl
+        )));
+    }
 
     #[test]
     fn a_message_names_the_station() {

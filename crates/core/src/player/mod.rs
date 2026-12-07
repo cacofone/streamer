@@ -375,6 +375,15 @@ impl Player {
         {
             return self.with_renderer(|player| vec![player.start(station)]);
         }
+        // After a stop nothing is loaded that could be resumed: the stream that was playing is
+        // gone, and the renderer still holds its address. The station is started again, from live.
+        if self.station_state == SavedState::Stopped
+            && !self.is_playing()
+            && !matches!(self.playback, Playback::Starting { .. })
+            && let Some(station) = self.stopped_station()
+        {
+            return self.with_renderer(|player| vec![player.start(station)]);
+        }
         match self.playback {
             // nothing to pause or resume yet
             Playback::Starting { .. } => return Vec::new(),
@@ -395,6 +404,16 @@ impl Player {
             }
             vec![command]
         })
+    }
+
+    /// The station that was stopped, if it is still in the playlist: the one started last, or else
+    /// the one that the configuration file holds.
+    fn stopped_station(&self) -> Option<Station> {
+        let url = self
+            .last_started
+            .as_deref()
+            .or_else(|| self.saved_station.as_ref().map(|s| s.url.as_str()))?;
+        self.stations.iter().find(|s| s.url == url).cloned()
     }
 
     /// What [`Player::pause_or_resume`] does now.

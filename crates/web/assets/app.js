@@ -155,25 +155,17 @@ function drawPlayer() {
   bar(byId("buffer-fill"), now.buffer, now.buffer == null ? null : bufferLevel(now.buffer));
   byId("buffer-val").textContent = now.buffer == null ? "" : `${now.buffer}%`;
 
-  drawTags(now);
+  drawMeta(now);
   drawVolume(now);
   drawNext(now);
 }
 
-function drawTags(now) {
-  const tags = [];
+function drawMeta(now) {
   const format = now.quality ? now.quality.split("|")[0].trim() : "";
   const label = [format, now.container].filter(Boolean).join(" ");
-  if (label) tags.push([label, ""]);
-  if (now.output) tags.push([`⮕ ${now.output}`, "out"]);
-  const spans = tags.map(([text, kind]) => {
-    const span = document.createElement("span");
-    span.className = `badge ${kind}`.trim();
-    span.textContent = text;
-    return span;
-  });
-  byId("tags").replaceChildren(...spans);
-  byId("tags").title = now.stream || "";
+  const meta = byId("meta");
+  meta.textContent = [label, now.output ? `⮕ ${now.output}` : ""].filter(Boolean).join("  ");
+  meta.title = now.stream || "";
 }
 
 function drawVolume(now) {
@@ -187,13 +179,16 @@ function drawVolume(now) {
 
 function drawNext(now) {
   const next = now.next;
-  byId("next").hidden = !next;
+  // the row keeps its place when there is no next station, so nothing around it moves
+  byId("next").classList.toggle("idle", !next);
   if (!next) return;
   const counting = next.plays_in != null;
   byId("next-name").textContent = next.name;
   bar(byId("next-fill"), counting ? 100 : next.buffer, null);
-  byId("next-count").textContent = counting ? `${next.plays_in}s` : "";
-  byId("cancel").hidden = !now.can_cancel;
+  // one chip for both: the buffer filling, then the seconds until it is heard. The cancel
+  // button keeps its place when it cannot be used, so the chip does not change size.
+  byId("next-val").textContent = counting ? `${next.plays_in}s` : `${next.buffer}%`;
+  byId("cancel").style.visibility = now.can_cancel ? "visible" : "hidden";
 }
 
 /** Fills a bar `percent` wide; `level` colours it (a buffer is green when it is well filled). */
@@ -207,6 +202,8 @@ function bufferLevel(percent) {
 }
 
 function showNotice(notice) {
+  // on a wide screen what the message says is on the page already; a small one hides some of it
+  if (notice.echo && !window.matchMedia("(max-width: 760px)").matches) return;
   const element = byId("notice");
   element.textContent = notice.text;
   element.className = `toast show${notice.error ? " error" : ""}`;

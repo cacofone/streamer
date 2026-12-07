@@ -187,7 +187,9 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .card.playing .name { color: var(--accent); }
 .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .badges { display: none; flex-wrap: wrap; gap: 5px; }
-.grid.list .badges { display: flex; }
+.grid.list .badges { display: flex; gap: 14px; }
+.grid.list .badge { padding: 0; background: none; color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.grid.list .badge.hi { color: var(--text); }
 .badge {
   font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
   background: var(--surface-3); color: var(--muted);
@@ -230,22 +232,24 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
 .grid.list .card:hover .check { opacity: 1; }
 
 /* ---------- the player bar ---------- */
+/* Three columns: what plays, the controls, the volume. The outer two are the same width, so the
+   controls sit in the middle of the bar. Details are plain text, not pills. */
 .player {
-  display: grid; grid-template-columns: minmax(200px, 1fr) minmax(300px, 1.4fr) minmax(220px, 1fr); align-items: center; gap: 24px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 1.1fr) minmax(0, 1fr); align-items: center; gap: 28px;
   padding: 10px 24px; background: var(--surface); border-top: 1px solid var(--line);
 }
 .np { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.np-art { width: 62px; flex: none; border-radius: 9px; }
-.np-text { flex: none; max-width: 40%; }
+.np-art { width: 64px; flex: none; border-radius: 9px; }
 .np-art .initials { font-size: 20px; }
-.np-text { min-width: 0; }
+.np-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .np-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; }
 .np-title #title { overflow: hidden; text-overflow: ellipsis; }
-.np-sub { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-sub, .np-meta { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.45em; }
+.np-meta { font-size: 11.5px; }
 .spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--warn); border-right-color: transparent; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.center { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.center { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
 .transport { display: flex; align-items: center; gap: 14px; }
 .icon-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--muted); }
 .icon-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-3); }
@@ -254,35 +258,34 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
 .round { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--bg); background: var(--text); }
 .round:hover:not(:disabled) { transform: scale(1.06); }
 .round svg { width: 20px; height: 20px; }
-.line { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 520px; font-size: 12px; }
-.line .state { min-width: 62px; text-align: right; text-transform: capitalize; font-weight: 600; }
+/* the state and the percentage take the same width, so the bar is in the middle */
+.line { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: 10px; width: 100%; max-width: 460px; font-size: 12px; }
+.line .state { text-transform: capitalize; font-weight: 600; }
+.line-val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .state.playing { color: var(--ok); }
 .state.paused, .state.loading, .state.resuming { color: var(--warn); }
 .state.stopped { color: var(--bad); }
 .state.idle { color: var(--muted); }
-.line .muted { min-width: 34px; font-variant-numeric: tabular-nums; }
 .bar { position: relative; flex: 1; height: 5px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
 .bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--muted); transition: width .25s, background .25s; }
 .bar i.good { background: var(--ok); }
 .bar i.low { background: var(--warn); }
 .bar i.empty { background: var(--bad); }
-.tags { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; margin-left: 4px; }
-.tags .badge { font-size: 12px; padding: 3px 11px; background: none; border: 1px solid var(--ok); color: var(--ok); }
-.tags .badge.out { border-color: var(--warn); color: var(--warn); }
-.tags .badge.plain { border-color: var(--line); color: var(--muted); }
 
+/* the right column has two rows that are always there: the next station, and the volume */
 .right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; }
-.volume { display: flex; align-items: center; gap: 4px; }
-.vol-bar { flex: none; width: 110px; height: 6px; }
+.next, .volume { display: grid; align-items: center; gap: 8px; width: 100%; max-width: 300px; }
+.next { grid-template-columns: minmax(0, 1fr) 64px 34px 28px; font-size: 12px; }
+.next.idle { visibility: hidden; }
+.next-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-text strong { color: var(--accent); }
+.next-bar { flex: none; }
+.next-bar i { background: var(--accent); }
+.next-val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.volume { grid-template-columns: 28px 28px 1fr 28px 34px; gap: 4px; }
 .vol-bar i { background: var(--text); }
 .volume.muted-on .vol-bar i { background: var(--muted); }
-.vol-val { width: 34px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.next { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 3px 4px 3px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12px; }
-.next-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
-.next-text strong { color: var(--accent); }
-.next-bar { flex: none; width: 72px; height: 14px; }
-.next-bar i { background: var(--accent); }
-.next-bar b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; color: #000; font-weight: 700; }
+.vol-val { text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---------- message ---------- */
 .toast {
@@ -305,8 +308,7 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   .tools-row { max-width: 640px; }
 }
 @media (max-width: 1000px) {
-  .player { grid-template-columns: minmax(160px, 1fr) minmax(260px, 1.3fr) auto; gap: 14px; }
-  .vol-bar { width: 70px; }
+  .player { grid-template-columns: minmax(0, 1fr) minmax(230px, 1.1fr) minmax(0, 1fr); gap: 16px; }
   .grid.list .badges { display: none; }
 }
 @media (max-width: 760px) {
@@ -334,10 +336,9 @@ body.is-playing .card.playing .eq i { animation: eq .9s ease-in-out infinite; }
   .transport { grid-area: transport; }
   .line { grid-area: line; max-width: none; }
   .np-text { flex: 1; max-width: none; }
-  .tags, .next { display: none; }
+  .np-meta, .next { display: none; }
   .right { grid-area: vol; align-items: stretch; }
-  .volume { width: 100%; }
-  .vol-bar { flex: 1; width: auto; }
+  .volume { max-width: none; }
   .np-art { width: 48px; }
   .toast { left: 14px; right: 14px; bottom: calc(var(--player) + 10px); max-width: none; }
 }

@@ -6,7 +6,7 @@ use std::time::Duration;
 use streamer_core::player::{Command, Effects, Event, Player};
 use tokio::sync::{mpsc, watch};
 
-use crate::notice::event_text;
+use crate::notice::{event_text, is_echo};
 use crate::view::{Cue, Extras, Notice, View};
 
 /// How often time moves on for the player (a station whose hand-over time has come) and the
@@ -97,6 +97,7 @@ pub async fn run(
                     id: counter,
                     text,
                     error: event.is_problem(),
+                    echo: is_echo(&event),
                 });
             }
         }

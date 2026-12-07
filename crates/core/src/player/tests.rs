@@ -162,3 +162,25 @@ fn the_volume_and_mute_are_asked_of_the_renderer() {
     assert_eq!(player.volume_down(), [Command::Volume(-VOLUME_STEP)]);
     assert_eq!(player.toggle_mute(), [Command::Mute(true)]);
 }
+
+#[test]
+fn after_a_stop_the_resume_button_starts_the_station_again_instead_of_resuming() {
+    let mut player = player_with_renderer();
+    *player.last_started_mut() = Some(station("Rock").url);
+    player.on_msg(Msg::Stopped);
+    player.on_msg(status(TransportState::Stopped));
+    // the stream that played is gone: asking the renderer to resume it would fail
+    assert_eq!(player.pause_or_resume(), [Command::Play(station("Rock"))]);
+    assert_eq!(player.starting_name(), Some("Rock"));
+    // and once it starts, pause and resume are what they were
+    player.on_msg(status(TransportState::Playing));
+    *player.playback_mut() = Playback::Idle;
+    assert_eq!(player.pause_or_resume(), [Command::Pause]);
+}
+
+#[test]
+fn a_stop_with_nothing_started_before_has_no_station_to_start() {
+    let mut player = player_with_renderer();
+    player.on_msg(Msg::Stopped);
+    assert_eq!(player.pause_or_resume(), [Command::Resume]);
+}
