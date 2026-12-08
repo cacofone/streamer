@@ -27,6 +27,7 @@ const FAVICON_ICO: &[u8] = include_bytes!("../assets/favicon.ico");
 const APPLE_TOUCH_ICON: &[u8] = include_bytes!("../assets/apple-touch-icon.png");
 const ICON_192: &[u8] = include_bytes!("../assets/icon-192.png");
 const ICON_512: &[u8] = include_bytes!("../assets/icon-512.png");
+const WORDMARK_FONT: &[u8] = include_bytes!("../assets/plus-jakarta-sans-600.woff2");
 const MANIFEST: &str = include_str!("../assets/site.webmanifest");
 
 /// The header that every request that changes something carries. A page of another site cannot
@@ -66,6 +67,10 @@ pub fn router(shared: Shared) -> Router {
         .route(
             "/favicon.svg",
             get(|| async { page(FAVICON_SVG, "image/svg+xml") }),
+        )
+        .route(
+            "/plus-jakarta-sans-600.woff2",
+            get(|| async { file(WORDMARK_FONT, "font/woff2") }),
         )
         .route(
             "/favicon.ico",

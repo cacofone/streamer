@@ -1,3 +1,12 @@
+/* Plus Jakarta Sans SemiBold (SIL Open Font License 1.1), served by this app: the page loads
+   nothing from another site. Only the wordmark uses it. */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("plus-jakarta-sans-600.woff2") format("woff2");
+}
 /* A small design system of its own: tokens, then the layout (sidebar, content, the player bar that
    stays at the bottom), then the parts. No external library, so the page works with no internet.
    The colours, the border, the radius and the font are the ones of cacofone.com. */
@@ -87,6 +96,8 @@ button:disabled { opacity: .4; cursor: default; }
 }
 .brand { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); font-size: 1.15rem; font-weight: 700; letter-spacing: .01em; }
 .brand .icon-btn { margin-left: auto; }
+/* the wordmark: lowercase, as in the logo, in the font that matches the mark's round shapes */
+.brand-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: 600; letter-spacing: .02em; text-transform: lowercase; }
 .brand .logo { width: 34px; height: 34px; flex: none; color: var(--accent); }
 .group { display: flex; flex-direction: column; gap: var(--sp-1); }
 .group.grow { flex: 1; min-height: 0; }
