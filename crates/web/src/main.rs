@@ -40,6 +40,10 @@ struct Args {
     #[arg(long, value_name = "ADDRESS", default_value = "127.0.0.1:8080")]
     listen: SocketAddr,
 
+    /// Open the page in the default browser once the server is up
+    #[arg(long)]
+    open: bool,
+
     /// Use this renderer without asking: its name (or part of it) or its UUID
     #[arg(long, short, value_name = "NAME_OR_UUID")]
     device: Option<String>,
@@ -112,6 +116,22 @@ fn page_urls(listening: SocketAddr) -> Vec<String> {
         );
     }
     urls
+}
+
+/// Opens `url` in the default browser of the system. A failure is only reported: the page can
+/// still be opened by hand.
+fn open_browser(url: &str) {
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let result = std::process::Command::new("xdg-open").arg(url).spawn();
+    if let Err(error) = result {
+        eprintln!("warning: could not open the browser: {error}");
+    }
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -199,6 +219,15 @@ async fn main() -> ExitCode {
         println!("Cacofone Streamer is at {url}");
     }
     println!("(Ctrl-C to quit)");
+    if args.open {
+        // the page of this computer: 0.0.0.0 is not an address to open
+        let host = if address.ip().is_unspecified() {
+            "localhost".to_string()
+        } else {
+            address.ip().to_string()
+        };
+        open_browser(&format!("http://{host}:{}/", address.port()));
+    }
     // the streams of changes that pages keep open never end by themselves: Ctrl-C ends the
     // server without waiting for them
     let served = tokio::select! {

@@ -35,6 +35,8 @@ pub struct Station {
     pub track_info: Option<String>,
     /// The date of the last check (`2026-12-04`), from `x-checked`.
     pub checked: Option<String>,
+    /// Whether the playlist recommends this station (`x-featured="yes"`): it is shown on top.
+    pub featured: bool,
 }
 
 /// Why a playlist could not be read.
@@ -235,8 +237,12 @@ pub fn sorted(
     indices
 }
 
-/// The index of the station to feature: the one with the highest bit rate.
+/// The index of the station to feature: the first one the playlist recommends (`x-featured`), or
+/// else the one with the highest bit rate.
 pub fn featured(stations: &[Station]) -> Option<usize> {
+    if let Some(recommended) = stations.iter().position(|s| s.featured) {
+        return Some(recommended);
+    }
     stations
         .iter()
         .enumerate()
@@ -342,6 +348,7 @@ pub fn parse_m3u(text: &str) -> Result<Vec<Station>, PlaylistError> {
             status: info.status,
             track_info: info.track_info,
             checked: info.checked,
+            featured: info.featured.as_deref() == Some("yes"),
         });
         if stations.len() >= MAX_STATIONS {
             break;
@@ -459,6 +466,7 @@ struct ExtInf {
     status: Option<String>,
     track_info: Option<String>,
     checked: Option<String>,
+    featured: Option<String>,
 }
 
 /// Where the attributes of an `#EXTINF` line end and the title begins: the first comma that is
@@ -489,6 +497,7 @@ fn parse_extinf(info: &str) -> ExtInf {
         status: attribute(attrs, "x-status"),
         track_info: attribute(attrs, "x-track-info"),
         checked: attribute(attrs, "x-checked"),
+        featured: attribute(attrs, "x-featured"),
     }
 }
 
@@ -566,6 +575,13 @@ http://example.org/noinfo\n";
         ];
         assert_eq!(featured(&stations), Some(1));
         assert_eq!(featured(&[Station::default()]), None);
+    }
+
+    #[test]
+    fn a_station_the_playlist_recommends_is_featured_before_the_highest_rate() {
+        let text = "#EXTM3U\n#EXTINF:-1 tvg-desc=\"24-bit/192 kHz | ~5580 kbps\",Fast\nhttp://example.org/a\n#EXTINF:-1 x-featured=\"yes\" tvg-desc=\"16-bit/44.1 kHz | ~900 kbps\",Chosen\nhttp://example.org/b\n";
+        let stations = parse_m3u(text).unwrap();
+        assert_eq!(featured(&stations), Some(1));
     }
 
     #[test]

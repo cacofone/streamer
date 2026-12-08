@@ -144,7 +144,7 @@ What you need:
 
 **There is no login.** Anyone who can open the page can control playback, so listen on `0.0.0.0` only on a network that you trust.
 
-Options (`streamer-web --help` has the full list): `--listen <ADDRESS>`, `--device <NAME_OR_UUID>` (use this speaker without asking), `--playlist <FILE>`, `--config <FILE>` (the same file as the terminal UI, see Configuration), `--no-autoplay` (do not start the last station at launch), `--buffer <SECONDS>`, `--no-direct`, `--handoff gapless|fresh|off`, and `--log <FILE>` (write what the program does, for finding problems).
+Options (`streamer-web --help` has the full list): `--listen <ADDRESS>`, `--device <NAME_OR_UUID>` (use this speaker without asking), `--playlist <FILE>`, `--config <FILE>` (the same file as the terminal UI, see Configuration), `--open` (open the page in the default browser), `--no-autoplay` (do not start the last station at launch), `--buffer <SECONDS>`, `--no-direct`, `--handoff gapless|fresh|off`, and `--log <FILE>` (write what the program does, for finding problems).
 
 To check that it works:
 

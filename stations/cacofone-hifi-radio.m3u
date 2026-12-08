@@ -7,7 +7,7 @@ https://stream.radioclub80.cl:8022/retro80.flac24
 https://stream.munichvinylradio.de/listen/mvr/stream192k.flac
 #EXTINF:-1 tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/16/22/ed0c82a8-0ba1-4f4b-beae-e1b04b5b4bc3/1a1e696003d.jpg" tvg-desc="24-bit/192 kHz | ~3700 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-07" x-track-info="no",Radio Club 80 | Ballads
 https://stream.radioclub80.cl:8042/baladas80.flac
-#EXTINF:-1 tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/16/22/2ab73d92-7d7e-4ee2-ad82-c44a14a51e8e/1a1e690662d.jpg" tvg-desc="24-bit/192 kHz | ~3790 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-07" x-track-info="yes",Radio Club 80 | Classics
+#EXTINF:-1 x-featured="yes" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/16/22/2ab73d92-7d7e-4ee2-ad82-c44a14a51e8e/1a1e690662d.jpg" tvg-desc="24-bit/192 kHz | ~3790 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-07" x-track-info="yes",Radio Club 80 | Classics
 https://stream.radioclub80.cl:8002/clasicos80.flac
 #EXTINF:-1 tvg-logo="https://easyradio.bg/android-chrome-512x512.png" tvg-desc="16-bit/192 kHz | ~2260 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-07" x-track-info="no",Easy Radio
 http://live.easyradio.bg/flac
