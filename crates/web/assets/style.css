@@ -252,11 +252,8 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 5px 14px rgb(0 0 0 / .4);
 }
 .card.playing .eq { display: grid; }
-/* the streaming sign: the logo, with the wave inside the C running left to right while the station plays */
+/* the streaming sign: the logo, shown over the playing station */
 .eq svg { display: block; width: 30px; height: 30px; color: var(--brand-ink); opacity: .8; }
-/* the wave runs from left to right, and a copy of it follows, so that it does not end */
-body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear infinite; }
-@keyframes logo-wave { from { transform: translateX(0); } to { transform: translateX(490px); } }
 
 /* list layout: the same cards, as rows of aligned columns */
 .cell { display: none; }
