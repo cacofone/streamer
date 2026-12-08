@@ -21,10 +21,13 @@
   --inner-glow: inset 0 0 14px 2px color-mix(in srgb, var(--brand-glow) 80%, transparent);
   --warn: #e6b94f;
   --bad: #ef7b72;
-  --radius: 14px;
+  --radius: 14px;      /* cards, callouts, list header */
+  --radius-md: 10px;   /* artwork, rows, toast */
+  --radius-sm: 8px;    /* small parts: the logo tile, the key hint, the focus outline */
   /* every pill (search, buttons, switches) has this height and this rounding */
   --pill-h: 42px;
   --pill-radius: 999px;
+  --fade: .4s;         /* hover and fade effects; progress changes stay quicker */
   --side: 250px;
   --player: 100px;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -56,7 +59,7 @@ svg { width: 20px; height: 20px; flex: none; }
 h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 button:disabled { opacity: .4; cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
 .muted { color: var(--muted); }
 
 /* ---------- layout ---------- */
@@ -86,7 +89,7 @@ button:disabled { opacity: .4; cursor: default; }
 /* one line of a fixed height, so a message that comes and goes does not move what is below it */
 .hint { font-size: 12px; line-height: 16px; height: 20px; color: var(--muted); padding: 0 8px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav {
-  display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 10px;
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: var(--radius-md);
   color: var(--muted); font-weight: 600; text-align: left;
 }
 .nav span:nth-child(2) { flex: 1; }
@@ -95,7 +98,7 @@ button:disabled { opacity: .4; cursor: default; }
 .nav .count { font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .speakers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .speaker {
-  display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 10px; text-align: left;
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: var(--radius-md); text-align: left;
 }
 .speaker:hover { background: var(--surface-2); }
 .speaker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
@@ -115,7 +118,7 @@ button:disabled { opacity: .4; cursor: default; }
 }
 .head { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 18px 28px 0; }
 .hero { display: flex; align-items: center; gap: 18px; min-width: 0; }
-.hero-art { width: 132px; flex: none; border-radius: 12px; }
+.hero-art { width: 132px; flex: none; border-radius: var(--radius-md); }
 .hero-art .initials { font-size: 40px; }
 .hero-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .eyebrow { color: var(--muted); font-size: 14px; }
@@ -130,7 +133,7 @@ button:disabled { opacity: .4; cursor: default; }
 .search:focus-within { border-color: var(--accent); color: var(--text); }
 .search input { flex: 1; min-width: 0; height: 100%; font: inherit; color: var(--text); background: none; border: 0; outline: 0; }
 .search input::-webkit-search-cancel-button { display: none; }
-kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1px 6px; }
 .search:focus-within kbd { display: none; }
 .pill-btn {
   display: inline-flex; align-items: center; gap: 8px; height: var(--pill-h); padding: 0 16px; border-radius: var(--pill-radius); white-space: nowrap; font-weight: 600;
@@ -171,7 +174,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .card {
   position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--radius);
   background: transparent; border: 1px solid transparent; cursor: pointer;
-  transition: border-color .5s ease, background-color .5s ease;
+  transition: border-color var(--fade) ease, background-color var(--fade) ease;
 }
 /* hover only counts on a screen that can hover: on a touch screen it would stay after a tap */
 @media (hover: hover) { .card:hover, .card:focus-within { background: var(--surface); } }
@@ -180,18 +183,18 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .card.playing, .card.picked { background: var(--surface); border-color: color-mix(in srgb, var(--surface) 80%, var(--text)); }
 .art {
   --hue: 220; /* set from the station's name by the page */
-  position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: 10px;
+  position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-md);
   background: var(--surface-3);
 }
 /* the colour of a station without a logo is a tile inside the same gray frame that a logo has */
 .art::before {
-  content: ""; position: absolute; inset: 7%; border-radius: 8px;
+  content: ""; position: absolute; inset: 7%; border-radius: var(--radius-sm);
   background: linear-gradient(135deg, hsl(var(--hue) 62% 42%), hsl(calc(var(--hue) + 40) 66% 28%));
 }
 .art.has-logo::before { display: none; }
 .art .initials { position: relative; font-size: 34px; font-weight: 800; color: rgb(255 255 255 / .85); letter-spacing: -.02em; }
 /* the logo sits a little inside its tile, so it is smaller than the tile and the card */
-.art img { position: absolute; inset: 7%; width: 86%; height: 86%; border-radius: 8px; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.art img { position: absolute; inset: 7%; width: 86%; height: 86%; border-radius: var(--radius-sm); object-fit: cover; opacity: 0; transition: opacity var(--fade); }
 .art img.loaded { opacity: 1; }
 .art.has-logo .initials { visibility: hidden; }
 .card .play {
@@ -200,20 +203,20 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   /* a soft shadow lifts the button off the logo */
   box-shadow: 0 5px 14px rgb(0 0 0 / .4);
-  opacity: 0; transition: opacity .5s ease, background-color .5s ease;
+  opacity: 0; transition: opacity var(--fade) ease, background-color var(--fade) ease;
 }
 .card.picked .play { opacity: 1; }
 @media (hover: hover) { .card:hover .play, .card:focus-within .play { opacity: 1; } }
 /* under the pointer it becomes the same solid orange button with a white triangle as the one in the player bar */
 @media (hover: hover) {
   .card .play:hover { background: var(--brand); }
-  .card .play svg { transition: opacity .5s ease; }
+  .card .play svg { transition: opacity var(--fade) ease; }
   .card .play:hover svg { opacity: 1; }
 }
 /* the logo dims a little everywhere and more behind the two buttons, so that they stand out over a
    light logo too, while the logo can still be recognised */
 .art::after {
-  content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .5s ease; pointer-events: none;
+  content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity var(--fade) ease; pointer-events: none;
   background:
     radial-gradient(circle at calc(100% - 26px) calc(100% - 26px), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) 24px, transparent 80px),
     radial-gradient(circle at 21px 21px, rgb(0 0 0 / .32) 0, rgb(0 0 0 / .32) 18px, transparent 60px),
@@ -245,7 +248,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .check {
   position: absolute; top: 26px; left: 26px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-  color: #fff; background: rgb(255 255 255 / .26); backdrop-filter: blur(8px); box-shadow: 0 3px 10px rgb(0 0 0 / .3); opacity: 0; transition: opacity .5s ease, background-color .5s ease;
+  color: #fff; background: rgb(255 255 255 / .26); backdrop-filter: blur(8px); box-shadow: 0 3px 10px rgb(0 0 0 / .3); opacity: 0; transition: opacity var(--fade) ease, background-color var(--fade) ease;
 }
 .card .check svg { width: 16px; height: 16px; }
 .card.picked .check, .card .check:focus-visible { opacity: 1; }
@@ -295,7 +298,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .grid.list .meta { display: contents; }
 .grid.list .name { -webkit-line-clamp: 1; }
 .grid.list .sub { display: none; }
-.grid.list .cell { display: block; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid.list .cell { display: block; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grid.list .c-kbps { font-variant-numeric: tabular-nums; }
 .grid.list .c-info { color: var(--text); }
 .grid.list .cell.hi { color: var(--accent); }
@@ -318,12 +321,12 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 /* The last line of each column (the signal path, the buffer, the volume) is as tall as the buttons of
    the volume row and sits on the bottom of the bar, so the three lines are on one level. */
 .np { display: flex; align-items: flex-end; gap: 14px; min-width: 0; }
-.np-art { width: 64px; flex: none; border-radius: 9px; }
+.np-art { width: 64px; flex: none; border-radius: var(--radius-md); }
 .np-art .initials { font-size: 20px; }
 .np-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .np-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; }
 .np-title #title { overflow: hidden; text-overflow: ellipsis; }
-.np-sub, .np-meta { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.45em; }
+.np-sub, .np-meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.45em; }
 .np-meta { display: flex; align-items: center; min-height: 28px; font-size: 12px; }
 .meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the arrow stands on the baseline and is as tall as a capital letter, so its point is at the middle of an H */
@@ -356,7 +359,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .state.paused, .state.loading, .state.resuming { color: var(--warn); }
 .state.stopped { color: var(--bad); }
 .state.idle { color: var(--muted); }
-.bar { position: relative; flex: 1; height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.bar { position: relative; flex: 1; height: 8px; border-radius: var(--pill-radius); background: var(--surface-3); overflow: hidden; }
 .bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--muted); transition: width .25s, background .25s; }
 /* how full a buffer is: the accent, dim when it is nearly empty and full strength when it is full */
 .bar i.good { background: var(--accent); }
@@ -408,8 +411,8 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 /* ---------- message ---------- */
 .toast {
   position: fixed; right: 24px; bottom: calc(var(--player) + 16px); z-index: 9; max-width: min(560px, 80vw);
-  padding: 11px 16px; border-radius: 12px; background: var(--surface-3); border: 1px solid var(--line);
-  box-shadow: 0 10px 30px rgb(0 0 0 / .4); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .35s, transform .35s;
+  padding: 11px 16px; border-radius: var(--radius-md); background: var(--surface-3); border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgb(0 0 0 / .4); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity var(--fade), transform var(--fade);
 }
 .toast.show { opacity: 1; transform: none; }
 .toast.error { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
@@ -490,7 +493,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 }
 /* on a touch screen a pressed button flashes the accent colour and fades back, with no other movement */
 @media (pointer: coarse) {
-  .meters .icon-btn.small, .transport #stop, .card .play { transition: background-color .4s ease, opacity .5s ease; }
+  .meters .icon-btn.small, .transport #stop, .card .play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
   .meters .icon-btn.small:active:not(:disabled), .transport #stop:active:not(:disabled) { background: var(--accent); transition-duration: .05s; }
   /* the orange play button turns light and back to orange */
   .card .play:active { background: color-mix(in srgb, var(--brand-glow) 85%, transparent); transition-duration: .05s; }
