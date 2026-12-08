@@ -175,6 +175,7 @@ async fn main() -> ExitCode {
         match streamer_core::config::Config::load(path) {
             Ok(config) => {
                 player = player
+                    .with_known_formats(config.formats)
                     .with_saved_renderer(config.renderer)
                     .with_saved_station(config.station, !args.no_autoplay);
             }
@@ -215,6 +216,10 @@ async fn main() -> ExitCode {
         logos: args.logos.clone(),
     });
     let address = listener.local_addr().unwrap_or(args.listen);
+    // a renderer can load the logos from here only when the page is reached from the network
+    if !address.ip().is_loopback() {
+        streamer_core::logos::serve(address.port(), args.logos.clone());
+    }
     for url in page_urls(address) {
         println!("Cacofone Streamer is at {url}");
     }

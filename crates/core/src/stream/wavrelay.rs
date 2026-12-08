@@ -45,6 +45,9 @@ pub struct RelayOptions {
     pub silence_after: Duration,
     /// How long a new connection waits for the buffer to fill before it starts anyway.
     pub ready_limit: Duration,
+    /// The MIME type the stream is served as: `audio/wav`, or `audio/x-wav` for a renderer that
+    /// lists only that one (Samsung TVs).
+    pub mime: &'static str,
 }
 
 impl Default for RelayOptions {
@@ -53,6 +56,7 @@ impl Default for RelayOptions {
             port: DEFAULT_PORT,
             silence_after: Duration::from_secs(2),
             ready_limit: Duration::from_secs(15),
+            mime: "audio/wav",
         }
     }
 }
@@ -161,6 +165,11 @@ impl Meter {
     /// How many times a renderer has connected.
     pub fn connections(&self) -> u64 {
         self.0.connections.load(Ordering::Relaxed)
+    }
+
+    /// What the newest connection is sent in.
+    pub fn format(&self) -> OutputFormat {
+        self.0.format()
     }
 
     /// Whether the newest connection took over from another one that ended where it began,
@@ -500,7 +509,10 @@ async fn serve(mut socket: TcpStream, shared: &Shared) -> Result<(), StreamError
         return Ok(());
     }
     // A range request (`bytes=0-`) is answered as a plain one: the stream has no length.
-    let headers = "HTTP/1.0 200 OK\r\nContent-Type: audio/wav\r\nCache-Control: no-cache\r\nAccept-Ranges: none\r\nConnection: close\r\n\r\n";
+    let headers = format!(
+        "HTTP/1.0 200 OK\r\nContent-Type: {}\r\nCache-Control: no-cache\r\nAccept-Ranges: none\r\ntransferMode.dlna.org: Streaming\r\ncontentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\nConnection: close\r\n\r\n",
+        shared.options.mime
+    );
     match method {
         "HEAD" => socket.write_all(headers.as_bytes()).await.map_err(io),
         "GET" => {
@@ -830,6 +842,7 @@ mod tests {
             port: 0,
             silence_after: Duration::from_millis(250),
             ready_limit: Duration::from_secs(3),
+            ..RelayOptions::default()
         }
     }
 
@@ -866,6 +879,23 @@ mod tests {
             .unwrap()
             .unwrap();
         data
+    }
+
+    #[tokio::test]
+    async fn the_stream_is_served_under_the_type_the_renderer_lists() {
+        let first = live();
+        fill(&first, 1, 20).await;
+        let relay = relay(
+            first,
+            RelayOptions {
+                mime: "audio/x-wav",
+                ..options()
+            },
+        )
+        .await;
+        let mut socket = connect(&relay).await;
+        let head = read_head(&mut socket).await;
+        assert!(head.contains("Content-Type: audio/x-wav"), "{head}");
     }
 
     #[tokio::test]

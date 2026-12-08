@@ -130,7 +130,7 @@ fn page(body: &'static str, kind: &'static str) -> Response {
         .into_response()
 }
 
-/// A logo from the folder of logos. Only the names that `view::logo_file` makes are served.
+/// A logo from the folder of logos. Only the names that `streamer_core::logos::file_name` makes are served.
 async fn logo(State(shared): State<Shared>, Path(name): Path<String>) -> Response {
     let valid = name.strip_suffix(".jpg").is_some_and(|hash| {
         hash.len() == 16

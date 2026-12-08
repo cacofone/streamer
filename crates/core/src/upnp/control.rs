@@ -172,13 +172,25 @@ impl AvTransport {
         Ok(AvTransport { soap })
     }
 
+    /// The metadata for the renderer, with the logo as our own copy of it that the renderer can
+    /// load (see [`crate::logos`]).
+    fn didl_for(&self, stream_url: &str, meta: &StreamMeta<'_>) -> String {
+        let host = self.soap.url.host_str().unwrap_or_default();
+        let logo = crate::logos::for_renderer(meta.logo, host.trim_matches(['[', ']']));
+        let local = StreamMeta {
+            logo: logo.as_deref(),
+            ..*meta
+        };
+        didl_for_stream(stream_url, &local)
+    }
+
     /// Tells the renderer what to play, and what to show about it: see [`StreamMeta`].
     pub async fn set_stream_meta(
         &self,
         stream_url: &str,
         meta: &StreamMeta<'_>,
     ) -> Result<(), ControlError> {
-        let metadata = didl_for_stream(stream_url, meta);
+        let metadata = self.didl_for(stream_url, meta);
         let arguments = format!(
             "<InstanceID>0</InstanceID><CurrentURI>{}</CurrentURI><CurrentURIMetaData>{}</CurrentURIMetaData>",
             escape(stream_url),
@@ -195,7 +207,7 @@ impl AvTransport {
         stream_url: &str,
         meta: &StreamMeta<'_>,
     ) -> Result<(), ControlError> {
-        let metadata = didl_for_stream(stream_url, meta);
+        let metadata = self.didl_for(stream_url, meta);
         let arguments = format!(
             "<InstanceID>0</InstanceID><NextURI>{}</NextURI><NextURIMetaData>{}</NextURIMetaData>",
             escape(stream_url),
@@ -299,7 +311,12 @@ impl AvTransport {
                 _ => break,
             }
         }
-        self.play_until_playing(timing).await
+        let played = self.play_until_playing(timing).await;
+        if played.is_err() {
+            // do not leave the renderer loading a stream it will not play
+            let _ = self.stop().await;
+        }
+        played
     }
 
     /// Sends `Play` and watches the state until the renderer plays; asks again when it stays
@@ -368,6 +385,23 @@ impl AvTransport {
     pub async fn stop(&self) -> Result<(), ControlError> {
         self.instance_action("Stop", "<InstanceID>0</InstanceID>")
             .await
+    }
+
+    /// Takes the renderer out of a state it is stuck in: a renderer that was given a stream it
+    /// cannot play (a Samsung TV, say) stays in `TRANSITIONING`, and refuses the next `Play` as
+    /// busy. This sends `Stop`, which ends it, and waits a little for the renderer to leave the
+    /// state. Nothing here is an error: a renderer that does not answer is tried anyway.
+    pub async fn release(&self) {
+        if matches!(self.state().await, Ok(state) if state.is_transitioning()) {
+            tracing::debug!("the renderer is stuck loading: stopping it");
+            let _ = self.stop().await;
+            for _ in 0..10 {
+                sleep(Duration::from_millis(300)).await;
+                if !matches!(self.state().await, Ok(state) if state.is_transitioning()) {
+                    break;
+                }
+            }
+        }
     }
 
     /// Skips to the next track of the renderer's queue.

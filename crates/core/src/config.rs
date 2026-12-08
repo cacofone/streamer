@@ -23,6 +23,18 @@
 //! url = "https://stream.radioparadise.com/flacm"
 //! ```
 //!
+//! The program also writes what it finds out about a renderer, so that the next start does not
+//! have to find it out again: the best format that is sent to it, and whether it plays an
+//! `https` address that it is given (a renderer that does not gets such stations through this
+//! computer). Delete the table of a renderer to find it out again:
+//!
+//! ```toml
+//! [formats."ac691ba0-54f7-4f60-8693-4655f9c95309"]
+//! rate = 48000
+//! bits = 16
+//! https = false
+//! ```
+//!
 //! A missing file is an empty configuration. A file that cannot be read as TOML is an error, and
 //! it is never overwritten: it is the user's file, which may hold more than this program writes.
 //! Keys that this program does not know are kept when it saves.
@@ -118,10 +130,36 @@ pub struct SavedStation {
     pub state: SavedState,
 }
 
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(value: &bool) -> bool {
+    *value
+}
+
+/// What a renderer was found to take: the best format that is sent to it, and whether it plays
+/// an `https` address that it is given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedFormat {
+    /// Samples per second at most; no limit is known when it is missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<u32>,
+    /// Bits per sample at most.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bits: Option<u16>,
+    /// Whether the renderer plays an `https` address itself. When it does not, such stations
+    /// are always sent through this computer.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub https: bool,
+}
+
 /// What the configuration file says.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// What each renderer (by its uuid) was found to play at most, as `[formats.<uuid>]`.
+    pub formats: std::collections::BTreeMap<String, SavedFormat>,
     /// The renderer that was used last.
     pub renderer: Option<SavedRenderer>,
     /// The station that was started last.
@@ -207,12 +245,48 @@ pub fn save_station(path: &Path, station: &SavedStation) -> Result<(), ConfigErr
 /// folders are made when they are not there. The file is replaced in one step, so that a crash
 /// never leaves half of it. A file that cannot be read is an error and is left as it is.
 fn save_entry<T: Serialize>(path: &Path, key: &str, entry: &T) -> Result<(), ConfigError> {
+    write_table(
+        path,
+        |table, value| {
+            table.insert(key.to_string(), value);
+        },
+        entry,
+    )
+}
+
+/// Writes what a renderer was found to play at most, as `[formats.<uuid>]`, keeping everything
+/// else that the file holds, in the same way as [`save_renderer`].
+pub fn save_format(path: &Path, uuid: &str, format: &SavedFormat) -> Result<(), ConfigError> {
+    write_table(
+        path,
+        |table, value| {
+            let formats = table
+                .entry("formats".to_string())
+                .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+            // a "formats" that is not a table is the user's: it is replaced only by a table
+            if !formats.is_table() {
+                *formats = toml::Value::Table(toml::Table::new());
+            }
+            if let Some(formats) = formats.as_table_mut() {
+                formats.insert(uuid.to_string(), value);
+            }
+        },
+        format,
+    )
+}
+
+/// Reads the file, lets `put` add `entry` (as a value) to its table, and writes it back.
+fn write_table<T: Serialize>(
+    path: &Path,
+    put: impl FnOnce(&mut toml::Table, toml::Value),
+    entry: &T,
+) -> Result<(), ConfigError> {
     let mut table = match read_text(path)? {
         None => toml::Table::new(),
         Some(text) => text.parse::<toml::Table>().map_err(|e| invalid(path, e))?,
     };
     let value = toml::Value::try_from(entry).map_err(|e| invalid(path, e))?;
-    table.insert(key.to_string(), value);
+    put(&mut table, value);
     let body = toml::to_string_pretty(&table).map_err(|e| invalid(path, e))?;
     let text = format!(
         "# Cacofone Streamer. The renderer and the station that were used last are kept here, so\n\
@@ -334,6 +408,35 @@ mod tests {
             uuid: "0a1b2c3d-0000-1111-2222-333344445555".to_string(),
             location: "http://192.168.0.9:60006/desc.xml".to_string(),
         }
+    }
+
+    #[test]
+    fn what_a_renderer_plays_is_saved_per_renderer_and_keeps_the_rest_of_the_file() {
+        let dir = Scratch::new("formats");
+        let path = dir.0.join("config.toml");
+        save_renderer(&path, &living_room()).unwrap();
+        let tv = SavedFormat {
+            rate: Some(48_000),
+            bits: Some(16),
+            https: false,
+        };
+        let hifi = SavedFormat {
+            rate: Some(96_000),
+            bits: Some(24),
+            https: true,
+        };
+        save_format(&path, "tv-uuid", &tv).unwrap();
+        save_format(&path, "amp-uuid", &hifi).unwrap();
+        // saving a renderer's format again replaces it
+        save_format(&path, "tv-uuid", &tv).unwrap();
+        let config = Config::load(&path).unwrap();
+        assert_eq!(config.renderer, Some(living_room()));
+        assert_eq!(config.formats.len(), 2);
+        assert_eq!(config.formats["tv-uuid"], tv);
+        assert_eq!(config.formats["amp-uuid"], hifi);
+        let text = std::fs::read_to_string(&path).unwrap();
+        // what is the usual is not written
+        assert_eq!(text.matches("https").count(), 1, "{text}");
     }
 
     #[test]

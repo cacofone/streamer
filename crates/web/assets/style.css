@@ -58,7 +58,9 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
-html { -webkit-tap-highlight-color: transparent; }
+/* what shows below the page (the strip above the system navigation bar of a phone, when the page does not
+   reach it) is the colour of the player bar, which ends the page, so that the bar seems to go on */
+html { -webkit-tap-highlight-color: transparent; background: var(--surface); }
 body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden; }
 svg { width: 20px; height: 20px; flex: none; }
 h1, h2, h3, p { margin: 0; }

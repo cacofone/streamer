@@ -126,6 +126,7 @@ async fn main() -> ExitCode {
         match streamer_core::config::Config::load(path) {
             Ok(config) => {
                 app = app
+                    .with_known_formats(config.formats)
                     .with_saved_renderer(config.renderer)
                     .with_saved_station(config.station, !args.no_autoplay);
             }

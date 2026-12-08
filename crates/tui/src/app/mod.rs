@@ -123,6 +123,14 @@ impl App {
         self.map_player(|p| p.with_config_path(path))
     }
 
+    /// See [`Player::with_known_formats`].
+    pub fn with_known_formats(
+        self,
+        formats: std::collections::BTreeMap<String, streamer_core::config::SavedFormat>,
+    ) -> App {
+        self.map_player(|p| p.with_known_formats(formats))
+    }
+
     /// See [`Player::with_saved_renderer`].
     pub fn with_saved_renderer(self, saved: Option<SavedRenderer>) -> App {
         self.map_player(|p| p.with_saved_renderer(saved))

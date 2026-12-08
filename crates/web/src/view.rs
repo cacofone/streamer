@@ -7,20 +7,9 @@ use streamer_core::playlist::Station;
 use streamer_core::stream::live::LiveStatus;
 use streamer_core::upnp::TransportState;
 
-/// The name of the file a logo is kept in (`<hash>.jpg`), which `scripts/fetch-logos.py` makes:
-/// the 64-bit FNV-1a hash of the logo's address, so that the page never needs the address itself.
-fn logo_file(url: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in url.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{hash:016x}.jpg")
-}
-
 /// Where the page asks for a logo: this server, never the site the playlist names.
 fn local_logo(url: &str) -> String {
-    format!("/logos/{}", logo_file(url))
+    format!("/logos/{}", streamer_core::logos::file_name(url))
 }
 
 /// Everything the page shows, but the stations (see [`StationRow`]), which change only when a

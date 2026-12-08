@@ -8,6 +8,7 @@
 
 pub mod check;
 pub mod config;
+pub mod logos;
 pub mod player;
 pub mod playlist;
 pub mod renderer;

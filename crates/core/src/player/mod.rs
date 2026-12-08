@@ -203,6 +203,22 @@ impl Player {
         self
     }
 
+    /// Tells what the configuration file says each renderer plays at most, so that it is sent
+    /// no more than that from the first station on.
+    pub fn with_known_formats(
+        self,
+        formats: std::collections::BTreeMap<String, crate::config::SavedFormat>,
+    ) -> Player {
+        crate::session::seed_format_caps(formats.into_iter().map(|(uuid, f)| {
+            let cap = match (f.rate, f.bits) {
+                (Some(rate), Some(bits)) => Some(crate::stream::pcm::OutputFormat { rate, bits }),
+                _ => None,
+            };
+            (uuid, cap, f.https)
+        }));
+        self
+    }
+
     /// Tells the player about the renderer that was used last (from the configuration file).
     /// Unless a renderer was asked for by name, it is looked for at its saved address first,
     /// which takes a moment where a search takes seconds.
@@ -594,6 +610,20 @@ impl Player {
         let Some(path) = self.config_path.clone() else {
             return;
         };
+        for (uuid, format, https) in crate::session::take_changed_format_caps() {
+            let saved = crate::config::SavedFormat {
+                rate: format.map(|f| f.rate),
+                bits: format.map(|f| f.bits),
+                https,
+            };
+            if let Err(error) = crate::config::save_format(&path, &uuid, &saved) {
+                tracing::debug!(%error, "the configuration could not be written");
+                self.emit(Event::SaveFailed {
+                    what: SaveTarget::Renderer,
+                    error: error.to_string(),
+                });
+            }
+        }
         if let Some(saved) = self.renderer_to_save()
             && let Err(error) = crate::config::save_renderer(&path, &saved)
         {
