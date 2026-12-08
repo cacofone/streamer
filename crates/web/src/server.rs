@@ -2,6 +2,7 @@
 //! for, which goes to the player's loop as a [`Request`].
 
 use std::convert::Infallible;
+use std::path::PathBuf;
 
 use axum::Router;
 use axum::extract::{Path, Query, State};
@@ -39,6 +40,8 @@ pub struct Shared {
     pub requests: mpsc::Sender<Request>,
     pub view: watch::Receiver<View>,
     pub stations: watch::Receiver<Vec<Station>>,
+    /// The folder with the logos that were fetched beforehand.
+    pub logos: PathBuf,
 }
 
 /// The routes.
@@ -84,6 +87,7 @@ pub fn router(shared: Shared) -> Router {
             "/site.webmanifest",
             get(|| async { page(MANIFEST, "application/manifest+json") }),
         )
+        .route("/logos/{name}", get(logo))
         .route("/api/state", get(state))
         .route("/api/events", get(events))
         .route("/api/stations", get(stations))
@@ -124,6 +128,30 @@ fn page(body: &'static str, kind: &'static str) -> Response {
         body,
     )
         .into_response()
+}
+
+/// A logo from the folder of logos. Only the names that `view::logo_file` makes are served.
+async fn logo(State(shared): State<Shared>, Path(name): Path<String>) -> Response {
+    let valid = name.strip_suffix(".jpg").is_some_and(|hash| {
+        hash.len() == 16
+            && hash
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    });
+    if !valid {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match tokio::fs::read(shared.logos.join(&name)).await {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, "image/jpeg"),
+                (header::CACHE_CONTROL, "public, max-age=86400"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn state(State(shared): State<Shared>) -> Response {
@@ -244,6 +272,7 @@ mod tests {
                 requests,
                 view,
                 stations,
+                logos: PathBuf::new(),
             }),
             received,
         )
@@ -263,6 +292,23 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert!(body(response).await.contains("<title>"));
+    }
+
+    #[tokio::test]
+    async fn a_fetched_logo_is_served_and_nothing_else_is() {
+        let (app, _) = app();
+        for path in [
+            "/logos/0123456789abcdef.jpg",
+            "/logos/..%2Fsecret",
+            "/logos/x.jpg",
+        ] {
+            let response = app
+                .clone()
+                .oneshot(HttpRequest::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        }
     }
 
     #[tokio::test]
@@ -334,6 +380,7 @@ mod tests {
             requests,
             view,
             stations,
+            logos: PathBuf::new(),
         });
         let response = app
             .oneshot(
@@ -361,6 +408,7 @@ mod tests {
             requests,
             view,
             stations,
+            logos: PathBuf::new(),
         });
         let names = |uri: &'static str| {
             let app = app.clone();

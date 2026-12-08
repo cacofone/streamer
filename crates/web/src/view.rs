@@ -7,6 +7,22 @@ use streamer_core::playlist::Station;
 use streamer_core::stream::live::LiveStatus;
 use streamer_core::upnp::TransportState;
 
+/// The name of the file a logo is kept in (`<hash>.jpg`), which `scripts/fetch-logos.py` makes:
+/// the 64-bit FNV-1a hash of the logo's address, so that the page never needs the address itself.
+fn logo_file(url: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in url.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}.jpg")
+}
+
+/// Where the page asks for a logo: this server, never the site the playlist names.
+fn local_logo(url: &str) -> String {
+    format!("/logos/{}", logo_file(url))
+}
+
 /// Everything the page shows, but the stations (see [`StationRow`]), which change only when a
 /// check records something: `stations_rev` says when to fetch them again.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -200,7 +216,7 @@ fn now(player: &Player) -> Now {
         let station = player.stations().iter().find(|s| s.name == name);
         now.phase = "loading";
         now.title = Some(name.to_string());
-        now.logo = station.and_then(|s| s.logo.clone());
+        now.logo = station.and_then(|s| s.logo.as_deref()).map(local_logo);
         now.quality = station.and_then(|s| s.description.clone());
         now.container = station.and_then(|s| s.container.clone());
         return now;
@@ -268,7 +284,8 @@ fn now(player: &Player) -> Now {
         .station_url
         .as_deref()
         .and_then(|url| streamer_core::playlist::find_by_url(player.stations(), url))
-        .and_then(|s| s.logo.clone());
+        .and_then(|s| s.logo.as_deref())
+        .map(local_logo);
     now.stream = if player.session().is_some() {
         playing.station_url.clone()
     } else {
@@ -344,7 +361,7 @@ impl StationRow {
             index,
             name: station.name.clone(),
             url: station.url.clone(),
-            logo: station.logo.clone(),
+            logo: station.logo.as_deref().map(local_logo),
             format: format.to_string(),
             rate: rate.to_string(),
             container,
@@ -437,7 +454,10 @@ mod tests {
             ..Playing::default()
         });
         let view = View::of(&player, &Extras::default());
-        assert_eq!(view.now.logo, jazz.logo);
+        assert_eq!(
+            view.now.logo.as_deref(),
+            Some(local_logo("http://example.org/jazz.png").as_str())
+        );
     }
 
     #[test]

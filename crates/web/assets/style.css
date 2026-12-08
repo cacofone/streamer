@@ -178,14 +178,19 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .art {
   --hue: 220; /* set from the station's name by the page */
   position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: 10px;
+  background: var(--surface-3);
+}
+/* the colour of a station without a logo is a tile inside the same gray frame that a logo has */
+.art::before {
+  content: ""; position: absolute; inset: 7%; border-radius: 8px;
   background: linear-gradient(135deg, hsl(var(--hue) 62% 42%), hsl(calc(var(--hue) + 40) 66% 28%));
 }
-.art .initials { font-size: 34px; font-weight: 800; color: rgb(255 255 255 / .85); letter-spacing: -.02em; }
+.art.has-logo::before { display: none; }
+.art .initials { position: relative; font-size: 34px; font-weight: 800; color: rgb(255 255 255 / .85); letter-spacing: -.02em; }
 /* the logo sits a little inside its tile, so it is smaller than the tile and the card */
 .art img { position: absolute; inset: 7%; width: 86%; height: 86%; border-radius: 8px; object-fit: cover; opacity: 0; transition: opacity .3s; }
 .art img.loaded { opacity: 1; }
 .art.has-logo .initials { visibility: hidden; }
-.art.has-logo { background: var(--surface-3); }
 .card .play {
   position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
   color: var(--brand-ink); background: color-mix(in srgb, var(--brand) 78%, transparent);

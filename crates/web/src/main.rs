@@ -44,6 +44,11 @@ struct Args {
     #[arg(long, short, value_name = "NAME_OR_UUID")]
     device: Option<String>,
 
+    /// The folder with the station logos, which `scripts/fetch-logos.py` fetches beforehand: the
+    /// page never loads a logo from another site
+    #[arg(long, value_name = "DIR", default_value = "stations/logos")]
+    logos: PathBuf,
+
     /// The configuration file, which keeps the renderer that was used last so that the next start
     /// does not have to search for it (default: the user's configuration folder of the system)
     #[arg(long, value_name = "FILE")]
@@ -187,6 +192,7 @@ async fn main() -> ExitCode {
         requests,
         view,
         stations,
+        logos: args.logos.clone(),
     });
     let address = listener.local_addr().unwrap_or(args.listen);
     for url in page_urls(address) {
