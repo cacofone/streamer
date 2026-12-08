@@ -22,6 +22,9 @@
   --warn: #e6b94f;
   --bad: #ef7b72;
   --radius: 14px;
+  /* every pill (search, buttons, switches) has this height and this rounding */
+  --pill-h: 42px;
+  --pill-radius: 999px;
   --side: 250px;
   --player: 100px;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -121,8 +124,8 @@ button:disabled { opacity: .4; cursor: default; }
 .tools { flex: 1; min-width: 0; max-width: 640px; display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
 .tools-row { display: flex; align-items: center; gap: 10px; width: 100%; }
 .search {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 42px;
-  background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); border-radius: 999px; color: var(--muted);
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 14px; height: var(--pill-h);
+  background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); border-radius: var(--pill-radius); color: var(--muted);
 }
 .search:focus-within { border-color: var(--accent); color: var(--text); }
 .search input { flex: 1; min-width: 0; height: 100%; font: inherit; color: var(--text); background: none; border: 0; outline: 0; }
@@ -130,19 +133,19 @@ button:disabled { opacity: .4; cursor: default; }
 kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
 .search:focus-within kbd { display: none; }
 .pill-btn {
-  display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px; border-radius: 999px; white-space: nowrap; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 8px; height: var(--pill-h); padding: 0 16px; border-radius: var(--pill-radius); white-space: nowrap; font-weight: 600;
   background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line);
 }
 .pill-btn:hover:not(:disabled) { border-color: var(--muted); }
-.pill-btn.solid { align-self: flex-start; height: 36px; color: var(--brand-ink); border: 0; background: var(--brand); transition: box-shadow .25s ease; }
+.pill-btn.solid { align-self: flex-start; color: var(--brand-ink); border: 0; background: var(--brand); transition: box-shadow .25s ease; }
 .pill-btn.solid:hover:not(:disabled) { box-shadow: var(--inner-glow); }
 .pill-btn svg { width: 16px; height: 16px; }
 /* the theme switch in the sidebar: three equal buttons, each with its icon and word */
 .seg.theme { margin: 0 2px; }
-.seg.theme button { flex: 1; width: auto; height: 32px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
+.seg.theme button { flex: 1; width: auto; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
 .seg.theme svg { width: 14px; height: 14px; }
-.seg { display: flex; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); }
-.seg button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; color: var(--muted); }
+.seg { display: flex; padding: 3px; border-radius: var(--pill-radius); background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); }
+.seg button { display: grid; place-items: center; width: 38px; height: calc(var(--pill-h) - 8px); border-radius: var(--pill-radius); color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 .content { --gutter: 28px; position: relative; padding: 4px var(--gutter) 40px; }
 .heading { display: flex; align-items: baseline; gap: 12px; margin: 14px 0 14px; }
@@ -158,7 +161,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .callout p { color: var(--muted); margin-top: 2px; }
 .pick-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .pick-list button {
-  display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; font-weight: 600;
+  display: flex; align-items: center; gap: 8px; min-height: var(--pill-h); padding: 0 16px; border-radius: var(--pill-radius); font-weight: 600;
   background: var(--surface-3); border: 1px solid var(--line);
 }
 .pick-list button:hover { border-color: var(--accent); }
@@ -449,7 +452,6 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
   /* the layout switch stays next to the search; the keyboard hint does not */
   kbd { display: none; }
-  .seg button { width: 38px; height: 38px; }
   /* the list on a phone: the logo, the name, the quality and the check mark */
   .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 108px 30px; column-gap: 12px; }
   .list-head { min-height: 44px; }
