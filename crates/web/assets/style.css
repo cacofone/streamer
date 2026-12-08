@@ -188,15 +188,44 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .art.has-logo { background: var(--surface-3); }
 .card .play {
   position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
-  color: var(--brand-ink); background: var(--brand);
-  opacity: 0; transition: opacity .5s ease;
+  color: var(--brand-ink); background: color-mix(in srgb, var(--brand) 78%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  /* a soft shadow lifts the button off the logo */
+  box-shadow: 0 5px 14px rgb(0 0 0 / .4);
+  opacity: 0; transition: opacity .5s ease, background-color .5s ease;
 }
 .card.picked .play { opacity: 1; }
 @media (hover: hover) { .card:hover .play, .card:focus-within .play { opacity: 1; } }
-/* the logo dims under the play button, so that the button is easy to see */
-.art::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / .5); opacity: 0; transition: opacity .5s ease; pointer-events: none; }
+/* under the pointer it becomes the same solid orange button with a white triangle as the one in the player bar */
+@media (hover: hover) {
+  .card .play:hover { background: var(--brand); }
+  .card .play svg { transition: opacity .5s ease; }
+  .card .play:hover svg { opacity: 1; }
+}
+/* the logo dims a little everywhere and more behind the two buttons, so that they stand out over a
+   light logo too, while the logo can still be recognised */
+.art::after {
+  content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .5s ease; pointer-events: none;
+  background:
+    radial-gradient(circle at calc(100% - 26px) calc(100% - 26px), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) 24px, transparent 80px),
+    radial-gradient(circle at 21px 21px, rgb(0 0 0 / .32) 0, rgb(0 0 0 / .32) 18px, transparent 60px),
+    rgb(0 0 0 / .2);
+}
 .card.picked .art::after, .card.playing .art::after { opacity: 1; }
 @media (hover: hover) { .card:hover .art::after, .card:focus-within .art::after { opacity: 1; } }
+/* the playing card has no check badge until it is hovered or picked, so it needs no dimming in that corner either */
+.grid:not(.list) .card.playing:not(.picked) .art::after {
+  background: radial-gradient(circle at calc(100% - 26px) calc(100% - 26px), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) 24px, transparent 80px), rgb(0 0 0 / .2);
+}
+@media (hover: hover) {
+  .grid:not(.list) .card.playing:hover .art::after, .grid:not(.list) .card.playing:focus-within .art::after {
+    background:
+      radial-gradient(circle at calc(100% - 26px) calc(100% - 26px), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) 24px, transparent 80px),
+      radial-gradient(circle at 21px 21px, rgb(0 0 0 / .32) 0, rgb(0 0 0 / .32) 18px, transparent 60px),
+      rgb(0 0 0 / .2);
+  }
+}
+.card .play svg { width: 22px; height: 22px; opacity: .8; } /* the whole triangle is see-through, not just its fill, so no outline shows */
 .card .play, .eq { z-index: 1; }
 /* the station that plays has nothing to start: it shows the equaliser instead */
 .card.playing .play { display: none; }
@@ -207,19 +236,24 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .res.hi { color: var(--accent); }
 .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .check {
-  position: absolute; top: 18px; left: 18px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-  color: #fff; background: rgb(0 0 0 / .55); backdrop-filter: blur(6px); opacity: 0; transition: opacity .5s ease, background-color .5s ease;
+  position: absolute; top: 26px; left: 26px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  color: #fff; background: rgb(255 255 255 / .26); backdrop-filter: blur(8px); box-shadow: 0 3px 10px rgb(0 0 0 / .3); opacity: 0; transition: opacity .5s ease, background-color .5s ease;
 }
 .card .check svg { width: 16px; height: 16px; }
 .card.picked .check, .card .check:focus-visible { opacity: 1; }
 @media (hover: hover) { .card:hover .check { opacity: 1; } }
-.card .check:hover { background: rgb(0 0 0 / .8); }
+.card .check:hover { background: rgb(255 255 255 / .4); }
 
-/* it takes the place of the play button, which the playing station does not have: the C is as big as that button */
-.eq { position: absolute; right: 3px; bottom: 3px; display: none; }
-.card.playing .eq { display: block; }
+/* it takes the place of the play button, which the playing station does not have: a round disc of the same size
+   and place, frosted orange like the play button, with the C inside it in the same see-through white */
+.eq {
+  position: absolute; right: 8px; bottom: 8px; display: none; place-items: center; overflow: hidden;
+  width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, var(--brand) 78%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 5px 14px rgb(0 0 0 / .4);
+}
+.card.playing .eq { display: grid; }
 /* the streaming sign: the logo, with the wave inside the C running left to right while the station plays */
-.eq svg { display: block; width: 45px; height: 45px; color: var(--accent); }
+.eq svg { display: block; width: 30px; height: 30px; color: var(--brand-ink); opacity: .8; }
 /* the wave runs from left to right, and a copy of it follows, so that it does not end */
 body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear infinite; }
 @keyframes logo-wave { from { transform: translateX(0); } to { transform: translateX(490px); } }
@@ -250,8 +284,9 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
 .grid.list .art { width: 48px; }
 .grid.list .art .initials { font-size: 16px; }
 .grid.list .card .play { inset: 0; margin: auto; width: 32px; height: 32px; }
-.grid.list .card .eq { left: 50%; right: auto; bottom: 50%; transform: translate(-50%, 50%); }
-.grid.list .card .eq svg { width: 40px; height: 40px; }
+.grid.list .art::after { background: rgb(0 0 0 / .5); }
+.grid.list .card .eq { inset: 0; margin: auto; width: 32px; height: 32px; }
+.grid.list .card .eq svg { width: 27px; height: 27px; }
 .grid.list .meta { display: contents; }
 .grid.list .name { -webkit-line-clamp: 1; }
 .grid.list .sub { display: none; }
@@ -259,7 +294,7 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
 .grid.list .c-kbps { font-variant-numeric: tabular-nums; }
 .grid.list .c-info { color: var(--text); }
 .grid.list .cell.hi { color: var(--accent); }
-.grid.list .card .check { position: static; opacity: .6; width: 30px; color: var(--text); background: var(--surface-3); }
+.grid.list .card .check { box-shadow: none; position: static; opacity: .6; width: 30px; color: var(--text); background: var(--surface-3); }
 @media (hover: hover) { .grid.list .card:hover .check { opacity: 1; } }
 .grid.list .card.picked .check { opacity: 1; }
 @media (max-width: 1000px) {
@@ -444,15 +479,17 @@ body.is-playing .card.playing .eq .logo-wave { animation: logo-wave 1.6s linear 
 /* on a touch screen a tap picks a station (the highlight and its play button) and the play button starts it */
 @media (pointer: coarse) {
   .card .play, .grid.list .card .play { width: 40px; height: 40px; }
-  .eq svg { width: 50px; height: 50px; }
-  .grid.list .card .eq svg { width: 50px; height: 50px; }
+  .eq { width: 40px; height: 40px; }
+  .eq svg { width: 34px; height: 34px; }
+  .grid.list .card .eq { width: 40px; height: 40px; }
+  .grid.list .card .eq svg { width: 34px; height: 34px; }
 }
 /* on a touch screen a pressed button flashes the accent colour and fades back, with no other movement */
 @media (pointer: coarse) {
   .meters .icon-btn.small, .transport #stop, .card .play { transition: background-color .4s ease, opacity .5s ease; }
   .meters .icon-btn.small:active:not(:disabled), .transport #stop:active:not(:disabled) { background: var(--accent); transition-duration: .05s; }
   /* the orange play button turns light and back to orange */
-  .card .play:active { background: var(--brand-glow); transition-duration: .05s; }
+  .card .play:active { background: color-mix(in srgb, var(--brand-glow) 85%, transparent); transition-duration: .05s; }
 }
 @media (pointer: coarse) and (max-width: 760px) {
   :root { --player: 169px; }

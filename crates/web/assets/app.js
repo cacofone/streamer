@@ -361,7 +361,6 @@ function card(station) {
   article.className = "card";
   article.dataset.index = station.index;
   article.dataset.url = station.url;
-  article.title = station.url;
 
   const art = document.createElement("div");
   art.className = "art";

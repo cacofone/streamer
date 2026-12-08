@@ -34,6 +34,8 @@ Pass options after `--`, for example `mise run install-cli -- --prefix /opt/stre
 
 `mise run test-cli -- --live` additionally runs a real `streamer discover` on your network and asks you to confirm that your devices show up. It is for manual checks and never runs in CI.
 
+The web interface has no install script: run it with `mise run web` (or `cargo run -p cacofone-streamer-web --`, from the repository root) and open `http://127.0.0.1:8080/`. Its page (`crates/web/assets/`) is built into the program, so restart it after a change to those files. The README has the details.
+
 The default install location is `~/.local/bin` on macOS and Linux and `%LOCALAPPDATA%\Programs\cacofone-streamer\bin` on Windows. The scripts never change your `PATH`. They only remove binaries that they installed themselves.
 
 The shared implementation is in `scripts/`; the folders `crates/*/bin/` hold thin wrappers per crate. Keep each `.sh` and its `.bat` twin behaving the same. `.bat` files must keep CRLF line endings (`.gitattributes` takes care of this).

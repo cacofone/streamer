@@ -125,6 +125,36 @@ Switching: when a station plays and you start another, the new one is fetched an
 
 Keys: `enter` plays the selected station (on the station that is already playing it does nothing, and the status line says so), `p` pauses what plays and resumes what is paused (the key hints at the bottom say which), `s` stops, `+` and `-` change the volume, `m` mutes, `/` filters the stations, `c` checks the selected station's stream and `C` checks all of them (in the background, and the result is written into the playlist, as with `streamer check --update`), `d` lists the renderers found so far and chooses another (the program looks for renderers in the background after it starts and again every minute, keeps what it finds, and searches once more while the list is open), `r` searches again from scratch, `q` quits. It reads the same playlist as the CLI (`--playlist <file>`).
 
+## Web interface
+
+The same player in a browser: search and sort the stations, play one on a speaker of your network, and watch the player bar (state, buffer, the next station while it loads, volume). It works on a computer and on a phone.
+
+```sh
+mise run web                                 # http://127.0.0.1:8080/, from this computer only
+mise run web -- --listen 0.0.0.0:8080        # also from other devices of the network (your phone)
+cargo run -p cacofone-streamer-web --        # the same, without mise
+```
+
+Run it from the root of the repository: the default playlist, `stations/cacofone-hifi-radio.m3u`, is a relative path (use `--playlist <FILE>` for another one). When it listens on every address, it prints the addresses to open, such as `http://192.168.0.20:8080/ (wlp3s0)`. The assets of the page are inside the program, so a change to them needs a new build.
+
+What you need:
+
+- A speaker or receiver that plays DLNA/UPnP, on the same network as this computer. The page lists what it finds in the sidebar (the speaker list searches again with the refresh button).
+- The computer fetches and decodes every station and serves it to the speaker at `http://<this computer>:49173/stream.wav` (see [How a station reaches the renderer](#how-a-station-reaches-the-renderer)), so its firewall has to let the speaker connect to that port, and it has to stay on while a station plays.
+
+**There is no login.** Anyone who can open the page can control playback, so listen on `0.0.0.0` only on a network that you trust.
+
+Options (`streamer-web --help` has the full list): `--listen <ADDRESS>`, `--device <NAME_OR_UUID>` (use this speaker without asking), `--playlist <FILE>`, `--config <FILE>` (the same file as the terminal UI, see Configuration), `--no-autoplay` (do not start the last station at launch), `--buffer <SECONDS>`, `--no-direct`, `--handoff gapless|fresh|off`, and `--log <FILE>` (write what the program does, for finding problems).
+
+To check that it works:
+
+1. Open the page. The sidebar shows the speakers that were found: pick one.
+2. Pick a station (click or tap it), then press the play button that appears on it.
+3. The player bar shows Loading, then Playing with the buffer filling, and the station that plays gets the moving C on its logo.
+4. Try the volume (the − and + buttons, or drag the bar), pause and stop.
+
+On a phone, open one of the printed addresses. The list is the first view; tap a station to pick it and its play button to start it. A station that is picked and not played is let go after a few seconds.
+
 ## Install from source
 
 ```sh
