@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 /// the layers before its own, and itself.
 const LAYERS: &[&[&str]] = &[
     &["logos", "playlist", "ssdp", "stream"],
-    &["upnp", "check"],
+    &["upnp", "check", "formats"],
     &["renderer"],
     &["session", "config"],
     &["player"],

@@ -24,14 +24,14 @@
 //! reports (see [`crate::stream::lag`]), so a front end can change its display at the moment the
 //! listener hears the new station.
 
-use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::task::JoinHandle;
 
+use crate::formats::{FormatCaps, below, lower_step, step_for};
 use crate::playlist::Station;
 use crate::renderer::{PlayError, Renderer};
 use crate::stream::StreamError;
@@ -120,6 +120,14 @@ pub struct Switched {
     pub lag_samples: usize,
     /// When the new station is heard.
     pub heard_at: Instant,
+}
+
+/// What a session writes down about its renderer as it goes: who it is, and the memory that
+/// keeps what is found out.
+#[derive(Clone)]
+struct Learning {
+    uuid: String,
+    caps: FormatCaps,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -213,150 +221,13 @@ pub fn wav_mime(sink: &[String]) -> &'static str {
     }
 }
 
-/// What was found out about a renderer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Learned {
-    /// The best format it plays; none is known.
-    cap: Option<OutputFormat>,
-    /// Whether it plays an `https` address it is given.
-    https: bool,
-}
-
-impl Default for Learned {
-    fn default() -> Learned {
-        Learned {
-            cap: None,
-            https: true,
-        }
-    }
-}
-
-/// What each renderer (by its uuid) was found to take, and which of these are new.
-#[derive(Default)]
-struct Caps {
-    known: HashMap<String, Learned>,
-    changed: Vec<String>,
-}
-
-fn caps() -> &'static Mutex<Caps> {
-    static CAPS: OnceLock<Mutex<Caps>> = OnceLock::new();
-    CAPS.get_or_init(Mutex::default)
-}
-
-/// Tells what the configuration file says renderers take (renderer uuid, the best format that
-/// is known, whether `https` addresses are played).
-pub fn seed_format_caps(known: impl IntoIterator<Item = (String, Option<OutputFormat>, bool)>) {
-    lock(caps()).known.extend(
-        known
-            .into_iter()
-            .map(|(uuid, cap, https)| (uuid, Learned { cap, https })),
-    );
-}
-
-/// What was found out since the last call, to be written to the configuration file.
-pub fn take_changed_format_caps() -> Vec<(String, Option<OutputFormat>, bool)> {
-    let mut caps = lock(caps());
-    let changed = std::mem::take(&mut caps.changed);
-    changed
-        .into_iter()
-        .filter_map(|uuid| caps.known.get(&uuid).map(|l| (uuid, l.cap, l.https)))
-        .collect()
-}
-
-/// What a renderer is known to play at most.
-fn format_cap(uuid: &str) -> Option<OutputFormat> {
-    lock(caps()).known.get(uuid).and_then(|l| l.cap)
-}
-
-/// The limit that was found for a renderer, to be shown: the best format it was found to take, when that is less
-/// than the best there is.
-pub fn format_limit(uuid: &str) -> Option<OutputFormat> {
-    format_cap(uuid)
-}
-
-/// Forgets the limit that was found for a renderer: the next start tries the best format again. It is written to
-/// the configuration file with the other changes (see [`take_changed_format_caps`]).
-pub fn forget_format_limit(uuid: &str) {
-    let mut caps = lock(caps());
-    if let Some(old) = caps.known.get(uuid).copied()
-        && old.cap.is_some()
-    {
-        caps.known
-            .insert(uuid.to_string(), Learned { cap: None, ..old });
-        caps.changed.push(uuid.to_string());
-    }
-}
-
-/// Whether a renderer is thought to play an `https` address that it is given.
-fn takes_https(uuid: &str) -> bool {
-    lock(caps()).known.get(uuid).is_none_or(|l| l.https)
-}
-
-/// Records that a renderer plays `cap` at most, if that is less than what is known.
-fn learn_cap(uuid: &str, cap: OutputFormat) -> OutputFormat {
-    let mut caps = lock(caps());
-    let old = caps.known.get(uuid).copied().unwrap_or_default();
-    let merged = match old.cap {
-        Some(old) => OutputFormat {
-            rate: old.rate.min(cap.rate),
-            bits: old.bits.min(cap.bits),
-        },
-        None => cap,
-    };
-    if old.cap != Some(merged) {
-        caps.known.insert(
-            uuid.to_string(),
-            Learned {
-                cap: Some(merged),
-                ..old
-            },
-        );
-        caps.changed.push(uuid.to_string());
-    }
-    merged
-}
-
-/// Records that a renderer does not play an `https` address that it is given.
-fn learn_no_https(uuid: &str) {
-    let mut caps = lock(caps());
-    let old = caps.known.get(uuid).copied().unwrap_or_default();
-    if old.https {
-        caps.known.insert(
-            uuid.to_string(),
-            Learned {
-                https: false,
-                ..old
-            },
-        );
-        caps.changed.push(uuid.to_string());
-    }
-}
-
-/// The step of [`OutputFormat::LADDER`] to start at for a renderer with this cap.
-fn step_for(cap: Option<OutputFormat>) -> usize {
-    cap.map_or(0, |cap| {
-        OutputFormat::LADDER
-            .iter()
-            .position(|l| l.rate <= cap.rate && l.bits <= cap.bits)
-            .unwrap_or(OutputFormat::LADDER.len() - 1)
-    })
-}
-
-/// The best format on the ladder that is lower than `format` in rate or in depth.
-fn below(format: OutputFormat) -> Option<OutputFormat> {
-    OutputFormat::LADDER
-        .iter()
-        .copied()
-        .find(|l| l.rate < format.rate || l.bits < format.bits)
-}
-
 /// A renderer that closes its connection within seconds of getting it, without ever having
 /// played, does not take the format that it was sent: from then on it is sent less. The cap is
-/// kept for the next start (see [`take_changed_format_caps`]).
+/// kept for the next start (see [`FormatCaps::take_changed`]).
 async fn watch_format(
     meter: Meter,
     transport: AvTransport,
-    uuid: String,
+    learning: Learning,
     cap: Arc<Mutex<OutputFormat>>,
 ) {
     const SETTLED: Duration = Duration::from_secs(8);
@@ -388,19 +259,10 @@ async fn watch_format(
             continue;
         }
         let Some(lower) = below(format) else { continue };
-        let merged = learn_cap(&uuid, lower);
+        let merged = learning.caps.learn_cap(&learning.uuid, lower);
         *lock(&cap) = merged;
         tracing::debug!(format = %format.label(), cap = %merged.label(), "session: the renderer dropped the stream without playing it: it is sent less from now on");
     }
-}
-
-/// The step to try after `step` did not work, which sent `sent`: the first one below that changes
-/// what is sent. None when `sent` is as low as the ladder goes.
-fn lower_step(step: usize, sent: OutputFormat) -> Option<usize> {
-    (step + 1..OutputFormat::LADDER.len()).find(|&i| {
-        let next = OutputFormat::LADDER[i];
-        next.rate < sent.rate || next.bits < sent.bits
-    })
 }
 
 /// Whether a renderer says it plays WAV (or does not say what it plays).
@@ -418,13 +280,13 @@ impl Renderer {
     /// Whether the renderer plays this station's stream as it is: the playlist says what the
     /// stream is, and the renderer lists a type for it. A station whose container is not known
     /// is not played directly.
-    pub async fn plays_directly(&self, station: &Station) -> bool {
+    pub async fn plays_directly(&self, station: &Station, caps: &FormatCaps) -> bool {
         let container = Container::from_label(station.container.as_deref().unwrap_or(""));
         if container == Container::Unknown {
             return false;
         }
         // a renderer that has refused an https address is not asked again
-        if station.url.starts_with("https:") && !takes_https(&self.uuid) {
+        if station.url.starts_with("https:") && !caps.takes_https(&self.uuid) {
             return false;
         }
         let sink = self.supported_types().await;
@@ -436,7 +298,7 @@ impl Renderer {
 
     /// Gives the renderer the station's own address, with its name and logo, and plays it. The
     /// renderer fetches the stream itself.
-    pub async fn play_direct(&self, station: &Station) -> Result<(), PlayError> {
+    pub async fn play_direct(&self, station: &Station, caps: &FormatCaps) -> Result<(), PlayError> {
         let container = Container::from_label(station.container.as_deref().unwrap_or(""));
         let meta = StreamMeta {
             station: &station.name,
@@ -457,7 +319,7 @@ impl Renderer {
                 && matches!(error, ControlError::Fault { code: 716, .. })
             {
                 tracing::debug!("session: the renderer does not play an https address itself");
-                learn_no_https(&self.uuid);
+                caps.learn_no_https(&self.uuid);
             }
             return Err(error.into());
         }
@@ -476,6 +338,7 @@ impl Renderer {
         &self,
         station: &Station,
         options: &PcmOptions,
+        caps: &FormatCaps,
         on_loading: &(dyn Fn(Arc<Live>) + Sync),
     ) -> Result<PcmSession, PlayError> {
         let sink = self.supported_types().await;
@@ -498,7 +361,7 @@ impl Renderer {
         // is remembered for this renderer.
         // a renderer that is still stuck on an earlier stream would refuse this one as busy
         self.transport.release().await;
-        let mut step = step_for(format_cap(&self.uuid));
+        let mut step = step_for(caps.limit(&self.uuid));
         loop {
             let max_format = OutputFormat::LADDER[step];
             // A station is sent in its own format, because each connection has a header of its
@@ -547,14 +410,17 @@ impl Renderer {
                         named,
                         song,
                         max_format,
-                        self.uuid.clone(),
+                        Learning {
+                            uuid: self.uuid.clone(),
+                            caps: caps.clone(),
+                        },
                     ));
                 }
                 (Err(error), Some(next)) => {
                     tracing::debug!(%error, from = %format.label(), "player: the renderer would not play this format: trying a lower one");
                     drop(relay);
                     tokio::time::sleep(Duration::from_secs(1)).await;
-                    learn_cap(&self.uuid, OutputFormat::LADDER[next]);
+                    caps.learn_cap(&self.uuid, OutputFormat::LADDER[next]);
                     step = next;
                 }
                 (Err(error), None) => return Err(error.into()),
@@ -647,7 +513,7 @@ impl PcmSession {
         named: Named,
         song: Option<TrackInfo>,
         max_format: OutputFormat,
-        uuid: String,
+        learning: Learning,
     ) -> PcmSession {
         let max_format = Arc::new(Mutex::new(max_format));
         let lag = Arc::new(Mutex::new(LagTracker::new()));
@@ -672,7 +538,7 @@ impl PcmSession {
         tasks.push(tokio::spawn(watch_format(
             relay.meter(),
             transport.clone(),
-            uuid,
+            learning,
             Arc::clone(&max_format),
         )));
         PcmSession {
@@ -721,7 +587,10 @@ impl PcmSession {
             Named::generic(OutputFormat::HI_RES, "audio/wav"),
             None,
             OutputFormat::HI_RES,
-            String::new(),
+            Learning {
+                uuid: String::new(),
+                caps: FormatCaps::new(),
+            },
         )
     }
 
@@ -982,82 +851,6 @@ mod tests {
         for types in [&["audio/wav", "audio/x-wav"][..], &["audio/wav"], &[]] {
             assert_eq!(wav_mime(&sink(types)), "audio/wav", "{types:?}");
         }
-    }
-
-    #[test]
-    fn a_limit_that_was_found_can_be_forgotten_and_the_file_is_told() {
-        let uuid = "forget-test-renderer";
-        let limit = OutputFormat {
-            rate: 48_000,
-            bits: 24,
-        };
-        learn_cap(uuid, limit);
-        assert_eq!(format_limit(uuid), Some(limit));
-        lock(caps()).changed.clear();
-        forget_format_limit(uuid);
-        assert_eq!(format_limit(uuid), None);
-        assert_eq!(step_for(format_limit(uuid)), 0);
-        let changed: Vec<_> = take_changed_format_caps()
-            .into_iter()
-            .filter(|(id, ..)| id == uuid)
-            .collect();
-        assert_eq!(changed, vec![(uuid.to_string(), None, true)]);
-        // nothing is written when there was no limit
-        forget_format_limit(uuid);
-        assert!(take_changed_format_caps().iter().all(|(id, ..)| id != uuid));
-    }
-
-    #[test]
-    fn a_renderer_with_a_cap_starts_at_the_best_step_it_takes() {
-        let cap = |rate, bits| Some(OutputFormat { rate, bits });
-        assert_eq!(step_for(None), 0);
-        assert_eq!(step_for(cap(48_000, 16)), 3);
-        assert_eq!(step_for(cap(96_000, 24)), 1);
-        assert_eq!(step_for(cap(44_100, 16)), 4);
-        // what the ladder does not hold is taken down to the step below it
-        assert_eq!(step_for(cap(48_000, 24)), 2);
-    }
-
-    #[test]
-    fn what_is_learned_about_a_renderer_only_goes_down_and_is_reported_once() {
-        let uuid = "test-learned-renderer";
-        assert_eq!(format_cap(uuid), None);
-        let first = learn_cap(uuid, OutputFormat::LADDER[1]);
-        assert_eq!(first, OutputFormat::LADDER[1]);
-        // a higher cap does not raise it
-        assert_eq!(learn_cap(uuid, OutputFormat::LADDER[0]), first);
-        let lower = learn_cap(uuid, OutputFormat::LADDER[3]);
-        assert_eq!(lower, OutputFormat::LADDER[3]);
-        let changed = take_changed_format_caps();
-        assert!(changed.contains(&(uuid.to_string(), Some(OutputFormat::LADDER[3]), true)));
-        assert!(take_changed_format_caps().iter().all(|(u, _, _)| u != uuid));
-        assert_eq!(below(OutputFormat::HI_RES), Some(OutputFormat::LADDER[1]));
-        assert_eq!(below(OutputFormat::LADDER[4]), None);
-    }
-
-    #[test]
-    fn a_renderer_that_refused_an_https_address_is_not_asked_again_and_it_is_kept() {
-        let uuid = "test-https-renderer";
-        assert!(takes_https(uuid));
-        learn_no_https(uuid);
-        assert!(!takes_https(uuid));
-        // the format found later does not bring it back
-        learn_cap(uuid, OutputFormat::LADDER[3]);
-        assert!(!takes_https(uuid));
-        let changed = take_changed_format_caps();
-        assert!(changed.contains(&(uuid.to_string(), Some(OutputFormat::LADDER[3]), false)));
-    }
-
-    #[test]
-    fn the_format_steps_down_only_where_it_changes_what_is_sent() {
-        let hi = OutputFormat::HI_RES;
-        // from 24/192: 24/96 is next
-        assert_eq!(lower_step(0, hi), Some(1));
-        // a 16-bit/44.1 station has nothing below it
-        assert_eq!(lower_step(0, OutputFormat::LADDER[4]), None);
-        // a 16-bit/48 station does not change at 24/48, but at 44.1 kHz
-        assert_eq!(lower_step(0, OutputFormat::LADDER[3]), Some(4));
-        assert_eq!(lower_step(4, OutputFormat::LADDER[4]), None);
     }
 
     #[test]

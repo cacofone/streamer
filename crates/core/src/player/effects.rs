@@ -10,6 +10,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
 
 use crate::check::{self, CheckOptions, check_stations, today};
+use crate::formats::FormatCaps;
 use crate::playlist::{self, Station};
 use crate::renderer::{self, Renderer, discover_renderers};
 use crate::session::{PcmOptions, PcmSession};
@@ -72,6 +73,8 @@ pub struct Effects {
     /// The playlist file, where checks record what they find.
     playlist: PathBuf,
     options: PcmOptions,
+    /// What the renderers are found to take: the player's memory, shared.
+    caps: FormatCaps,
     /// An automatic start, which may be waiting to try again.
     autoplay: Option<JoinHandle<()>>,
     ticker: tokio::time::Interval,
@@ -90,6 +93,7 @@ impl Effects {
             stations: Arc::new(player.stations().to_vec()),
             playlist,
             options,
+            caps: player.format_caps(),
             autoplay: None,
             ticker,
         }
@@ -113,6 +117,7 @@ impl Effects {
                 &self.stations,
                 &self.playlist,
                 self.options,
+                &self.caps,
                 &self.tx,
             );
             if is_auto {
@@ -165,9 +170,11 @@ fn spawn(
     stations: &Arc<Vec<Station>>,
     playlist: &std::path::Path,
     options: PcmOptions,
+    caps: &FormatCaps,
     tx: &UnboundedSender<Msg>,
 ) -> Option<tokio::task::JoinHandle<()>> {
     let tx = tx.clone();
+    let caps = caps.clone();
     if command == Command::CancelSwitch {
         // nothing to run: the player gave the station up, and a start that waits to try again
         // has been taken back by `Effects::run`
@@ -211,6 +218,7 @@ fn spawn(
                 session: session.as_ref(),
             },
             options,
+            &caps,
             &tx,
         )
         .await;
@@ -267,13 +275,14 @@ async fn start_station(
     renderer: &Renderer,
     station: &Station,
     options: &PcmOptions,
+    caps: &FormatCaps,
     playing: Option<&Arc<PcmSession>>,
     events: &UnboundedSender<Msg>,
 ) -> Result<Msg, renderer::PlayError> {
     // A station that the renderer plays as it is, is given to it. If it will not start it, the
     // stream goes through this computer instead.
-    if options.direct && renderer.plays_directly(station).await {
-        match renderer.play_direct(station).await {
+    if options.direct && renderer.plays_directly(station, caps).await {
+        match renderer.play_direct(station, caps).await {
             Ok(()) => {
                 return Ok(Msg::PlayingDirect {
                     station: station.name.clone(),
@@ -301,7 +310,9 @@ async fn start_station(
             })
         }
         None => {
-            let session = renderer.start_pcm(station, options, &on_loading).await?;
+            let session = renderer
+                .start_pcm(station, options, caps, &on_loading)
+                .await?;
             Ok(Msg::Playing {
                 station: station.name.clone(),
                 session: Arc::new(session),
@@ -363,6 +374,7 @@ async fn execute(
     stations: &[Station],
     control: Control<'_>,
     options: PcmOptions,
+    caps: &FormatCaps,
     events: &UnboundedSender<Msg>,
 ) -> Msg {
     let failed = |action: Action, e: &dyn std::fmt::Display| {
@@ -383,7 +395,7 @@ async fn execute(
                 MANUAL_RETRY_AFTER,
                 renderer_stayed_stopped,
                 |_, _| tell_retry(events, &station),
-                || start_station(&renderer, &station, &options, None, events),
+                || start_station(&renderer, &station, &options, caps, None, events),
             )
             .await;
             match started {
@@ -395,7 +407,7 @@ async fn execute(
             let asked = std::time::Instant::now();
             tracing::debug!(station = %station.name, "player: switch asked");
             let started =
-                start_station(&renderer, &station, &options, control.session, events).await;
+                start_station(&renderer, &station, &options, caps, control.session, events).await;
             tracing::debug!(
                 station = %station.name,
                 ok = started.is_ok(),
@@ -421,7 +433,7 @@ async fn execute(
                 AUTOSTART_RETRY_AFTER,
                 |_| true,
                 |_, _| tell_retry(events, &station),
-                || start_station(&renderer, &station, &options, None, events),
+                || start_station(&renderer, &station, &options, caps, None, events),
             )
             .await;
             match started {
@@ -565,7 +577,16 @@ mod tests {
         options: PcmOptions,
     ) -> Msg {
         let (events, _unused) = tokio::sync::mpsc::unbounded_channel();
-        super::execute(command, renderer, stations, control, options, &events).await
+        super::execute(
+            command,
+            renderer,
+            stations,
+            control,
+            options,
+            &FormatCaps::new(),
+            &events,
+        )
+        .await
     }
 
     /// A station that answers every request with an Ogg FLAC stream (16-bit/44.1 kHz).
@@ -902,6 +923,7 @@ mod tests {
             &[],
             Control { session: None },
             quick(),
+            &FormatCaps::new(),
             &events,
         )
         .await;
@@ -947,6 +969,7 @@ mod tests {
             &[],
             Control { session: None },
             quick(),
+            &FormatCaps::new(),
             &events,
         )
         .await;
@@ -973,6 +996,7 @@ mod tests {
             &[],
             Control { session: None },
             quick(),
+            &FormatCaps::new(),
             &events,
         )
         .await;
@@ -1132,6 +1156,7 @@ mod tests {
             &[],
             Control { session: None },
             quick(),
+            &FormatCaps::new(),
             &events,
         )
         .await;
@@ -1153,6 +1178,7 @@ mod tests {
                 session: Some(&session),
             },
             quick(),
+            &FormatCaps::new(),
             &events,
         )
         .await;
@@ -1206,6 +1232,7 @@ mod tests {
             &[],
             Control { session: None },
             options,
+            &FormatCaps::new(),
             &events,
         )
         .await;
@@ -1223,6 +1250,7 @@ mod tests {
                 session: Some(&session),
             },
             options,
+            &FormatCaps::new(),
             &events,
         )
         .await;
@@ -1263,6 +1291,7 @@ mod tests {
             &[],
             Control { session: None },
             quick(),
+            &FormatCaps::new(),
             &events,
         )
         .await;
@@ -1293,6 +1322,7 @@ mod tests {
                 direct: false,
                 ..quick()
             },
+            &FormatCaps::new(),
             &events,
         )
         .await;

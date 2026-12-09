@@ -25,6 +25,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::config::{SavedRenderer, SavedState, SavedStation};
+use crate::formats::FormatCaps;
 use crate::playlist::Station;
 use crate::renderer::Renderer;
 use crate::session::PcmSession;
@@ -166,6 +167,8 @@ pub struct Player {
     last_started: Option<String>,
     /// What that station was doing last, as far as this program knows.
     station_state: SavedState,
+    /// What each renderer is found to take: the best format, and whether it plays `https`.
+    format_caps: FormatCaps,
 }
 
 impl Player {
@@ -193,6 +196,7 @@ impl Player {
             autostart: None,
             last_started: None,
             station_state: SavedState::Playing,
+            format_caps: FormatCaps::new(),
         }
     }
 
@@ -209,7 +213,7 @@ impl Player {
         self,
         formats: std::collections::BTreeMap<String, crate::config::SavedFormat>,
     ) -> Player {
-        crate::session::seed_format_caps(formats.into_iter().map(|(uuid, f)| {
+        self.format_caps.seed(formats.into_iter().map(|(uuid, f)| {
             let cap = match (f.rate, f.bits) {
                 (Some(rate), Some(bits)) => Some(crate::stream::pcm::OutputFormat { rate, bits }),
                 _ => None,
@@ -219,18 +223,24 @@ impl Player {
         self
     }
 
-    /// The limit that was found for the renderer with this index (see [`crate::session::format_limit`]).
+    /// What the renderers are found to take. A copy of the handle shares the same memory: the
+    /// commands that start streams are given one, so that what they learn is kept here.
+    pub fn format_caps(&self) -> FormatCaps {
+        self.format_caps.clone()
+    }
+
+    /// The limit that was found for the renderer with this index (see [`FormatCaps::limit`]).
     pub fn format_limit(&self, index: usize) -> Option<crate::stream::pcm::OutputFormat> {
         self.renderers
             .get(index)
-            .and_then(|r| crate::session::format_limit(&r.uuid))
+            .and_then(|r| self.format_caps.limit(&r.uuid))
     }
 
     /// Forgets the limit that was found for the renderer with this index: the next station that is
     /// started is sent in the best format again, and the file is told when the player saves.
     pub fn reset_format_limit(&mut self, index: usize) {
         if let Some(renderer) = self.renderers.get(index) {
-            crate::session::forget_format_limit(&renderer.uuid);
+            self.format_caps.forget(&renderer.uuid);
         }
     }
 
@@ -625,7 +635,7 @@ impl Player {
         let Some(path) = self.config_path.clone() else {
             return;
         };
-        for (uuid, format, https) in crate::session::take_changed_format_caps() {
+        for (uuid, format, https) in self.format_caps.take_changed() {
             let saved = crate::config::SavedFormat {
                 rate: format.map(|f| f.rate),
                 bits: format.map(|f| f.bits),

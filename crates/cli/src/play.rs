@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::Args;
+use streamer_core::formats::FormatCaps;
 use streamer_core::playlist::{self, Station};
 use streamer_core::renderer::{Renderer, discover_renderers};
 use streamer_core::session::PcmOptions;
@@ -125,9 +126,11 @@ pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError
                 prefill: Duration::from_secs(args.buffer),
                 ..PcmOptions::default()
             };
+            // the command line keeps nothing between runs: what is found out lives for this one
+            let caps = FormatCaps::new();
             // a station that the renderer plays as it is, is given to it
-            if !args.no_direct && renderer.plays_directly(station).await {
-                match renderer.play_direct(station).await {
+            if !args.no_direct && renderer.plays_directly(station, &caps).await {
+                match renderer.play_direct(station, &caps).await {
                     Ok(()) => {
                         writeln!(out, "Playing {}", station.name)?;
                         writeln!(out, "Note: the renderer fetches the stream itself.")?;
@@ -142,7 +145,7 @@ pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError
                 }
             }
             let session = renderer
-                .start_pcm(station, &options, &|_| {})
+                .start_pcm(station, &options, &caps, &|_| {})
                 .await
                 .map_err(|e| fail(format!("cannot start playback: {e}")))?;
             writeln!(out, "Playing {}", station.name)?;

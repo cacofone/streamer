@@ -37,7 +37,7 @@ A module uses only modules of a layer **below** its own. `crates/core/tests/laye
 | 4 | `player` | What the program does: the state, and the commands. |
 | 3 | `session`, `config` | One stream to one renderer (the relay, the format it takes); what is saved between runs. |
 | 2 | `renderer` | A device that plays: finding it, asking what it plays, giving it a stream. |
-| 1 | `upnp`, `check` | The language of the devices (SOAP, DIDL, the transport); checking that a station plays. |
+| 1 | `upnp`, `check`, `formats` | The language of the devices (SOAP, DIDL, the transport); checking that a station plays; what each renderer is found to take. |
 | 0 | `stream`, `ssdp`, `playlist`, `logos` | Audio in and out, discovery on the network, the list of stations, the logos. Each stands on its own. |
 
 When a new module is added, it goes in a layer in `tests/layers.rs`; the test fails until it does.
@@ -47,6 +47,7 @@ When a new module is added, it goes in a layer in `tests/layers.rs`; the test fa
 - **A kind of stream or a format** (a codec, a container, a rate): `stream`.
 - **What a device says or wants** (a new message, a quirk of one kind of device): `upnp` for the wording, `renderer` for what is done about it, `session` for what is learned per device.
 - **A setting that is saved**: `config`.
+- **Something learned about a renderer** (the best format it takes, whether it plays `https`): `formats`. The player owns one `FormatCaps`; whatever starts a stream is handed a copy. Nothing is kept in a global.
 - **A rule about what happens when** (switching, retrying, resuming): `player`, as a state change and a command.
 - **A number or a name a person reads** (a format as text, a duration): once, in `core`, and the front ends call it. A front end that builds its own text for the same thing is a bug waiting.
 - **How something looks**: the front end.
@@ -61,7 +62,8 @@ When a new module is added, it goes in a layer in `tests/layers.rs`; the test fa
 
 These are decided and not yet done, in the order they matter:
 
-1. What a renderer is learned to take (`session.rs`) is kept in a process-wide static. It should be owned by the player and handed in.
-2. The quality text (`24-bit / 192 kHz`) is built in several places; it should be one type with one `Display`.
-3. Every module of `core` is public. The front ends should see a smaller, curated surface.
-4. Some errors are plain strings; they should be types.
+1. The quality text (`24-bit / 192 kHz`) is built in several places; it should be one type with one `Display`.
+2. Every module of `core` is public. The front ends should see a smaller, curated surface.
+3. Some errors are plain strings; they should be types.
+
+Done: what a renderer is learned to take was a process-wide static in `session.rs`; it is now `formats::FormatCaps`, owned by the player.
