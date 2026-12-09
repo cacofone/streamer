@@ -1,39 +1,55 @@
-/* ---------- sidebar ---------- */
+/* ---------- sidebar ----------
+   The bar is one grid of four columns: a gutter, the text, one slot for a round button, a gutter. Every row hangs off
+   it (a row that has things in more than one column is a subgrid of it), so what is in a column stands on the same
+   line in every row: the text starts at one line, the round buttons are centred on another. Nothing here is placed by
+   a measure of its own. */
 .side {
-  display: flex; flex-direction: column; gap: var(--sp-6); overflow-y: auto;
-  padding: var(--sp-4) var(--sp-3); background: var(--surface); border-right: 1px solid var(--line);
+  --gutter: var(--sp-3);
+  display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr) var(--ctl) var(--gutter); grid-template-rows: auto auto 1fr auto;
+  align-content: start; row-gap: var(--sp-6); overflow-y: auto;
+  padding: var(--sp-4) var(--gutter); background: var(--surface); border-right: 1px solid var(--line);
 }
-.brand { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); font-size: var(--fs-xl); font-weight: var(--fw-bold); letter-spacing: .01em; }
-.brand .icon-btn { margin-left: auto; }
+.side > *, .group, .group-head, .nav, .speakers, .speakers > li, .speaker, .limit { display: grid; grid-template-columns: subgrid; }
+.side > *, .group > *, .speakers > li, .speaker { grid-column: 1 / -1; }
+.side .btn-frost { justify-self: center; }
+
+.brand { align-items: center; font-size: var(--fs-xl); font-weight: var(--fw-bold); letter-spacing: .01em; }
+.brand-id { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 /* the wordmark: lowercase, as in the logo, in the font that matches the mark's round shapes */
 .brand-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); letter-spacing: .02em; text-transform: lowercase; }
 .brand .logo { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
-.group { display: flex; flex-direction: column; gap: var(--sp-1); }
-.group.grow { flex: 1; min-height: 0; }
-.group h2 { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); padding: 0 var(--sp-3) var(--sp-1); }
-.group-head { display: flex; align-items: center; justify-content: space-between; }
-.group-head .icon-btn { width: var(--ctl-sm); height: var(--ctl-sm); }
+.brand .btn-frost { grid-column: 3; }
+
+.group { row-gap: var(--sp-1); align-content: start; }
+.group > h2, .group > .hint { grid-column: 2 / -2; }
+.group h2 { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); padding-bottom: var(--sp-1); }
+.group-head { align-items: center; }
+.group-head h2 { grid-column: 2; }
+.group-head .btn-frost { grid-column: 3; }
 /* one line of a fixed height, so a message that comes and goes does not move what is below it */
-.hint { font-size: var(--fs-sm); line-height: 16px; height: 20px; color: var(--muted); padding: 0 var(--sp-3) var(--sp-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nav {
-  display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md);
-  color: var(--muted); font-weight: var(--fw-semibold); text-align: left;
-}
-.nav span:nth-child(2) { flex: 1; }
+.hint { font-size: var(--fs-sm); line-height: 16px; height: 20px; color: var(--muted); padding-bottom: var(--sp-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.nav { align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); color: var(--muted); font-weight: var(--fw-semibold); text-align: left; }
+.nav .lbl { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.nav .count { grid-column: 3; justify-self: end; }
 .nav:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .nav.active { background: var(--surface-3); color: var(--text); }
 .nav .count { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }
-.speakers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-0); }
-.speaker {
-  display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md); text-align: left;
-}
-.speaker:hover { background: var(--surface-2); }
+
+.speakers { grid-column: 1 / -1; row-gap: var(--sp-3); list-style: none; margin: 0; padding: 0; }
+/* a speaker is a card: its name, and under a line the best format it is sent */
+.speakers > li { align-content: start; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.speakers > li.active { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--surface-3); }
+.speaker { align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); text-align: left; }
+.speaker .who { grid-column: 2 / -2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.speaker:hover { background: var(--surface-2); border-radius: var(--radius); }
 .speaker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
-.speaker.active { background: var(--surface-3); }
-/* the best format a speaker is sent, under its name: the colour is the warning colour when a limit is set */
-.limit { white-space: nowrap; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-2) var(--sp-8); font-size: var(--fs-sm); color: var(--muted); }
-.limit.set { color: var(--warn); }
-.limit select { color: inherit; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; padding: var(--sp-0) var(--sp-2); }
+/* the best format a speaker is sent, under its name: the choice takes the width that is left, and the button beside it opens the popup */
+.limit { grid-column: 2 / -2; align-items: center; padding: var(--sp-3) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
+.limit-text { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+/* the same type as the signal path of the player: the accent for the best there is, muted for a limit (a limit is not a warning) */
+.limit b { font-weight: inherit; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.limit.set b { color: var(--muted); }
 .speaker.active .dot { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
 .speaker .names { min-width: 0; display: flex; flex-direction: column; }
 .speaker .names b { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -47,7 +63,6 @@
     width: min(300px, 86vw); transform: translateX(-100%); transition: transform var(--t-quick);
     overscroll-behavior: contain; padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
   }
-  .group.grow { flex: 1 0 auto; }
   @supports (height: 100dvh) { .side { height: 100dvh; } }
   .side.open { transform: none; }
 }

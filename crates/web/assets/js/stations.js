@@ -104,8 +104,8 @@ function card(station) {
   const art = el("div", { className: "art" });
   setArt(art, station.name, station.logo);
   art.append(
-    el("span", { className: "eq", innerHTML: BARS }),
-    el("button", { type: "button", className: "play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } }),
+    el("span", { className: "btn-orange eq", innerHTML: BARS }),
+    el("button", { type: "button", className: "btn-orange play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } }),
   );
 
   // what matters most about a station is its resolution: the better ones are tinted
@@ -124,7 +124,7 @@ function card(station) {
   );
 
   // in the list layout the play button (or the bars of the station that plays) is at the right edge of the row
-  const rowPlay = el("button", { type: "button", className: "row-play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } });
+  const rowPlay = el("button", { type: "button", className: "btn-frost row-play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } });
   const rowEq = el("span", { className: "row-eq", innerHTML: BARS });
 
   article.append(art, meta, rowPlay, rowEq);

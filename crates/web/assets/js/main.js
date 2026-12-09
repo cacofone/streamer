@@ -28,6 +28,8 @@ function wire() {
   byId("open-filter").addEventListener("click", openSheet);
   byId("sheet-done").addEventListener("click", closeSheet);
   byId("sheet-scrim").addEventListener("click", closeSheet);
+  byId("ceiling-scrim").addEventListener("click", closeCeiling);
+  byId("ceiling-close").addEventListener("click", closeCeiling);
   byId("sheet-clear").addEventListener("click", clearFilters);
   byId("view-grid").addEventListener("click", () => setLayout("grid"));
   byId("view-list").addEventListener("click", () => setLayout("list"));
@@ -60,6 +62,7 @@ function onKey(event) {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const typing = event.target === byId("filter");
   if (event.key === "Escape") {
+    if (!byId("ceiling").hidden) return closeCeiling();
     if (!byId("sheet").hidden) return closeSheet();
     if (byId("side").classList.contains("open")) return closeSide();
     if (view && view.now.can_cancel) return send("/api/cancel");

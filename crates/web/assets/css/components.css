@@ -2,30 +2,39 @@
    What a button, a pill, a chip or a field is, once. A part of the page that needs one of them sets only where it
    sits and what is special about it there. The sizes are tokens (base.css). */
 
-/* every control in the shape of a pill shares a surface: the filter button, the chips, the search, the pill buttons and the segmented switch */
-.pill-btn, .filter-btn, .chip, .seg, .search { background: var(--pill-bg); border: 1px solid var(--line); border-radius: var(--pill-radius); }
+/* every control in the shape of a pill shares a surface: the chips, the search, the pill buttons and the segmented switch */
+.pill-btn, .chip, .seg, .search { background: var(--pill-bg); border: 1px solid var(--line); border-radius: var(--pill-radius); }
 
-/* a round button with just an icon: the quiet one, and the one that fills with the brand colour */
-.icon-btn, .round { display: grid; place-items: center; border-radius: 50%; }
-.icon-btn { width: var(--ctl); height: var(--ctl); color: var(--muted); }
-.icon-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-3); }
-.icon-btn.small { width: var(--ctl-sm); height: var(--ctl-sm); }
-.icon-btn.small svg { width: 16px; height: 16px; }
-.round { width: var(--ctl-lg); height: var(--ctl-lg); }
-.round svg { width: 20px; height: 20px; }
+/* There are two round buttons, and no other. The orange one (.btn-orange) starts something: it plays. The frosted one
+   (.btn-frost) is every other action. Frosted is a veil of the text colour over whatever is behind it, without an
+   outline, so that it shows on any surface, the selected card included. Each comes in three sizes: small (.sm), medium
+   (no class) and large (.lg). Where one sits (a card, a row, the filter) is set by the part of the page that has it,
+   never what it looks like. */
+.btn-orange, .btn-frost { display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl); }
+.btn-orange.sm, .btn-frost.sm { width: var(--ctl-sm); height: var(--ctl-sm); }
+.btn-orange.lg, .btn-frost.lg { width: var(--ctl-lg); height: var(--ctl-lg); }
+.btn-orange.sm svg, .btn-frost.sm svg { width: 16px; height: 16px; }
+.btn-orange.lg svg, .btn-frost.lg svg { width: 20px; height: 20px; }
 
-/* what is filled with the brand colour glows a little when pointed at */
-.round, .pill-btn.solid { color: var(--brand-ink); background: var(--brand); transition: box-shadow var(--t-quick) ease; }
-.round:hover:not(:disabled), .pill-btn.solid:hover:not(:disabled) { box-shadow: var(--inner-glow); }
+.btn-frost {
+  color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); border: 0;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: background-color var(--fade) ease, opacity var(--fade) ease;
+}
+.btn-frost:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 16%, transparent); }
+/* pressed, it flashes the accent colour and fades back, with no other movement */
+.btn-frost:active:not(:disabled) { background: var(--accent); transition-duration: .05s; }
+
+/* what is filled with the brand colour takes the same veil of the text colour when pointed at */
+.btn-orange, .pill-btn.solid { color: var(--brand-ink); background: var(--brand); transition: background-color var(--fade) ease; }
+.btn-orange:hover:not(:disabled), .pill-btn.solid:hover:not(:disabled) { background: color-mix(in srgb, var(--brand), var(--text) 14%); }
 
 /* a pill with a word and maybe an icon */
 .pill-btn { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--pill-h); padding: 0 var(--sp-4); white-space: nowrap; font-weight: var(--fw-semibold); }
 .pill-btn:hover:not(:disabled) { border-color: var(--muted); }
 .pill-btn svg { width: 16px; height: 16px; }
 
-/* the button that opens the filter: a pill with only an icon */
-.filter-btn { position: relative; display: grid; place-items: center; flex: none; width: var(--pill-h); height: var(--pill-h); color: var(--muted); }
-.filter-btn:hover { color: var(--text); border-color: var(--muted); }
+/* the button that opens the filter: a frosted button, large; the badge sits on its corner */
+.filter-btn { position: relative; flex: none; }
 .filter-btn svg { width: 20px; height: 20px; }
 
 /* a chip: a choice in the filter sheet */

@@ -36,10 +36,8 @@
 .center { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); min-width: 0; }
 /* the play button is in the middle of the column, over the middle of the bar; stop is beside it */
 .transport { display: grid; grid-template-columns: 1fr 44px 1fr; align-items: center; width: 100%; max-width: 460px; }
-.transport .icon-btn { justify-self: end; margin-right: var(--sp-4); }
-.transport .icon-btn { background: var(--surface-3); }
+.transport .btn-frost { justify-self: end; margin-right: var(--sp-4); }
 /* the button that opens the sidebar on a phone sits in the row of pills: it is one */
-#open-side { width: var(--pill-h); height: var(--pill-h); background: var(--pill-bg); border: 1px solid var(--line); }
 /* the state and the percentage take the same width, so the bar is in the middle */
 .line { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: var(--sp-3); width: 100%; max-width: 460px; height: 28px; font-size: var(--fs-sm); }
 .line .state { text-transform: capitalize; font-weight: var(--fw-semibold); text-align: right; }
@@ -73,9 +71,9 @@
 .m-act { display: contents; }
 /* the volume: the speaker, minus, the bar, plus and the number, with round buttons that are always there */
 .volume .m-label .muted { display: none; }
-.meters .icon-btn.small { width: var(--btn); height: var(--btn); background: var(--surface-3); }
-.meters .icon-btn.small svg { width: 16px; height: 16px; }
-.volume .m-label .icon-btn.small svg { width: 20px; height: 20px; }
+.meters .btn-frost { width: var(--btn); height: var(--btn); }
+.meters .btn-frost svg { width: 16px; height: 16px; }
+.volume .m-label .btn-frost svg { width: 20px; height: 20px; }
 .volume .m-label, .volume #volume-down, .volume .vol-hit, .volume #volume-up, .volume .m-val { grid-row: 2; }
 .volume .m-label { grid-column: 1; justify-content: flex-start; }
 .volume #volume-down { grid-column: 2; }
@@ -90,7 +88,7 @@
 /* the name and the seconds or percent are one label, ending at the bar */
 .next .m-val { flex: none; }
 .next .m-act { display: contents; }
-.next .m-act .icon-btn { grid-row: 1; grid-column: 5; }
+.next .m-act .btn-frost { grid-row: 1; grid-column: 5; }
 .next .bar i { background: var(--accent); }
 .vol-hit { display: flex; align-items: center; height: var(--btn); touch-action: none; user-select: none; }
 .vol-hit .bar { width: 100%; }
@@ -105,8 +103,8 @@
 
 @media (max-width: 760px) {
   #open-side {
-    position: fixed; z-index: var(--z-menu); left: var(--gutter); top: calc(var(--gutter) + env(safe-area-inset-top, 0px)); width: var(--pill-h); height: var(--pill-h);
-    background: var(--surface-3); border: 1px solid var(--line); box-shadow: var(--shadow-float);
+    position: fixed; z-index: var(--z-menu); left: var(--gutter); top: calc(var(--gutter) + env(safe-area-inset-top, 0px));
+    box-shadow: var(--shadow-float);
   }
   /* the card is as tall as what it holds; --player only says where the messages stand above it */
   /* the player is a card over the page, not a bar below it: the stations scroll on behind it, and show round it, so
@@ -172,13 +170,4 @@
 /* a finger is bigger than a pointer: larger buttons for the volume on a touch screen */
 @media (pointer: coarse) {
   .meters { --btn: var(--ctl-lg); }
-}
-
-/* on a touch screen a pressed button flashes the accent colour and fades back, with no other movement */
-@media (pointer: coarse) {
-  .meters .icon-btn.small:active:not(:disabled), .transport #stop:active:not(:disabled) { background: var(--accent); transition-duration: .05s; }
-}
-
-@media (pointer: coarse) {
-  .meters .icon-btn.small, .transport #stop { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
 }

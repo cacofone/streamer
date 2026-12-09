@@ -51,6 +51,7 @@
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5H4z" fill="currentColor"/><path d="m16 9.5 5 5m0-5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-quality" viewBox="0 0 24 24"><path d="M4 8h3M13 8h7M4 16h8M18 16h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="16" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4.5 6h15l-5.8 7v5l-3.4 1.8V13z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="13" y="4" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="4" y="13" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="13" y="13" width="7" height="7" rx="1.5" fill="currentColor"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="6" r="1.8"/><circle cx="5" cy="12" r="1.8"/><circle cx="5" cy="18" r="1.8"/></g><path d="M10 6h10M10 12h10M10 18h10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
@@ -66,21 +67,20 @@
 <div class="shell">
   <aside class="side" id="side" aria-label="Library and speakers">
     <div class="brand">
-      <svg class="logo" viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><use href="logo.svg#mark"></use></svg>
-      <span class="brand-name">Cacofone</span>
-      <button class="icon-btn only-small" id="close-side" type="button" aria-label="Close"><svg><use href="#i-x"/></svg></button>
+      <span class="brand-id"><svg class="logo" viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><use href="logo.svg#mark"></use></svg><span class="brand-name">Cacofone</span></span>
+      <button class="btn-frost sm only-small" id="close-side" type="button" aria-label="Close"><svg><use href="#i-x"/></svg></button>
     </div>
 
     <nav class="group" aria-label="Library">
       <h2>Library</h2>
-      <button class="nav active" type="button" id="nav-stations"><svg><use href="#i-radio"/></svg><span>Stations</span><span class="count" id="nav-count"></span></button>
-      <button class="nav" type="button" id="check-all"><svg><use href="#i-check"/></svg><span>Check all streams</span><span class="count" id="checking"></span></button>
+      <button class="nav active" type="button" id="nav-stations"><span class="lbl"><svg><use href="#i-radio"/></svg><span>Stations</span></span><span class="count" id="nav-count"></span></button>
+      <button class="nav" type="button" id="check-all"><span class="lbl"><svg><use href="#i-check"/></svg><span>Check all streams</span></span><span class="count" id="checking"></span></button>
     </nav>
 
     <section class="group grow" aria-label="Speakers">
       <div class="group-head">
         <h2>Speakers</h2>
-        <button class="icon-btn" id="search-again" type="button" title="Search again" aria-label="Search for speakers again"><svg><use href="#i-refresh"/></svg></button>
+        <button class="btn-frost sm" id="search-again" type="button" title="Search again" aria-label="Search for speakers again"><svg><use href="#i-refresh"/></svg></button>
       </div>
       <p class="hint" id="search-status"></p>
       <ul class="speakers" id="speakers"></ul>
@@ -105,12 +105,18 @@
     <div class="chips" id="sort-chips"></div>
     <button type="button" class="pill-btn solid sheet-done" id="sheet-done">Show stations</button>
   </div>
+  <div class="scrim over" id="ceiling-scrim" hidden></div>
+  <div class="sheet" id="ceiling" role="dialog" aria-labelledby="ceiling-title" hidden>
+    <div class="sheet-head"><h2 id="ceiling-title">Ceiling</h2><button type="button" class="btn-frost sm" id="ceiling-close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button></div>
+    <p class="sheet-note" id="ceiling-note"></p>
+    <div class="chips" id="ceiling-chips"></div>
+  </div>
 
   <main class="main">
     <div class="glow" id="glow"></div>
     <header class="head">
       <div class="topbar">
-        <button class="icon-btn" id="open-side" type="button" aria-label="Speakers and library"><svg><use href="#i-menu"/></svg></button>
+        <button class="btn-frost lg" id="open-side" type="button" aria-label="Speakers and library"><svg><use href="#i-menu"/></svg></button>
         <svg class="logo" viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><use href="logo.svg#mark"></use></svg>
         <div class="topbar-text"><span class="topbar-name">Cacofone Streamer</span><span class="topbar-sub" id="topbar-sub"></span></div>
       </div>
@@ -130,7 +136,7 @@
             <input id="filter" type="search" placeholder="Search stations" autocomplete="off" aria-label="Search stations">
             <kbd>/</kbd>
           </label>
-          <button type="button" class="filter-btn" id="open-filter" aria-label="Filter and sort" title="Filter and sort" aria-haspopup="dialog"><svg><use href="#i-filter"/></svg><b id="filter-badge" hidden></b></button>
+          <button type="button" class="btn-frost lg filter-btn" id="open-filter" aria-label="Filter and sort" title="Filter and sort" aria-haspopup="dialog"><svg><use href="#i-filter"/></svg><b id="filter-badge" hidden></b></button>
         </div>
       </div>
     </header>
@@ -179,8 +185,8 @@
 
     <div class="center">
       <div class="transport">
-        <button class="icon-btn" id="stop" type="button" aria-label="Stop" title="Stop (s)"><svg><use href="#i-stop"/></svg></button>
-        <button class="round" id="pause" type="button" aria-label="Pause" title="Pause / resume (p)"><svg><use href="#i-play"/></svg></button>
+        <button class="btn-frost" id="stop" type="button" aria-label="Stop" title="Stop (s)"><svg><use href="#i-stop"/></svg></button>
+        <button class="btn-orange lg" id="pause" type="button" aria-label="Pause" title="Pause / resume (p)"><svg><use href="#i-play"/></svg></button>
       </div>
       <div class="line">
         <span class="state" id="state"></span>
@@ -194,15 +200,15 @@
         <div class="next idle" id="next">
           <span class="m-label"><span class="muted">Next</span><strong class="m-name" id="next-name"></strong><span class="m-val"><span class="n" id="next-num"></span><span class="u" id="next-unit"></span></span></span>
           <div class="bar"><i id="next-fill"></i></div>
-          <span class="m-act"><button class="icon-btn small" id="cancel" type="button" aria-label="Cancel" title="Cancel (Esc)"><svg><use href="#i-x"/></svg></button></span>
+          <span class="m-act"><button class="btn-frost" id="cancel" type="button" aria-label="Cancel" title="Cancel (Esc)"><svg><use href="#i-x"/></svg></button></span>
         </div>
         <div class="volume" id="volume">
-          <span class="m-label"><button class="icon-btn small" id="mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#i-vol"/></svg></button><span class="muted">Volume</span></span>
+          <span class="m-label"><button class="btn-frost" id="mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#i-vol"/></svg></button><span class="muted">Volume</span></span>
           <div class="vol-hit" id="volume-hit" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" title="Drag to change the volume, one level at a time"><div class="bar vol-bar"><i id="volume-fill"></i></div></div>
           <span class="m-val"><span class="n" id="volume-val"></span><span class="u"></span></span>
           <span class="m-act">
-            <button class="icon-btn small" id="volume-down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#i-minus"/></svg></button>
-            <button class="icon-btn small" id="volume-up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#i-plus"/></svg></button>
+            <button class="btn-frost" id="volume-down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#i-minus"/></svg></button>
+            <button class="btn-frost" id="volume-up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#i-plus"/></svg></button>
           </span>
         </div>
       </div>

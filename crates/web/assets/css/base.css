@@ -27,7 +27,6 @@
   --brand: #b4532a;
   --brand-glow: #e48a5c;
   --brand-ink: #fff4ec;
-  --inner-glow: inset 0 0 14px 2px color-mix(in srgb, var(--brand-glow) 80%, transparent);
   --warn: #e6b94f;
   --bad: #ef7b72;
   --radius: 14px;      /* cards, callouts, list header */
@@ -47,7 +46,7 @@
   /* type scale: font sizes take their values from here; weights too */
   --fs-xs: 11px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 28px; --fs-3xl: 40px;
   --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
-  /* the sizes of round and square controls: the small ones, the usual ones, the large ones (and --pill-h for pills) */
+  /* the sizes of round buttons: small (the ceiling), medium (the volume) and large (the play button); --pill-h is for pills */
   --ctl-sm: 28px; --ctl: 36px; --ctl-lg: 44px;
   /* what is above what: the list header, the player, the menu button, the dark cover, the sheets, the message */
   --z-raised: 1; --z-sticky: 4; --z-player: 5; --z-menu: 6; --z-scrim: 7; --z-overlay: 8; --z-toast: 9;

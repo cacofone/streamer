@@ -14,31 +14,80 @@ function drawSpeakers() {
     speakersKey = key;
     byId("speakers").replaceChildren(
       ...view.renderers.map((r) => {
-        return el("li", {}, speakerButton(r, "speaker"), limitPicker(r));
+        return el("li", { className: r.active ? "active" : "" }, speakerButton(r, "speaker"), limitPicker(r));
       }),
     );
     byId("pick-list").replaceChildren(...view.renderers.map((r) => speakerButton(r, "")));
+    if (ceilingFor !== null) drawCeiling();
   }
   // no speaker is in use: the page asks for one, as soon as there is one to pick
   const ask = !active && view.renderers.length > 0;
   byId("pick").hidden = !ask;
 }
 
-// The best format a speaker is sent. "Auto" is the best there is: a speaker that closes a stream it was sent is
-// found out and sent less from then on, and that shows here too, because otherwise the page only shows that every
-// station is "Resampled" and not why. A choice counts from the next station on.
+// The best format a speaker is sent, under its name, and the button that opens the choice. "Auto" is the best there
+// is: a speaker that closes a stream it was sent is found out and sent less from then on, and that shows here too,
+// because otherwise the page only shows that every station is "Resampled" and not why.
 function limitPicker(renderer) {
-  const formats = view.formats;
-  // what was found may lie between the steps: it is shown as it is
-  const found = renderer.limit && !formats.slice(1).includes(renderer.limit) ? [renderer.limit] : [];
-  const options = [["auto", `Auto (${formats[0]})`], ...formats.slice(1).map((f, i) => [String(i + 1), f]), ...found.map((f) => [f, f])];
-  const select = el(
-    "select",
-    { title: "The best format sent to this speaker, from the next station on", on: { change: () => send(`/api/renderers/${renderer.index}/limit/${select.value}`) } },
-    ...options.map(([value, text]) => el("option", { value, textContent: text })),
+  const open = el("button", {
+    type: "button",
+    className: "btn-frost sm",
+    title: "Choose the best format sent to this speaker",
+    attrs: { "aria-haspopup": "dialog", "aria-label": `Ceiling for ${renderer.name}` },
+    on: { click: () => openCeiling(renderer.index) },
+  });
+  open.innerHTML = '<svg><use href="#i-quality"/></svg>';
+  return el(
+    "div",
+    { className: `limit${renderer.limit ? " set" : ""}` },
+    el("span", { className: "limit-text" }, el("span", { textContent: "Ceiling" }), el("b", { textContent: renderer.limit || "Auto" })),
+    open,
   );
-  select.value = renderer.limit ? (formats.indexOf(renderer.limit) > 0 ? String(formats.indexOf(renderer.limit)) : renderer.limit) : "auto";
-  return el("label", { className: `limit${renderer.limit ? " set" : ""}` }, el("span", { textContent: "Max" }), select);
+}
+
+// ---- the ceiling sheet ----
+
+let ceilingFor = null;
+
+function openCeiling(index) {
+  ceilingFor = index;
+  drawCeiling();
+  byId("ceiling").hidden = false;
+  byId("ceiling-scrim").hidden = false;
+  byId("ceiling-chips").querySelector("[aria-pressed=true]")?.focus();
+}
+
+function closeCeiling() {
+  ceilingFor = null;
+  byId("ceiling").hidden = true;
+  byId("ceiling-scrim").hidden = true;
+}
+
+function drawCeiling() {
+  const renderer = view.renderers.find((r) => r.index === ceilingFor);
+  if (!renderer) return closeCeiling();
+  const formats = view.formats;
+  // what was found may lie between the steps: it is offered as it is, so that it can be seen
+  const found = renderer.limit && !formats.slice(1).includes(renderer.limit) ? [renderer.limit] : [];
+  const options = [
+    ["auto", "Auto", formats[0]],
+    ...formats.slice(1).map((f, i) => [String(i + 1), f, ""]),
+    ...found.map((f) => [f, f, ""]),
+  ];
+  byId("ceiling-title").textContent = `Ceiling · ${renderer.name}`;
+  byId("ceiling-note").textContent =
+    "The best format sent to this speaker, from the next station on. Auto sends the best there is, and less to a speaker that does not take it.";
+  const current = renderer.limit || "auto";
+  byId("ceiling-chips").replaceChildren(
+    ...options.map(([value, label, extra]) =>
+      chip(label, value === "auto" ? current === "auto" : current === label, () => chooseCeiling(renderer, value), extra),
+    ),
+  );
+}
+
+function chooseCeiling(renderer, value) {
+  send(`/api/renderers/${renderer.index}/limit/${value}`);
+  closeCeiling();
 }
 
 function speakerButton(renderer, className) {
@@ -46,8 +95,12 @@ function speakerButton(renderer, className) {
   if (className) {
     const where = [renderer.model, renderer.address].filter(Boolean).join(" · ");
     button.append(
-      el("span", { className: "dot" }),
-      el("span", { className: "names" }, el("b", { textContent: renderer.name }), el("small", { textContent: where })),
+      el(
+        "span",
+        { className: "who" },
+        el("span", { className: "dot" }),
+        el("span", { className: "names" }, el("b", { textContent: renderer.name }), el("small", { textContent: where })),
+      ),
     );
   } else {
     button.textContent = renderer.name;
