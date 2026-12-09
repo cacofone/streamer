@@ -447,6 +447,13 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   :root { --side: 0px; --player: 160px; --side-col: 92px; }
   .only-small { display: grid !important; }
   .topbar { display: flex; align-items: center; gap: var(--sp-3); width: 100%; }
+  /* the menu button floats: it stays where it is at the top of the page and follows the scroll, so the sidebar is
+     always one tap away. Its place in the bar is kept free for it. */
+  .topbar::before { content: ""; width: 42px; height: 42px; flex: none; }
+  #open-side {
+    position: fixed; z-index: 6; left: var(--gutter); top: calc(var(--gutter) + env(safe-area-inset-top, 0px)); width: 42px; height: 42px;
+    background: var(--surface-3); border: 1px solid var(--line); box-shadow: 0 4px 14px rgb(0 0 0 / .35);
+  }
   .topbar .logo { width: 34px; height: 34px; flex: none; color: var(--accent); }
   .topbar-text { min-width: 0; display: flex; flex-direction: column; }
   .topbar-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: 600; font-size: 1.05rem; letter-spacing: .02em; text-transform: lowercase; }
@@ -513,13 +520,14 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   .np-meta, .next { display: none; }
   .np-sub .path { margin-left: 0; }
   /* the way the audio is sent stays; a text that does not fit rolls right to left, and comes round after a gap */
-  .np-sub { display: flex; align-items: baseline; overflow: hidden; text-overflow: clip; }
+  /* --shift and --cycle are set by the script for the text that rolls; these are only the defaults */
+  .np-sub { --shift: 0px; --cycle: 12s; display: flex; align-items: baseline; overflow: hidden; text-overflow: clip; }
   .np-sub .path, .np-sub .dot { flex: none; }
   .np-sub .dot { margin: 0 .4em; }
   .np-sub .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .np-sub .roll { --gap: 48px; display: inline-flex; }
   .np-sub .roll > span + span { margin-left: var(--gap); }
-  .np-sub.scrolls .roll { animation: marq var(--cycle, 12s) linear infinite; will-change: transform; }
+  .np-sub.scrolls .roll { animation: marq var(--cycle) linear infinite; will-change: transform; }
   @keyframes marq { 0%, 20% { transform: translateX(0); } 100% { transform: translateX(var(--shift)); } }
   .right { grid-row: 2; grid-column: 1 / -1; margin-top: calc(-1 * var(--slack)); }
   .np-art { width: 44px; }

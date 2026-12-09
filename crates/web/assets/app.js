@@ -323,8 +323,12 @@ function bufferLevel(percent) {
 }
 
 function showNotice(notice) {
-  // on a wide screen what the message says is on the page already; a small one hides some of it
-  if (notice.echo && !window.matchMedia("(max-width: 760px)").matches) return;
+  // On a phone the player card says it too (Switching to ..., Starts in ..., the state), so the pills for a
+  // switch (Loading, Playing, Paused, Stopped) would only repeat it, one after the other. The volume is the
+  // exception: the phone card has no number for it, so its pill is the only feedback.
+  const phone = window.matchMedia("(max-width: 760px)").matches;
+  const feedback = /^(Volume \d+|Muted|Unmuted)$/.test(notice.text);
+  if (notice.echo && !(phone && feedback)) return;
   const element = byId("notice");
   element.textContent = notice.text;
   element.className = `toast show${notice.error ? " error" : ""}`;
