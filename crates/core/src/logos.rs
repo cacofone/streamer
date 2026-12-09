@@ -45,7 +45,12 @@ pub fn for_renderer(url: Option<&str>, renderer: &str) -> Option<String> {
         return None;
     }
     let renderer: IpAddr = renderer.parse().ok()?;
-    let socket = UdpSocket::bind(if renderer.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }).ok()?;
+    let socket = UdpSocket::bind(if renderer.is_ipv4() {
+        "0.0.0.0:0"
+    } else {
+        "[::]:0"
+    })
+    .ok()?;
     socket.connect((renderer, 9)).ok()?;
     let ours = socket.local_addr().ok()?.ip();
     Some(match ours {

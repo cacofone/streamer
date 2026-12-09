@@ -94,7 +94,9 @@ impl LiveStatus {
     /// in it). Unlike [`percent`](Self::percent) it keeps telling after the buffer is ready.
     pub fn fullness(&self) -> u8 {
         let capacity = self.capacity.as_millis().max(1);
-        let held = (self.buffered.as_millis() * 100).div_ceil(capacity).min(100);
+        let held = (self.buffered.as_millis() * 100)
+            .div_ceil(capacity)
+            .min(100);
         u8::try_from(held).unwrap_or(100)
     }
 

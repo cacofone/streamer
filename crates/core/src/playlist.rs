@@ -72,7 +72,12 @@ pub fn parse_types(names: &str) -> Vec<&'static str> {
 pub fn type_counts(stations: &[Station]) -> Vec<(&'static str, usize)> {
     TYPES
         .into_iter()
-        .map(|kind| (kind, stations.iter().filter(|s| s.tags.contains(&kind)).count()))
+        .map(|kind| {
+            (
+                kind,
+                stations.iter().filter(|s| s.tags.contains(&kind)).count(),
+            )
+        })
         .filter(|(_, count)| *count > 0)
         .collect()
 }
@@ -901,7 +906,10 @@ http://example.org/noinfo\n";
         let stations = parse_m3u(text).unwrap();
         assert_eq!(stations[0].tags, ["Rock", "Retro"]);
         assert!(stations[1].tags.is_empty());
-        assert_eq!(type_counts(&stations), [("Rock", 1), ("Jazz", 1), ("Retro", 1)]);
+        assert_eq!(
+            type_counts(&stations),
+            [("Rock", 1), ("Jazz", 1), ("Retro", 1)]
+        );
         let all = matching(&stations, "");
         assert_eq!(of_types(&stations, all.clone(), "jazz,retro"), [0, 2]);
         assert_eq!(of_types(&stations, all.clone(), "unknown"), all);
