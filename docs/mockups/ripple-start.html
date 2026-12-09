@@ -1,0 +1,62 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Ripple start</title>
+<style>
+:root{--brand:#b4532a;--accent:#e48a5c;--bg:#17130f;--surface:#221c17;--text:#f3ebe4;--muted:#a79a8e}
+body{margin:0;padding:32px;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 6px} p{color:var(--muted);margin:0 0 18px;max-width:640px}
+.stage{width:min(86vmin,640px);background:var(--surface);border-radius:20px;padding:12px}
+svg{display:block;width:100%;height:auto;color:var(--accent);touch-action:none}
+.disc{fill:var(--brand)}
+.marker{cursor:ew-resize}
+.bar{stroke:var(--accent);stroke-width:3;stroke-dasharray:6 6}
+.knob{fill:var(--accent);stroke:#fff;stroke-width:3}
+.row{display:flex;gap:12px;align-items:center;margin-top:16px;flex-wrap:wrap}
+button,input{font:inherit} button{padding:8px 16px;border-radius:999px;border:0;background:var(--brand);color:#fff4ec;cursor:pointer}
+code{background:#0006;padding:6px 10px;border-radius:8px;color:var(--accent)}
+input[type=range]{width:320px}
+</style>
+<h1>Where should the ripple start?</h1>
+<p>Drag the orange marker along the line, or use the slider. Everything left of the marker stays flat; the ripple is born at the marker and runs to the right. The number is the position on the line (the line runs from -230 to 213, the logo's curve starts at -121.4).</p>
+<div class="stage">
+<svg id="svg" viewBox="71.1 16.4 412.2 412.2">
+<g id="axis" transform="translate(284.7 222.5) rotate(-26.7) scale(1 -1)">
+<path fill="currentColor" d="M-204.44 26.13A206.1 206.1 0 0 0 145.21 146.26C158.26 133.3 160.75 124.41 149.95 116.88L114.34 92.01C106.38 86.45 96.6 90.13 82.09 101.83A130.8 130.8 0 0 1 -128.17 26.1C-128.45 24.7 -129.85 23.55 -131.26 23.55L-202.15 23.55C-203.59 23.55 -204.62 24.71 -204.44 26.13ZM-204.44 -26.13A206.1 206.1 0 0 1 145.21 -146.26C158.26 -133.3 160.75 -124.41 149.95 -116.88L114.34 -92.01C106.38 -86.45 96.6 -90.13 82.09 -101.83A130.8 130.8 0 0 0 -128.17 -26.1C-128.45 -24.7 -129.85 -23.55 -131.26 -23.55L-202.15 -23.55C-203.59 -23.55 -204.62 -24.71 -204.44 -26.13Z" />
+<path id="wave" fill="none" stroke="currentColor" stroke-width="15.7" stroke-linecap="round" stroke-linejoin="round" d="M-230.31 0H-121.42C-101.79 0 -82.17 10.99 -75.55 31.4L-64 67.03L-59 -67.03L-2.5 107.25L2.5 -107.25L59 67.03L64 -67.03L75.55 -31.4C82.17 -10.99 101.79 0 121.42 0H213.52"/>
+<g class="marker" id="marker"><line class="bar" x1="0" x2="0" y1="-135" y2="135"/><circle class="knob" cx="0" cy="0" r="14"/></g>
+</g></svg></div>
+<div class="row"><input id="slider" type="range" min="-230" max="213" step="0.5"><code id="out"></code><button id="play" type="button">Preview ripple</button><button id="copy" type="button">Copy value</button></div>
+<script>
+const original=document.getElementById('wave').getAttribute('d');
+const wave=document.getElementById('wave'),axis=document.getElementById('axis'),marker=document.getElementById('marker'),svg=document.getElementById('svg');
+const slider=document.getElementById('slider'),out=document.getElementById('out');
+const X0=-230.31,X1=213.52,LEN=X1-X0;
+let START=-230, playing=false;
+// the shape of the line, read from its own path
+const probe=document.createElementNS('http://www.w3.org/2000/svg','path');probe.setAttribute('d',original);
+const total=probe.getTotalLength(),N=1200,table=new Float32Array(N+1),pts=[];
+for(let i=0;i<=4000;i++)pts.push(probe.getPointAtLength(total*i/4000));
+let j=0;for(let i=0;i<=N;i++){const x=X0+LEN*i/N;while(j<pts.length-2&&pts[j+1].x<x)j++;const a=pts[j],b=pts[j+1],f=b.x===a.x?0:(x-a.x)/(b.x-a.x);table[i]=a.y+(b.y-a.y)*Math.min(1,Math.max(0,f));}
+const shape=z=>{const i=Math.round((z-X0)/LEN*N);return(i<0||i>N)?0:table[i];};
+const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
+// how far the line may leave the axis without touching the C
+const HALF=7.85+4,HOLE=130.8-HALF,CHANNEL=23.55-HALF,OPEN=92-HALF,FREE=107,END=150;
+const hole=x=>Math.sqrt(Math.max(0,HOLE*HOLE-x*x));
+function room(x){if(x<0)return Math.min(FREE,Math.max(CHANNEL,hole(x)));const open=x<=84?hole(x):hole(84)+(OPEN-hole(84))*smooth(84,92,x);return Math.min(open,FREE*(1-smooth(10,END,x)));}
+const env=u=>smooth(0,.3,u);
+const DIP=.7,slow=1/(1-DIP*.375);
+const glide=p=>slow*(p-DIP*(.375*p-Math.sin(2*Math.PI*p)/(4*Math.PI)+Math.sin(4*Math.PI*p)/(32*Math.PI)));
+const COPIES=2,PERIOD=3.2;
+function draw(t){let d='';const span=X1-START;
+ for(let i=0;i<=220;i++){const x=X0+LEN*i/220;let y=0;
+  for(let c=0;c<COPIES;c++){const u=glide(((t/(PERIOD*slow)+c/COPIES)%1+1)%1);y+=env(u)*shape(x-(START+121.42)-u*span);}
+  const r=room(x);y*=Math.min(1,r/FREE);{const knee=.8*r,over=Math.abs(y)-knee;if(over>0)y=Math.sign(y)*(knee+(r-knee)*Math.tanh(over/Math.max(r-knee,1e-6)));}d+=(i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2);}
+ wave.setAttribute('d',d);}
+function set(x){START=Math.min(X1,Math.max(X0,x));marker.setAttribute('transform',`translate(${START} 0)`);slider.value=START;out.textContent='START = '+START.toFixed(1);}
+function frame(now){if(!playing)return;draw(now/1000);requestAnimationFrame(frame);}
+document.getElementById('play').onclick=function(){playing=!playing;this.textContent=playing?'Show the logo':'Preview ripple';if(playing)requestAnimationFrame(frame);else wave.setAttribute('d',original);};
+document.getElementById('copy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(START.toFixed(1));
+slider.oninput=()=>set(+slider.value);
+// drag the marker: the pointer in the coordinates of the line
+function local(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(axis.getScreenCTM().inverse());}
+marker.addEventListener('pointerdown',e=>{marker.setPointerCapture(e.pointerId);const move=ev=>set(local(ev).x);marker.addEventListener('pointermove',move);marker.addEventListener('pointerup',()=>marker.removeEventListener('pointermove',move),{once:true});});
+set(START);
+</script></html>

@@ -81,6 +81,11 @@
   <main class="main">
     <div class="glow" id="glow"></div>
     <header class="head">
+      <div class="topbar">
+        <button class="icon-btn" id="open-side" type="button" aria-label="Speakers and library"><svg><use href="#i-menu"/></svg></button>
+        <svg class="logo" viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><use href="logo.svg#mark"></use></svg>
+        <div class="topbar-text"><span class="topbar-name">Cacofone Streamer</span><span class="topbar-sub" id="topbar-sub"></span></div>
+      </div>
       <section class="hero" id="hero" hidden>
         <div class="art hero-art" id="hero-art"></div>
         <div class="hero-text">
@@ -92,7 +97,6 @@
       </section>
       <div class="tools">
         <div class="tools-row">
-          <button class="icon-btn only-small" id="open-side" type="button" aria-label="Speakers and library"><svg><use href="#i-menu"/></svg></button>
           <label class="search">
             <svg><use href="#i-search"/></svg>
             <input id="filter" type="search" placeholder="Search stations" autocomplete="off" aria-label="Search stations">
@@ -179,10 +183,6 @@
   </footer>
 </div>
 
-<template id="eq-icon"><svg viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><g transform="translate(284.7 222.5) rotate(-26.7) scale(1 -1)">
-<path fill="currentColor" d="M-204.44 26.13A206.1 206.1 0 0 0 145.21 146.26C158.26 133.3 160.75 124.41 149.95 116.88L114.34 92.01C106.38 86.45 96.6 90.13 82.09 101.83A130.8 130.8 0 0 1 -128.17 26.1C-128.45 24.7 -129.85 23.55 -131.26 23.55L-202.15 23.55C-203.59 23.55 -204.62 24.71 -204.44 26.13ZM-204.44 -26.13A206.1 206.1 0 0 1 145.21 -146.26C158.26 -133.3 160.75 -124.41 149.95 -116.88L114.34 -92.01C106.38 -86.45 96.6 -90.13 82.09 -101.83A130.8 130.8 0 0 0 -128.17 -26.1C-128.45 -24.7 -129.85 -23.55 -131.26 -23.55L-202.15 -23.55C-203.59 -23.55 -204.62 -24.71 -204.44 -26.13Z"/>
-<path fill="none" stroke="currentColor" stroke-width="15.7" stroke-linecap="round" stroke-linejoin="round" d="M-230.31 0H-121.42C-101.79 0 -82.17 10.99 -75.55 31.4L-64 67.03L-59 -67.03L-2.5 107.25L2.5 -107.25L59 67.03L64 -67.03L75.55 -31.4C82.17 -10.99 101.79 0 121.42 0H213.52"/>
-</g></svg></template>
 <div class="toast" id="notice" role="status" aria-live="polite"></div>
 </body>
 </html>

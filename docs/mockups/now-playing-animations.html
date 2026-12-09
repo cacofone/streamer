@@ -1,0 +1,93 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Now playing animations</title><style>
+:root{--brand:#b4532a;--brand-ink:#fff4ec;--accent:#e48a5c;--bg:#17130f;--surface:#221c17;--text:#f3ebe4;--muted:#a79a8e}
+body{margin:0;padding:40px;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 6px} p.lead{color:var(--muted);margin:0 0 28px}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;max-width:1160px}
+.col h2{font-size:16px;margin:0 0 4px;color:var(--accent)} .col p{margin:0 0 16px;color:var(--muted);font-size:13px;min-height:54px}
+.card{width:190px;background:var(--surface);border-radius:14px;padding:12px}
+.art{position:relative;height:166px;border-radius:10px;background:linear-gradient(135deg,#5a3a2a,#2b2019);overflow:hidden;display:grid;place-items:center;font-size:54px;color:#fff3}
+.name{margin-top:10px;font-weight:650;font-size:14px;color:var(--accent)} .sub{color:var(--muted);font-size:12px}
+.eq{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:color-mix(in srgb,var(--brand) 78%,transparent);box-shadow:0 5px 14px rgb(0 0 0/.4)}
+.eq svg{width:30px;height:30px;color:var(--brand-ink);opacity:.8;overflow:visible}
+.a .eq{animation:ring 2.4s ease-out infinite}
+.a .eq svg{animation:breathe 2.4s ease-in-out infinite}
+@keyframes ring{0%{box-shadow:0 5px 14px rgb(0 0 0/.4),0 0 0 0 rgb(228 138 92/.55)}70%,100%{box-shadow:0 5px 14px rgb(0 0 0/.4),0 0 0 8px rgb(228 138 92/0)}}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(.9)}}
+.b .wave{transform-origin:0 0;animation:signal 1.3s ease-in-out infinite}
+@keyframes signal{0%,100%{transform:scaleY(.35)}20%{transform:scaleY(1)}40%{transform:scaleY(.55)}60%{transform:scaleY(.9)}80%{transform:scaleY(.4)}}
+.c .arcs{transform-origin:0 0;animation:dial 7s linear infinite}
+@keyframes dial{to{transform:rotate(-360deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style><h1>Now playing: four animations</h1><p class="lead">On the disc over the playing station. All four stop with reduced motion.</p><div class="row"><div class="col a"><h2>A · Broadcast</h2><p>Soft rings leave the disc like a radio signal and the logo breathes. Calm, reads as "on air".</p><div class="card"><div class="art"><span>M</span><div class="eq"><svg viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><g transform="translate(284.7 222.5) rotate(-26.7) scale(1 -1)"><g class="arcs"><path fill="currentColor" d="M-204.44 26.13A206.1 206.1 0 0 0 145.21 146.26C158.26 133.3 160.75 124.41 149.95 116.88L114.34 92.01C106.38 86.45 96.6 90.13 82.09 101.83A130.8 130.8 0 0 1 -128.17 26.1C-128.45 24.7 -129.85 23.55 -131.26 23.55L-202.15 23.55C-203.59 23.55 -204.62 24.71 -204.44 26.13ZM-204.44 -26.13A206.1 206.1 0 0 1 145.21 -146.26C158.26 -133.3 160.75 -124.41 149.95 -116.88L114.34 -92.01C106.38 -86.45 96.6 -90.13 82.09 -101.83A130.8 130.8 0 0 0 -128.17 -26.1C-128.45 -24.7 -129.85 -23.55 -131.26 -23.55L-202.15 -23.55C-203.59 -23.55 -204.62 -24.71 -204.44 -26.13Z"/></g><g class="wave"><path fill="none" stroke="currentColor" stroke-width="15.7" stroke-linecap="round" stroke-linejoin="round" d="M-230.31 0H-121.42C-101.79 0 -82.17 10.99 -75.55 31.4L-64 67.03L-59 -67.03L-2.5 107.25L2.5 -107.25L59 67.03L64 -67.03L75.55 -31.4C82.17 -10.99 101.79 0 121.42 0H213.52"/></g></g></svg></div></div><div class="name">Munich Vinyl Radio</div><div class="sub">24-bit/192 kHz</div></div></div><div class="col b"><h2>B · Live signal</h2><p>The waveform through the C rises and falls like a level meter. Reads as "audio is flowing".</p><div class="card"><div class="art"><span>R</span><div class="eq"><svg viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><g transform="translate(284.7 222.5) rotate(-26.7) scale(1 -1)"><g class="arcs"><path fill="currentColor" d="M-204.44 26.13A206.1 206.1 0 0 0 145.21 146.26C158.26 133.3 160.75 124.41 149.95 116.88L114.34 92.01C106.38 86.45 96.6 90.13 82.09 101.83A130.8 130.8 0 0 1 -128.17 26.1C-128.45 24.7 -129.85 23.55 -131.26 23.55L-202.15 23.55C-203.59 23.55 -204.62 24.71 -204.44 26.13ZM-204.44 -26.13A206.1 206.1 0 0 1 145.21 -146.26C158.26 -133.3 160.75 -124.41 149.95 -116.88L114.34 -92.01C106.38 -86.45 96.6 -90.13 82.09 -101.83A130.8 130.8 0 0 0 -128.17 -26.1C-128.45 -24.7 -129.85 -23.55 -131.26 -23.55L-202.15 -23.55C-203.59 -23.55 -204.62 -24.71 -204.44 -26.13Z"/></g><g class="wave"><path fill="none" stroke="currentColor" stroke-width="15.7" stroke-linecap="round" stroke-linejoin="round" d="M-230.31 0H-121.42C-101.79 0 -82.17 10.99 -75.55 31.4L-64 67.03L-59 -67.03L-2.5 107.25L2.5 -107.25L59 67.03L64 -67.03L75.55 -31.4C82.17 -10.99 101.79 0 121.42 0H213.52"/></g></g></svg></div></div><div class="name">Radio Club 80</div><div class="sub">24-bit/192 kHz</div></div></div><div class="col c"><h2>C · Tuning dial</h2><p>The C turns slowly like a tuning knob while the waveform stays put. The quietest of the three.</p><div class="card"><div class="art"><span>S</span><div class="eq"><svg viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><g transform="translate(284.7 222.5) rotate(-26.7) scale(1 -1)"><g class="arcs"><path fill="currentColor" d="M-204.44 26.13A206.1 206.1 0 0 0 145.21 146.26C158.26 133.3 160.75 124.41 149.95 116.88L114.34 92.01C106.38 86.45 96.6 90.13 82.09 101.83A130.8 130.8 0 0 1 -128.17 26.1C-128.45 24.7 -129.85 23.55 -131.26 23.55L-202.15 23.55C-203.59 23.55 -204.62 24.71 -204.44 26.13ZM-204.44 -26.13A206.1 206.1 0 0 1 145.21 -146.26C158.26 -133.3 160.75 -124.41 149.95 -116.88L114.34 -92.01C106.38 -86.45 96.6 -90.13 82.09 -101.83A130.8 130.8 0 0 0 -128.17 -26.1C-128.45 -24.7 -129.85 -23.55 -131.26 -23.55L-202.15 -23.55C-203.59 -23.55 -204.62 -24.71 -204.44 -26.13Z"/></g><g class="wave"><path fill="none" stroke="currentColor" stroke-width="15.7" stroke-linecap="round" stroke-linejoin="round" d="M-230.31 0H-121.42C-101.79 0 -82.17 10.99 -75.55 31.4L-64 67.03L-59 -67.03L-2.5 107.25L2.5 -107.25L59 67.03L64 -67.03L75.55 -31.4C82.17 -10.99 101.79 0 121.42 0H213.52"/></g></g></svg></div></div><div class="name">SECTOR | Jazz</div><div class="sub">24-bit/96 kHz</div></div></div><div class="col d"><h2>D · Ripple</h2><p>The waveform of the logo itself, sent out as a ripple: a copy of it is born at the left, expands inside the C and collapses again towards the right end, and the next one follows.</p><div class="card"><div class="art"><span>R</span><div class="eq"><svg viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><g transform="translate(284.7 222.5) rotate(-26.7) scale(1 -1)"><g class="arcs"><path fill="currentColor" d="M-204.44 26.13A206.1 206.1 0 0 0 145.21 146.26C158.26 133.3 160.75 124.41 149.95 116.88L114.34 92.01C106.38 86.45 96.6 90.13 82.09 101.83A130.8 130.8 0 0 1 -128.17 26.1C-128.45 24.7 -129.85 23.55 -131.26 23.55L-202.15 23.55C-203.59 23.55 -204.62 24.71 -204.44 26.13ZM-204.44 -26.13A206.1 206.1 0 0 1 145.21 -146.26C158.26 -133.3 160.75 -124.41 149.95 -116.88L114.34 -92.01C106.38 -86.45 96.6 -90.13 82.09 -101.83A130.8 130.8 0 0 0 -128.17 -26.1C-128.45 -24.7 -129.85 -23.55 -131.26 -23.55L-202.15 -23.55C-203.59 -23.55 -204.62 -24.71 -204.44 -26.13Z"/></g><g class="wave"><path fill="none" stroke="currentColor" stroke-width="15.7" stroke-linecap="round" stroke-linejoin="round" d="M-230.31 0H-121.42C-101.79 0 -82.17 10.99 -75.55 31.4L-64 67.03L-59 -67.03L-2.5 107.25L2.5 -107.25L59 67.03L64 -67.03L75.55 -31.4C82.17 -10.99 101.79 0 121.42 0H213.52"/></g></g></svg></div></div><div class="name">Radio Paradise Main Mix</div><div class="sub">16-bit/44.1 kHz</div></div></div></div><script>
+// D: the waveform of the logo, sent out as a ripple. The shape is read from the path of the logo (so it is
+// exactly the line that is there): a copy of it is born at the left, expands inside the C and collapses again towards the right end;
+// the next one follows. y(x,t) = sum over copies of env(u) * shape(x - p), p = where a copy is.
+(() => {
+  const path = document.querySelector('.d .wave path');
+  const original = path.getAttribute('d');
+  const X0 = -230.31, X1 = 213.52, LEN = X1 - X0;
+  // read the shape from the path: its height at every step of x
+  const probe = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  probe.setAttribute('d', original);
+  const total = probe.getTotalLength(), N = 1200, table = new Float32Array(N + 1);
+  const points = [];
+  for (let i = 0; i <= 4000; i++) points.push(probe.getPointAtLength(total * i / 4000));
+  let j = 0;
+  for (let i = 0; i <= N; i++) {
+    const x = X0 + LEN * i / N;
+    while (j < points.length - 2 && points[j + 1].x < x) j++;
+    const a = points[j], b = points[j + 1], f = b.x === a.x ? 0 : (x - a.x) / (b.x - a.x);
+    table[i] = a.y + (b.y - a.y) * Math.min(1, Math.max(0, f));
+  }
+  // the line of the logo, with its wave in the middle (around 0), for any x; flat outside the line
+  const shape = z => {
+    const i = Math.round((z - X0) / LEN * N);
+    return (i < 0 || i > N) ? 0 : table[i];
+  };
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // How far the line may leave the axis at x without touching the C (the stroke is 15.7 wide, plus a gap):
+  // through the narrow channel at the left, inside the round hole of the C, through the opening at the right.
+  const HALF = 7.85 + 4, HOLE = 130.8 - HALF, CHANNEL = 23.55 - HALF, OPEN = 92 - HALF, FREE = 107, END = 150;   // END: where the line on the right is straight again
+  const hole = x => Math.sqrt(Math.max(0, HOLE * HOLE - x * x));   // keeps HALF away from the inner wall of the C
+  // thin in the narrow channel at the left, widest in the round hole, collapsing to a straight line where the hole ends
+  function room(x) {
+    if (x < 0) return Math.min(FREE, Math.max(CHANNEL, hole(x)));
+    // to the right it eases down to nothing, not at the edge of the round hole but a little further out, in the
+    // opening between the two ends of the C (it is about 80 wide there up to END), so the line settles into a straight one
+    const open = x <= 84 ? hole(x) : hole(84) + (OPEN - hole(84)) * smooth(84, 92, x);
+    return Math.min(open, FREE * (1 - smooth(10, END, x)));
+  }
+  window.__room = room;
+  const START = -230;                     // where a copy is born; the line before it stays flat (the curve of the logo starts at -121.42)
+  // The speed is what it was (a crossing took 3.2 s), except in the middle, where a copy slows down to (1 - DIP) of that
+  // speed and picks up again. The dip is narrow (a cosine to the power 2: about the middle third of the trip), so the
+  // copy is at its old speed again well before the end; the crossing takes longer by what the dip costs.
+  const TUNE = window.__tune = { dip: .7, fade: .3 };
+  const slow = () => 1 / (1 - TUNE.dip * .375);          // .375 = the area under the dip
+  const glide = p => slow() * (p - TUNE.dip * (.375 * p - Math.sin(2 * Math.PI * p) / (4 * Math.PI) + Math.sin(4 * Math.PI * p) / (32 * Math.PI)));
+  const COPIES = 2, BASE = 3.2;             // two copies on the line at a time; seconds for one to cross at an even speed
+  // born at START; how far it swings is set by room(x), so it expands inside the C and collapses toward the right end
+  const env = u => smooth(0, TUNE.fade, u);   // a copy fades in as it is born; the line's own width does the rest
+  function draw(t) {
+    let d = '';
+    for (let i = 0; i <= 220; i++) {
+      const x = X0 + LEN * i / 220;
+      let y = 0;
+      for (let c = 0; c < COPIES; c++) {
+        const u = glide(((t / (BASE * slow()) + c / COPIES) % 1 + 1) % 1);
+        y += env(u) * shape(x - (START + 121.42) - u * (X1 - START));  // a copy starts with its curve at START and moves right
+      }
+      const r = room(x);
+      y *= Math.min(1, r / FREE);                                   // squeezed through the room
+      const knee = .8 * r, over = Math.abs(y) - knee;                // past 80% of the room it is pressed in softly, never past it
+      if (over > 0) y = Math.sign(y) * (knee + (r - knee) * Math.tanh(over / Math.max(r - knee, 1e-6)));
+      d += (i ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2);
+    }
+    path.setAttribute('d', d);
+    window.__draw = draw;
+  }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const start = performance.now();
+  (function frame(now) { draw((now - start) / 1000); requestAnimationFrame(frame); })(start);
+})();
+</script></html>

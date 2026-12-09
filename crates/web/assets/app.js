@@ -144,6 +144,13 @@ function drawPlayer() {
   const time = now.position ? (now.duration ? `${now.position} / ${now.duration}` : now.position) : "";
   const speaker = view.renderers.find((r) => r.active);
   byId("subtitle").textContent = trackLine || time || (speaker ? speaker.name : "");
+  byId("topbar-sub").textContent = [location.host, speaker ? speaker.name : "No speaker"].join(" · ");
+  // on a phone there is no row for the next station: what happens is said where the station is
+  const next = now.next;
+  if (next && window.matchMedia("(max-width: 760px)").matches) {
+    byId("title").textContent = `Switching to ${next.name}`;
+    byId("subtitle").textContent = next.plays_in != null ? `Starts in ${next.plays_in} s` : `Getting ready · ${next.buffer}%`;
+  }
 
   setArt(byId("np-art"), now.title || "", now.logo);
 
@@ -367,7 +374,7 @@ function card(station) {
   setArt(art, station.name, station.logo);
   const eq = document.createElement("span");
   eq.className = "eq";
-  eq.append(byId("eq-icon").content.cloneNode(true));
+  eq.innerHTML = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
   const play = document.createElement("button");
   play.type = "button";
   play.className = "play";
