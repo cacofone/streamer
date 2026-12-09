@@ -181,4 +181,6 @@ Licensed under either of
 
 at your option.
 
+The wordmark font, Plus Jakarta Sans, is under the SIL Open Font License 1.1 (copyright 2020 The Plus Jakarta Sans Project Authors); its license is in [crates/web/assets/OFL-plus-jakarta-sans.txt](crates/web/assets/OFL-plus-jakarta-sans.txt).
+
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

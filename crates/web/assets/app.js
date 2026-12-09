@@ -409,18 +409,19 @@ function card(station) {
     cell("c-kbps", station.kbps ? `${station.kbps} kbps` : ""),
   );
 
-  const check = document.createElement("button");
-  check.type = "button";
-  check.className = "check";
-  check.title = "Check this stream and record what is found";
-  check.setAttribute("aria-label", `Check ${station.name}`);
-  check.innerHTML = '<svg><use href="#i-check"/></svg>';
+  // in the list layout the play button (or the bars of the station that plays) is at the right edge of the row
+  const rowPlay = document.createElement("button");
+  rowPlay.type = "button";
+  rowPlay.className = "row-play";
+  rowPlay.setAttribute("aria-label", `Play ${station.name}`);
+  rowPlay.innerHTML = '<svg><use href="#i-play"/></svg>';
+  const rowEq = document.createElement("span");
+  rowEq.className = "row-eq";
+  rowEq.innerHTML = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
 
-  article.append(art, meta, check);
+  article.append(art, meta, rowPlay, rowEq);
   article.addEventListener("click", (event) => {
-    if (event.target.closest(".check")) {
-      send(`/api/check/${station.index}`);
-    } else if (event.target.closest(".play")) {
+    if (event.target.closest(".play, .row-play")) {
       send(`/api/play/${station.index}`);
     } else {
       // a click on the card only picks the station; its play button starts it

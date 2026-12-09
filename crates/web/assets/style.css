@@ -1,4 +1,4 @@
-/* Plus Jakarta Sans SemiBold (SIL Open Font License 1.1), served by this app: the page loads
+/* Plus Jakarta Sans SemiBold (SIL Open Font License 1.1, see OFL-plus-jakarta-sans.txt), served by this app: the page loads
    nothing from another site. Only the wordmark uses it. */
 @font-face {
   font-family: "Plus Jakarta Sans";
@@ -87,6 +87,8 @@ button:disabled { opacity: .4; cursor: default; }
 }
 .side { grid-area: side; }
 .main { grid-area: main; min-width: 0; overflow-y: auto; scroll-padding-top: 80px; }
+/* the stations scroll under the player: their last row fades out above it instead of being cut off by its edge */
+.main { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
 .player { grid-area: player; }
 
 /* ---------- sidebar ---------- */
@@ -230,29 +232,14 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
   .card .play svg { transition: opacity var(--fade) ease; }
   .card .play:hover svg { opacity: 1; }
 }
-/* the logo dims a little everywhere and more behind the two buttons, so that they stand out over a
+/* the logo dims a little everywhere and more behind the button, so that it stands out over a
    light logo too, while the logo can still be recognised */
 .art::after {
   content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity var(--fade) ease; pointer-events: none;
-  background:
-    radial-gradient(circle at calc(100% - 26px) calc(100% - 26px), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) 24px, transparent 80px),
-    radial-gradient(circle at 21px 21px, rgb(0 0 0 / .32) 0, rgb(0 0 0 / .32) 18px, transparent 60px),
-    rgb(0 0 0 / .2);
+  background: radial-gradient(circle at calc(100% - 26px) calc(100% - 26px), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) 24px, transparent 80px), rgb(0 0 0 / .2);
 }
 .card.picked .art::after, .card.playing .art::after { opacity: 1; }
 @media (hover: hover) { .card:hover .art::after, .card:focus-within .art::after { opacity: 1; } }
-/* the playing card has no check badge until it is hovered or picked, so it needs no dimming in that corner either */
-.grid:not(.list) .card.playing:not(.picked) .art::after {
-  background: radial-gradient(circle at calc(100% - 26px) calc(100% - 26px), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) 24px, transparent 80px), rgb(0 0 0 / .2);
-}
-@media (hover: hover) {
-  .grid:not(.list) .card.playing:hover .art::after, .grid:not(.list) .card.playing:focus-within .art::after {
-    background:
-      radial-gradient(circle at calc(100% - 26px) calc(100% - 26px), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) 24px, transparent 80px),
-      radial-gradient(circle at 21px 21px, rgb(0 0 0 / .32) 0, rgb(0 0 0 / .32) 18px, transparent 60px),
-      rgb(0 0 0 / .2);
-  }
-}
 .card .play svg { width: 22px; height: 22px; opacity: .8; } /* the whole triangle is see-through, not just its fill, so no outline shows */
 .card .play, .eq { z-index: 1; }
 /* the station that plays has nothing to start: it shows the equaliser instead */
@@ -263,15 +250,6 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .res { font-variant-numeric: tabular-nums; }
 .res.hi { color: var(--accent); }
 .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .check {
-  position: absolute; top: 26px; left: 26px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-  color: #fff; background: rgb(255 255 255 / .26); backdrop-filter: blur(8px); box-shadow: 0 3px 10px rgb(0 0 0 / .3); opacity: 0; transition: opacity var(--fade) ease, background-color var(--fade) ease;
-}
-.card .check svg { width: 16px; height: 16px; }
-.card.picked .check, .card .check:focus-visible { opacity: 1; }
-@media (hover: hover) { .card:hover .check { opacity: 1; } }
-.card .check:hover { background: rgb(255 255 255 / .4); }
-
 /* it takes the place of the play button, which the playing station does not have: a round disc of the same size
    and place, frosted orange like the play button, with the C inside it in the same see-through white */
 .eq {
@@ -288,12 +266,14 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .bars i:nth-child(2) { transform: scaleY(.9); animation-delay: -.15s; animation-duration: 1.25s; }
 .bars i:nth-child(3) { transform: scaleY(.6); animation-delay: -.8s; animation-duration: .95s; }
 .bars i:nth-child(4) { transform: scaleY(.35); animation-delay: -.3s; animation-duration: 1.4s; }
+/* the bars stand still while nothing is heard: paused, loading or stopped */
+body:not(.is-playing) .bars i { animation-play-state: paused; }
 @keyframes bars { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
 
 /* list layout: the same cards, as rows of aligned columns */
 .cell { display: none; }
 .list-head, .grid.list .card {
-  --cols: 48px minmax(0, 2fr) repeat(4, minmax(0, 1fr)) 64px;
+  --cols: 48px minmax(0, 2fr) repeat(4, minmax(0, 1fr)) 44px;
   display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--sp-4);
 }
 /* the header stays at the top while the list scrolls, as tall as a row so that it is not a thin strip */
@@ -315,9 +295,15 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .grid.list .card { padding: var(--sp-2) var(--sp-3); }
 .grid.list .art { width: 48px; }
 .grid.list .art .initials { font-size: 16px; }
-.grid.list .card .play { inset: 0; margin: auto; width: 32px; height: 32px; }
-.grid.list .art::after { background: rgb(0 0 0 / .5); }
-.grid.list .card .eq { inset: 0; margin: auto; width: 32px; height: 32px; }
+/* in the list the play button and the bars are not over the logo but at the right edge of the row */
+.grid.list .art .play, .grid.list .art .eq, .grid.list .art::after { display: none; }
+.row-play, .row-eq { display: none; grid-column: -2; grid-row: 1; justify-self: end; place-items: center; width: 36px; height: 36px; }
+.grid.list .row-play { display: grid; border-radius: 50%; color: var(--text); background: var(--surface-3); transition: background-color var(--fade) ease, color var(--fade) ease; }
+.row-play svg { width: 18px; height: 18px; }
+@media (hover: hover) { .grid.list .row-play:hover { color: var(--brand-ink); background: var(--brand); } }
+.grid.list .card.playing .row-play { display: none; }
+.grid.list .card.playing .row-eq { display: grid; color: var(--accent); }
+.row-eq .bars { color: var(--accent); }
 .grid.list .meta { display: contents; }
 .grid.list .name { -webkit-line-clamp: 1; }
 .grid.list .sub { display: none; }
@@ -325,11 +311,8 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .grid.list .c-kbps { font-variant-numeric: tabular-nums; }
 .grid.list .c-info { color: var(--text); }
 .grid.list .cell.hi { color: var(--accent); }
-.grid.list .card .check { box-shadow: none; position: static; opacity: .6; width: 30px; color: var(--text); background: var(--surface-3); }
-@media (hover: hover) { .grid.list .card:hover .check { opacity: 1; } }
-.grid.list .card.picked .check { opacity: 1; }
 @media (max-width: 1000px) {
-  .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 132px 64px; }
+  .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 132px 44px; }
   .list-head > :nth-child(3), .list-head > :nth-child(4), .list-head > :nth-child(6),
   .grid.list .c-info, .grid.list .c-format, .grid.list .c-kbps { display: none; }
 }
@@ -491,10 +474,10 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
   /* the layout switch stays next to the search; the keyboard hint does not */
   kbd { display: none; }
-  /* the list on a phone: the logo, the name, the quality and the check mark */
-  .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 108px 30px; column-gap: 12px; }
-  .list-head { min-height: 44px; }
-  .list-head > :nth-child(7) { visibility: hidden; overflow: hidden; white-space: nowrap; }
+  /* the list on a phone: the logo, the name, the quality and the play button */
+  .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 108px 40px; column-gap: 12px; }
+  /* no header bar on a phone: the list is the rows; sorting comes back with the filter button */
+  .list-head { display: none; }
   .grid.list .name { -webkit-line-clamp: 2; }
   /* the player on a phone is a card that floats above the page, clear of the system bar */
   .player {
@@ -509,6 +492,9 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
   .transport .icon-btn { margin-right: 0; }
   .line { grid-area: line; max-width: none; height: auto; grid-template-columns: var(--side-col) 1fr var(--side-col); gap: 12px; }
   .np-text { flex: 1; max-width: none; }
+  /* a long name (Switching to Radio Club 80 | Classics) takes two lines instead of being cut off */
+  .np-title { align-items: flex-start; white-space: normal; }
+  .np-title #title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; line-height: 1.25; }
   .np-meta, .next { display: none; }
   .right { grid-area: vol; margin-bottom: var(--sp-1); }
   .np-art { width: 48px; }
@@ -524,17 +510,17 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 }
 /* on a touch screen a tap picks a station (the highlight and its play button) and the play button starts it */
 @media (pointer: coarse) {
-  .card .play, .grid.list .card .play { width: 40px; height: 40px; }
+  .card .play, .row-play, .row-eq { width: 40px; height: 40px; }
   .eq { width: 40px; height: 40px; }
   .bars { width: 22px; height: 22px; }
-  .grid.list .card .eq { width: 40px; height: 40px; }
 }
 /* on a touch screen a pressed button flashes the accent colour and fades back, with no other movement */
 @media (pointer: coarse) {
-  .meters .icon-btn.small, .transport #stop, .card .play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
+  .meters .icon-btn.small, .transport #stop, .card .play, .row-play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
   .meters .icon-btn.small:active:not(:disabled), .transport #stop:active:not(:disabled) { background: var(--accent); transition-duration: .05s; }
   /* the orange play button turns light and back to orange */
   .card .play:active { background: color-mix(in srgb, var(--brand-glow) 85%, transparent); transition-duration: .05s; }
+  .row-play:active { background: var(--brand); color: var(--brand-ink); transition-duration: .05s; }
 }
 @media (pointer: coarse) and (max-width: 760px) {
   :root { --player: 200px; }
