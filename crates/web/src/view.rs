@@ -30,6 +30,8 @@ pub struct View {
     pub checking: Option<(usize, usize)>,
     /// Goes up whenever the stations change.
     pub stations_rev: u64,
+    /// The name of this computer, when it can be told: the page shows it instead of the address.
+    pub host: Option<String>,
     /// The last message, if any.
     pub notice: Option<Notice>,
     /// A station that the player made the current one by itself: the list scrolls to it.
@@ -150,6 +152,30 @@ pub struct Extras {
     pub stations_rev: u64,
 }
 
+/// The name of this computer (`living-room-pi`), read once. `None` when it is not known, empty,
+/// or only `localhost`.
+fn machine_name() -> Option<String> {
+    static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        let from_env = ["HOSTNAME", "COMPUTERNAME"]
+            .iter()
+            .find_map(|key| std::env::var(key).ok());
+        let from_file = || {
+            ["/proc/sys/kernel/hostname", "/etc/hostname"]
+                .iter()
+                .find_map(|path| std::fs::read_to_string(path).ok())
+        };
+        let from_command = || {
+            let out = std::process::Command::new("hostname").output().ok()?;
+            String::from_utf8(out.stdout).ok()
+        };
+        let name = from_env.or_else(from_file).or_else(from_command)?;
+        let name = name.trim().split('.').next().unwrap_or("").to_string();
+        (!name.is_empty() && !name.eq_ignore_ascii_case("localhost")).then_some(name)
+    })
+    .clone()
+}
+
 impl View {
     /// What the page shows of `player`.
     pub fn of(player: &Player, extras: &Extras) -> View {
@@ -182,6 +208,7 @@ impl View {
                 .and_then(|p| p.station_url.clone()),
             checking: player.checking(),
             stations_rev: extras.stations_rev,
+            host: machine_name(),
             notice: extras.notice.clone(),
             selected: extras.selected,
         }

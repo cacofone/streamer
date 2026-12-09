@@ -148,7 +148,9 @@ function drawPlayer() {
   const speaker = view.renderers.find((r) => r.active);
   let subText = trackLine || time || (speaker ? speaker.name : "");
   let subPath = null;
-  byId("topbar-sub").textContent = [location.host, speaker ? speaker.name : "No speaker"].join(" · ");
+  // the name of the computer when it is known (the address is what was typed to get here, and says little)
+  const named = !/^[\d.]+$|:/.test(location.hostname) ? location.hostname : view.host;
+  byId("topbar-sub").textContent = [named || location.host, speaker ? speaker.name : "No speaker"].join(" · ");
   // on a phone there is no row for the next station: what happens is said where the station is
   const next = now.next;
   if (next && window.matchMedia("(max-width: 760px)").matches) {
