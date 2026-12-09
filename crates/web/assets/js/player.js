@@ -24,7 +24,7 @@ function drawPlayer() {
   byId("topbar-sub").textContent = [named || location.host, speaker ? speaker.name : "No speaker"].join(" · ");
   // on a phone there is no row for the next station: what happens is said where the station is
   const next = now.next;
-  if (next && window.matchMedia("(max-width: 760px)").matches) {
+  if (next && isPhone()) {
     byId("title").textContent = `Switching to ${next.name}`;
     subText = next.plays_in != null ? `Starts in ${next.plays_in} s` : `Getting ready · ${next.buffer}%`;
   }
@@ -41,13 +41,13 @@ function drawPlayer() {
   byId("state").textContent = kind === "playing" ? "Buffer" : word;
   byId("state").className = `state ${kind}`;
   // on a phone the state has no row of its own: it is said under the title when it is not simply "playing"
-  if (window.matchMedia("(max-width: 760px)").matches && kind && kind !== "playing" && !now.next) {
+  if (isPhone() && kind && kind !== "playing" && !now.next) {
     const said = word.charAt(0).toUpperCase() + word.slice(1);
     const filling = (kind === "loading" || kind === "resuming") && now.buffer != null ? `${now.buffer}%` : "";
     subText = [said, filling, subText].filter(Boolean).join(" · ");
   }
   // on a phone the line with the signal path is not there: it leads the line under the title
-  if (window.matchMedia("(max-width: 760px)").matches && now.path && !now.next) {
+  if (isPhone() && now.path && !now.next) {
     subPath = now.path;
   }
   drawSubtitle(subText, subPath);
@@ -142,7 +142,7 @@ function rollIfWider(box, place, roll, one, key) {
  * a text that does not fit rolls from right to left and comes round again after a gap. */
 function drawSubtitle(text, path) {
   const sub = byId("subtitle");
-  const phone = window.matchMedia("(max-width: 760px)").matches;
+  const phone = isPhone();
   const key = `${phone}|${window.innerWidth}|${path ? path.kind : ""}|${text}`;
   if (sub.dataset.key === key) return;
   sub.dataset.key = key;

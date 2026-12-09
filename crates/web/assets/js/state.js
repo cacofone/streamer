@@ -7,6 +7,10 @@
 
 const byId = (id) => document.getElementById(id);
 
+// A phone is the width where the stylesheet changes the layout (760 px: see the list of widths in base.css).
+const PHONE = "(max-width: 760px)";
+const isPhone = () => window.matchMedia(PHONE).matches;
+
 let view = null;
 let stations = [];
 let stationsRev = -1;
@@ -27,7 +31,7 @@ let types = JSON.parse(localStorage.getItem("types") || "[]");
 let typeCounts = [];
 // the list is the first choice on a phone; a layout picked by the user is kept
 const savedLayout = localStorage.getItem("layout");
-let layout = savedLayout ? (savedLayout === "list" ? "list" : "grid") : matchMedia("(max-width: 760px)").matches ? "list" : "grid";
+let layout = savedLayout ? (savedLayout === "list" ? "list" : "grid") : isPhone() ? "list" : "grid";
 
 /** Sends a request to the player. The header tells the server it comes from this page. */
 async function send(path) {

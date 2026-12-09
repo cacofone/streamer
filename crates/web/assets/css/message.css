@@ -1,6 +1,6 @@
 /* ---------- message ---------- */
 .toast {
-  position: absolute; right: var(--gutter); bottom: calc(100% + 16px); z-index: 9; max-width: min(560px, 80vw);
+  position: absolute; right: var(--gutter); bottom: calc(100% + 16px); z-index: var(--z-toast); max-width: min(560px, 80vw);
   padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); background: var(--surface-3); border: 1px solid var(--line);
   box-shadow: var(--shadow-float); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity var(--fade), transform var(--fade);
 }
@@ -9,7 +9,7 @@
 .toast.error::before { content: "⚠"; color: var(--warn); margin-right: var(--sp-3); }
 
 .only-small { display: none !important; }
-.scrim { position: fixed; inset: 0; z-index: 7; background: rgb(0 0 0 / .55); }
+.scrim { position: fixed; inset: 0; z-index: var(--z-scrim); background: rgb(0 0 0 / .55); }
 
 /* the top bar of a phone: the menu, the mark and the name, with where the page is and what it controls */
 .topbar { display: none; }

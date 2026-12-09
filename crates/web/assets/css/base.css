@@ -44,12 +44,28 @@
   --pill-bg: color-mix(in srgb, var(--surface) 80%, transparent);
   --side: 250px;
   --player: 100px;
+  /* type scale: font sizes take their values from here; weights too */
+  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 28px; --fs-3xl: 40px;
+  --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700; --fw-heavy: 800;
+  /* the sizes of round and square controls: the small ones, the usual ones, the large ones (and --pill-h for pills) */
+  --ctl-sm: 28px; --ctl: 36px; --ctl-lg: 44px;
+  /* what is above what: the list header, the player, the menu button, the dark cover, the sheets, the message */
+  --z-raised: 1; --z-sticky: 4; --z-player: 5; --z-menu: 6; --z-scrim: 7; --z-overlay: 8; --z-toast: 9;
+  /* how long a change that follows a value takes (a bar that fills, a hover that glows); --fade is for what fades */
+  --t-quick: .25s;
   --bar-dp: 1px; --bar-w: 3; --bar-gap: 4;  /* the equaliser bars, in device pixels; app.js sets them for the screen */
   /* the shadow of what floats above the page: the menu button and the message pill */
   --shadow-float: 0 4px 14px rgb(0 0 0 / .35);
+  /* the play button and the bars on a logo, and the sheets that open over the page */
+  --shadow-lift: 0 5px 14px rgb(0 0 0 / .4);
+  --shadow-overlay: 0 20px 50px rgb(0 0 0 / .5);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+/* The widths where the layout changes. A media query cannot read a variable, so they are written out where they are used:
+   760 / 761 px  a phone (the sidebar slides in, the player is a card over the list) and wider; app.js asks the same (isPhone)
+   1000 px       the player bar's columns narrow
+   1360 px       the featured station and the search no longer fit side by side */
 /* the page sets data-theme to light or dark: from the choice, or from the system when it is on System */
 :root[data-theme="light"] {
   color-scheme: light;

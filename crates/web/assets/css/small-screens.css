@@ -5,7 +5,7 @@
   .tools { width: 100%; max-width: none; align-items: stretch; }
 }
 @media (max-width: 1000px) {
-  .player { grid-template-columns: minmax(0, 1fr) minmax(230px, 1.1fr) minmax(0, 1fr); gap: 16px; }
+  .player { grid-template-columns: minmax(0, 1fr) minmax(230px, 1.1fr) minmax(0, 1fr); gap: var(--sp-4); }
 }
 @media (max-width: 760px) {
   :root { --side: 0px; --player: 160px; --side-col: 92px; }
@@ -13,15 +13,15 @@
   .topbar { display: flex; align-items: center; gap: var(--sp-3); width: 100%; }
   /* the menu button floats: it stays where it is at the top of the page and follows the scroll, so the sidebar is
      always one tap away. Its place in the bar is kept free for it. */
-  .topbar::before { content: ""; width: 42px; height: 42px; flex: none; }
+  .topbar::before { content: ""; width: var(--pill-h); height: var(--pill-h); flex: none; }
   #open-side {
-    position: fixed; z-index: 6; left: var(--gutter); top: calc(var(--gutter) + env(safe-area-inset-top, 0px)); width: 42px; height: 42px;
+    position: fixed; z-index: var(--z-menu); left: var(--gutter); top: calc(var(--gutter) + env(safe-area-inset-top, 0px)); width: var(--pill-h); height: var(--pill-h);
     background: var(--surface-3); border: 1px solid var(--line); box-shadow: var(--shadow-float);
   }
   .topbar .logo { width: 34px; height: 34px; flex: none; color: var(--accent); }
   .topbar-text { min-width: 0; display: flex; flex-direction: column; }
-  .topbar-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: 600; font-size: 1.05rem; letter-spacing: .02em; text-transform: lowercase; }
-  .topbar-sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); font-size: 1.05rem; letter-spacing: .02em; text-transform: lowercase; }
+  .topbar-sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* below the card is the page, not the bar: it does not go on to the edge any more */
   html { background: var(--bg); }
   /* the card is as tall as what it holds; --player only says where the messages stand above it */
@@ -29,16 +29,16 @@
      nothing is cut off at its edge. They end above it when the list is scrolled to the end. */
   .shell { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "main"; }
   /* fixed to the bottom of the screen from the first frame: it does not move with the page or the scroll */
-  .player { position: fixed; left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); z-index: 5; box-shadow: var(--shadow-float); }
+  .player { position: fixed; left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); z-index: var(--z-player); box-shadow: var(--shadow-float); }
   /* the page is as tall as what is visible: when the browser hides its address bar the screen grows, and 100% of the
      page would keep the old height, leaving the card that far above the bottom edge with the list showing under it */
   @supports (height: 100dvh) { .shell { height: 100dvh; } }
   .side {
     /* as tall as what is visible: on a phone the address bar takes some of the screen, and 100vh
        counts the part under it, so the bottom of the bar (the appearance switch) could not be reached */
-    position: fixed; z-index: 8; top: 0; left: 0; bottom: auto; height: 100vh;
-    width: min(300px, 86vw); transform: translateX(-100%); transition: transform .25s;
-    overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    position: fixed; z-index: var(--z-overlay); top: 0; left: 0; bottom: auto; height: 100vh;
+    width: min(300px, 86vw); transform: translateX(-100%); transition: transform var(--t-quick);
+    overscroll-behavior: contain; padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
   }
   .group.grow { flex: 1 0 auto; }
   @supports (height: 100dvh) { .side { height: 100dvh; } }
@@ -50,11 +50,11 @@
   :root { --gutter: var(--sp-3); }
   .content { padding: 0 var(--gutter) calc(var(--player) + var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
   .heading h1 { font-size: 22px; }
-  .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-3); }
   /* the layout switch stays next to the search; the keyboard hint does not */
   kbd { display: none; }
   /* the list on a phone: the logo, the name, the quality and the play button */
-  .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 108px 40px; column-gap: 12px; }
+  .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 108px 40px; column-gap: var(--sp-3); }
   /* no header bar on a phone: the list is the rows; sorting comes back with the filter button */
   .list-head { display: none; }
   .grid.list .name { -webkit-line-clamp: 2; }
@@ -74,7 +74,7 @@
   .np { grid-row: 1; grid-column: 1 / 4; align-items: center; }
   .center { display: contents; }
   .transport { display: contents; }
-  .transport #stop { grid-row: 1; grid-column: 4; justify-self: center; width: 44px; height: 44px; margin-right: 0; }
+  .transport #stop { grid-row: 1; grid-column: 4; justify-self: center; width: var(--ctl-lg); height: var(--ctl-lg); margin-right: 0; }
   .transport #pause { grid-row: 1; grid-column: 5; }
   /* the buffer is a thin bar, the last row of the card, with the same space around it as the other rows; what the
      player is doing is said under the title */

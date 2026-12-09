@@ -18,7 +18,7 @@
   .main { grid-row: 1 / -1; }
   /* the player floats over the bottom of the list, as on a phone: no strip of its own under the list, so the rows
      scroll behind it and the page shows round it. The list ends with room, so the last row can scroll clear. */
-  .player { z-index: 5; }
+  .player { z-index: var(--z-player); }
   .main .content { padding-bottom: calc(var(--sp-8) + 130px); }
   /* the logo stands at the top, level with the top of the play button; the lines of text stay at the bottom, in line
      with the buffer and the volume */
