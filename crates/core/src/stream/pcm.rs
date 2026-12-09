@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 /// The channels of the output: stereo, always.
-pub const CHANNELS: u16 = 2;
+pub(crate) const CHANNELS: u16 = 2;
 
 /// The sample rate and bit depth of what is sent to a renderer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -15,6 +15,20 @@ pub struct OutputFormat {
     pub rate: u32,
     /// Bits per sample: 16 or 24.
     pub bits: u16,
+}
+
+/// A sample rate in kilohertz, as a person writes it: `44100` is `44.1`, `96000` is `96`.
+pub(crate) fn khz(hz: u32) -> String {
+    let text = format!("{:.2}", f64::from(hz) / 1000.0);
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// The resolution as it is shown on screen, with a space round the slash: `24-bit / 192 kHz`.
+/// ([`OutputFormat::resolution`] is the form the playlist keeps.)
+impl std::fmt::Display for OutputFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}-bit / {} kHz", self.bits, khz(self.rate))
+    }
 }
 
 impl OutputFormat {
@@ -26,7 +40,7 @@ impl OutputFormat {
 
     /// The formats to step down through, best first, for a renderer that cannot take the one
     /// before.
-    pub const LADDER: [OutputFormat; 5] = [
+    pub(crate) const LADDER: [OutputFormat; 5] = [
         OutputFormat {
             rate: 192_000,
             bits: 24,
@@ -53,7 +67,7 @@ impl OutputFormat {
     /// as far as a renderer takes them. A rate that renderers do not play (22.05 or 32 kHz, say)
     /// goes up to the next one that they do; what is above `max` comes down to it. A depth above
     /// 16 bits is 24; a station that is not lossless is 16.
-    pub fn native(rate: u32, bits: Option<u32>, max: OutputFormat) -> OutputFormat {
+    pub(crate) fn native(rate: u32, bits: Option<u32>, max: OutputFormat) -> OutputFormat {
         const RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
         let standard = RATES
             .iter()
@@ -68,47 +82,44 @@ impl OutputFormat {
     }
 
     /// The bytes of one sample.
-    pub fn sample_bytes(self) -> usize {
+    pub(crate) fn sample_bytes(self) -> usize {
         usize::from(self.bits) / 8
     }
 
     /// The bytes of one frame: one sample for each channel.
-    pub fn frame_bytes(self) -> usize {
+    pub(crate) fn frame_bytes(self) -> usize {
         self.sample_bytes() * usize::from(CHANNELS)
     }
 
     /// The bytes that play for one second.
-    pub fn bytes_per_second(self) -> usize {
+    pub(crate) fn bytes_per_second(self) -> usize {
         self.frame_bytes() * self.rate as usize
     }
 
     /// How long this many bytes play.
-    pub fn duration_of(self, bytes: usize) -> Duration {
+    #[cfg(test)]
+    pub(crate) fn duration_of(self, bytes: usize) -> Duration {
         Duration::from_secs_f64(bytes as f64 / self.bytes_per_second() as f64)
     }
 
     /// How many bytes are needed for this much audio, a whole number of frames.
-    pub fn bytes_for(self, duration: Duration) -> usize {
+    pub(crate) fn bytes_for(self, duration: Duration) -> usize {
         (duration.as_secs_f64() * f64::from(self.rate)) as usize * self.frame_bytes()
     }
 
     /// The name shown on screen, such as `WAV 24/192` or `WAV 16/44.1`.
     pub fn label(self) -> String {
-        let rate = f64::from(self.rate) / 1000.0;
-        if rate.fract() == 0.0 {
-            format!("WAV {}/{}", self.bits, rate as u32)
-        } else {
-            format!("WAV {}/{rate}", self.bits)
-        }
+        format!("WAV {}/{}", self.bits, khz(self.rate))
+    }
+
+    /// The resolution as the playlist writes it: `24-bit/192 kHz`, `16-bit/44.1 kHz`.
+    pub fn resolution(self) -> String {
+        format!("{}-bit/{} kHz", self.bits, khz(self.rate))
     }
 
     /// How a renderer names it, such as `PCM 24-bit/48 kHz` or `PCM 16-bit/44.1 kHz`.
     pub fn pcm_label(self) -> String {
-        format!(
-            "PCM {}-bit/{} kHz",
-            self.bits,
-            f64::from(self.rate) / 1000.0
-        )
+        format!("PCM {}", self.resolution())
     }
 
     /// How much data this is every second, in kilobits (1000 bits): `9216` for 24-bit/192 kHz.
@@ -117,7 +128,7 @@ impl OutputFormat {
     }
 
     /// The header of a WAV stream that never ends: the sizes are the largest a header can say.
-    pub fn wav_header(self) -> Vec<u8> {
+    pub(crate) fn wav_header(self) -> Vec<u8> {
         let frame = u16::try_from(self.frame_bytes()).unwrap_or(u16::MAX);
         let mut header = Vec::with_capacity(44);
         header.extend_from_slice(b"RIFF");
@@ -137,7 +148,7 @@ impl OutputFormat {
     }
 
     /// Writes interleaved samples (`-1.0..=1.0`) as little-endian integers.
-    pub fn encode(self, samples: &[f32], out: &mut Vec<u8>) {
+    pub(crate) fn encode(self, samples: &[f32], out: &mut Vec<u8>) {
         match self.bits {
             16 => {
                 for sample in samples {
@@ -164,6 +175,30 @@ impl OutputFormat {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rates_are_written_like_in_the_playlist() {
+        assert_eq!(khz(44_100), "44.1");
+        assert_eq!(khz(48_000), "48");
+        assert_eq!(khz(96_000), "96");
+        assert_eq!(khz(192_000), "192");
+        assert_eq!(khz(176_400), "176.4");
+        assert_eq!(khz(22_050), "22.05");
+    }
+
+    #[test]
+    fn a_resolution_has_one_text_for_the_playlist_and_one_for_the_screen() {
+        let cd = OutputFormat::LADDER[4];
+        assert_eq!(cd.resolution(), "16-bit/44.1 kHz");
+        assert_eq!(cd.to_string(), "16-bit / 44.1 kHz");
+        assert_eq!(OutputFormat::HI_RES.resolution(), "24-bit/192 kHz");
+        assert_eq!(OutputFormat::HI_RES.to_string(), "24-bit / 192 kHz");
+        // what a station says about itself is the same text as what is measured
+        assert_eq!(
+            OutputFormat::LADDER[1].pcm_label(),
+            format!("PCM {}", OutputFormat::LADDER[1].resolution())
+        );
+    }
+
     use super::*;
 
     #[test]

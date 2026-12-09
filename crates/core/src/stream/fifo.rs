@@ -2,7 +2,7 @@
 //!
 //! Chunks go in at one end and come out at the other in the same order. The size is counted in
 //! seconds of audio, not bytes, so a limit of 20 seconds means the same for a quiet stream and
-//! for a 192 kHz one. When the buffer is full, [`Fifo::push`] waits until the other end has
+//! for a 192 kHz one. When the buffer is full, `Fifo::push` waits until the other end has
 //! taken something: nothing is dropped and nothing is reordered.
 
 use std::collections::VecDeque;
@@ -15,7 +15,7 @@ use super::tags::TrackInfo;
 
 /// A piece of the stream and the audio it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Chunk {
+pub(crate) struct Chunk {
     /// The bytes to send on.
     pub bytes: Vec<u8>,
     /// How long the audio in the bytes plays; zero for a header.
@@ -33,7 +33,7 @@ struct State {
 
 /// The buffer. Share it with an `Arc`: one task pushes, another pops.
 #[derive(Debug, Default)]
-pub struct Fifo {
+pub(crate) struct Fifo {
     state: Mutex<State>,
     /// Signalled when a chunk was added or the buffer was closed.
     data: Notify,
@@ -43,7 +43,7 @@ pub struct Fifo {
 
 impl Fifo {
     /// An empty buffer.
-    pub fn new() -> Arc<Fifo> {
+    pub(crate) fn new() -> Arc<Fifo> {
         Arc::new(Fifo::default())
     }
 
@@ -52,24 +52,24 @@ impl Fifo {
     }
 
     /// How much audio is waiting.
-    pub fn buffered(&self) -> Duration {
+    pub(crate) fn buffered(&self) -> Duration {
         self.lock().buffered
     }
 
     /// Whether the buffer was closed: the stream is over.
-    pub fn is_closed(&self) -> bool {
+    pub(crate) fn is_closed(&self) -> bool {
         self.lock().closed
     }
 
     /// Whether nothing is waiting.
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.lock().queue.is_empty()
     }
 
     /// Adds a chunk at the end. If the buffer already holds `capacity` of audio, waits until
     /// there is room. A chunk is always accepted into an empty buffer, however long it is.
     /// Returns `false` (and drops the chunk) when the buffer was closed.
-    pub async fn push(&self, chunk: Chunk, capacity: Duration) -> bool {
+    pub(crate) async fn push(&self, chunk: Chunk, capacity: Duration) -> bool {
         loop {
             // registered before the check, so that a signal in between is not lost
             let space = self.space.notified();
@@ -92,7 +92,7 @@ impl Fifo {
 
     /// Puts a chunk back at the front, where it was taken from: for a connection that ends
     /// before it sends the chunk, so that the next connection starts with it.
-    pub fn push_front(&self, chunk: Chunk) {
+    pub(crate) fn push_front(&self, chunk: Chunk) {
         {
             let mut state = self.lock();
             state.buffered += chunk.duration;
@@ -103,7 +103,7 @@ impl Fifo {
 
     /// Throws away everything that is buffered. For a live stream that was paused: what is
     /// buffered is old, and there is nothing to resume it from.
-    pub fn clear(&self) {
+    pub(crate) fn clear(&self) {
         {
             let mut state = self.lock();
             state.queue.clear();
@@ -115,7 +115,7 @@ impl Fifo {
 
     /// Takes the oldest chunk, waiting for one if there is none. `None` when the buffer is
     /// closed and empty: the stream is over.
-    pub async fn pop(&self) -> Option<Chunk> {
+    pub(crate) async fn pop(&self) -> Option<Chunk> {
         loop {
             let data = self.data.notified();
             {
@@ -135,7 +135,8 @@ impl Fifo {
     }
 
     /// Waits until at least `level` of audio is buffered, or the buffer is closed.
-    pub async fn wait_for(&self, level: Duration) {
+    #[cfg(test)]
+    pub(crate) async fn wait_for(&self, level: Duration) {
         loop {
             let data = self.data.notified();
             {
@@ -150,7 +151,7 @@ impl Fifo {
 
     /// Waits until something is added, taken out or the buffer is closed, or for at most 200 ms.
     /// For a reader that checks a condition of its own in a loop.
-    pub async fn wait_for_change(&self) {
+    pub(crate) async fn wait_for_change(&self) {
         let data = self.data.notified();
         let space = self.space.notified();
         let _ = tokio::time::timeout(Duration::from_millis(200), async {
@@ -160,12 +161,12 @@ impl Fifo {
     }
 
     /// Wakes whoever waits in [`wait_for_change`](Self::wait_for_change).
-    pub fn wake(&self) {
+    pub(crate) fn wake(&self) {
         self.data.notify_waiters();
     }
 
     /// Ends the stream: what is buffered can still be taken out, then `pop` gives `None`.
-    pub fn close(&self) {
+    pub(crate) fn close(&self) {
         self.lock().closed = true;
         self.data.notify_waiters();
         self.space.notify_waiters();

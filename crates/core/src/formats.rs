@@ -57,7 +57,7 @@ pub struct FormatCaps {
 
 /// One renderer's entry as it is kept in the configuration file: its uuid, the best format that
 /// is known (none when it takes the best there is), and whether `https` addresses are played.
-pub type Entry = (String, Option<OutputFormat>, bool);
+pub(crate) type Entry = (String, Option<OutputFormat>, bool);
 
 impl FormatCaps {
     /// An empty memory: nothing is known about any renderer.
@@ -79,7 +79,7 @@ impl FormatCaps {
     }
 
     /// What was found out since the last call, to be written to the configuration file.
-    pub fn take_changed(&self) -> Vec<Entry> {
+    pub(crate) fn take_changed(&self) -> Vec<Entry> {
         let mut known = self.known();
         let changed = std::mem::take(&mut known.changed);
         changed
@@ -96,7 +96,7 @@ impl FormatCaps {
 
     /// Forgets the limit that was found for a renderer: the next start tries the best format
     /// again. It is part of what [`FormatCaps::take_changed`] reports.
-    pub fn forget(&self, uuid: &str) {
+    pub(crate) fn forget(&self, uuid: &str) {
         let mut known = self.known();
         if let Some(old) = known.by_uuid.get(uuid).copied()
             && old.cap.is_some()
@@ -109,13 +109,13 @@ impl FormatCaps {
     }
 
     /// Whether a renderer is thought to play an `https` address that it is given.
-    pub fn takes_https(&self, uuid: &str) -> bool {
+    pub(crate) fn takes_https(&self, uuid: &str) -> bool {
         self.known().by_uuid.get(uuid).is_none_or(|l| l.https)
     }
 
     /// Records that a renderer plays `cap` at most, if that is less than what is known. Returns
     /// what the renderer is now known to take at most.
-    pub fn learn_cap(&self, uuid: &str, cap: OutputFormat) -> OutputFormat {
+    pub(crate) fn learn_cap(&self, uuid: &str, cap: OutputFormat) -> OutputFormat {
         let mut known = self.known();
         let old = known.by_uuid.get(uuid).copied().unwrap_or_default();
         let merged = match old.cap {
@@ -139,7 +139,7 @@ impl FormatCaps {
     }
 
     /// Records that a renderer does not play an `https` address that it is given.
-    pub fn learn_no_https(&self, uuid: &str) {
+    pub(crate) fn learn_no_https(&self, uuid: &str) {
         let mut known = self.known();
         let old = known.by_uuid.get(uuid).copied().unwrap_or_default();
         if old.https {

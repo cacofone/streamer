@@ -7,7 +7,7 @@ use super::App;
 
 /// A message under the lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Notice {
+pub(crate) struct Notice {
     pub text: String,
     pub error: bool,
     /// When it was put up: it fades away from there.
@@ -28,7 +28,7 @@ pub(super) fn hold_time(characters: usize, error: bool) -> std::time::Duration {
 pub(super) const FADE: std::time::Duration = std::time::Duration::from_millis(1500);
 
 impl Notice {
-    pub fn new(text: impl Into<String>, error: bool) -> Notice {
+    pub(crate) fn new(text: impl Into<String>, error: bool) -> Notice {
         Notice {
             text: text.into(),
             error,
@@ -38,7 +38,7 @@ impl Notice {
 
     /// How strong the notice is after `age`: 1.0 while it is read, then down to 0.0, when it is
     /// gone.
-    pub fn strength_at(&self, age: std::time::Duration) -> f32 {
+    pub(crate) fn strength_at(&self, age: std::time::Duration) -> f32 {
         let hold = hold_time(self.text.chars().count(), self.error);
         match age.checked_sub(hold) {
             None => 1.0,
@@ -48,13 +48,13 @@ impl Notice {
     }
 
     /// How strong the notice is now.
-    pub fn strength(&self) -> f32 {
+    pub(crate) fn strength(&self) -> f32 {
         self.strength_at(self.shown.elapsed())
     }
 }
 
 /// What the status line says about an event of the player.
-pub fn event_text(event: &Event) -> String {
+pub(super) fn event_text(event: &Event) -> String {
     match event {
         Event::Playing { station } => format!("Playing {station}"),
         Event::Loading { station } => {
@@ -175,7 +175,7 @@ impl App {
         self.notice = Some(Notice::new(text, event.is_problem()));
     }
 
-    pub fn error(&mut self, text: impl Into<String>) {
+    pub(crate) fn error(&mut self, text: impl Into<String>) {
         self.notice = Some(Notice::new(text, true));
     }
 }

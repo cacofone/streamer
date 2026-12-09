@@ -8,7 +8,7 @@ use super::{App, Overlay};
 
 /// What a key does in the list of stations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
+pub(super) enum Intent {
     Quit,
     Up,
     Down,
@@ -34,7 +34,7 @@ pub enum Intent {
 
 /// The headings of the help box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Group {
+pub(super) enum Group {
     Playback,
     Stations,
     Renderer,
@@ -225,7 +225,9 @@ fn intent_for(code: KeyCode) -> Option<Intent> {
 }
 
 /// What the help box lists, by heading: the keys and what they do.
-pub fn help_groups(arrows: &'static str) -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
+pub(crate) fn help_groups(
+    arrows: &'static str,
+) -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
     Group::ALL
         .into_iter()
         .map(|group| {
@@ -246,7 +248,7 @@ pub fn help_groups(arrows: &'static str) -> Vec<(&'static str, Vec<(&'static str
 }
 
 /// The rows that end the help box: how to quit, and how to close it.
-pub fn footer_rows() -> [(&'static str, &'static str); 2] {
+pub(crate) fn footer_rows() -> [(&'static str, &'static str); 2] {
     let quit = BINDINGS
         .iter()
         .find(|binding| binding.keys.iter().any(|(_, i)| *i == Intent::Quit))
@@ -271,7 +273,7 @@ const FILTER_HINTS: [(&str, &str); 4] = [
 ];
 
 /// The line of hints under the lists: the key and what it does now.
-pub fn key_hints(app: &App) -> Vec<(&'static str, String)> {
+pub(crate) fn key_hints(app: &App) -> Vec<(&'static str, String)> {
     match app.overlay {
         Overlay::Picker(_) => PICKER_HINTS
             .iter()
@@ -314,7 +316,7 @@ fn is_ctrl_c(key: KeyEvent) -> bool {
 impl App {
     /// Handles a key and returns what to do on the network. What the player tells meanwhile is
     /// shown.
-    pub fn on_key(&mut self, key: KeyEvent) -> Vec<Command> {
+    pub(crate) fn on_key(&mut self, key: KeyEvent) -> Vec<Command> {
         let commands = self.on_key_only(key);
         self.show_events();
         commands

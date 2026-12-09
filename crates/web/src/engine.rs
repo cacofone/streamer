@@ -15,7 +15,7 @@ const CLOCK_EVERY: Duration = Duration::from_millis(100);
 
 /// What the page asks for. Every one is a call on the player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Request {
+pub(crate) enum Request {
     /// Play the station with this index in the playlist.
     Play(usize),
     PauseOrResume,
@@ -64,13 +64,13 @@ impl Request {
 
 /// What the loop publishes: what the page shows, and the stations, which change only after a
 /// check.
-pub struct Published {
+pub(crate) struct Published {
     pub view: watch::Sender<View>,
     pub stations: watch::Sender<Vec<streamer_core::playlist::Station>>,
 }
 
 /// Runs the player until the page's side of `requests` is gone.
-pub async fn run(
+pub(crate) async fn run(
     mut player: Player,
     mut effects: Effects,
     mut requests: mpsc::Receiver<Request>,

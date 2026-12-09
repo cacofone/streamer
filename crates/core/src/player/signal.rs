@@ -25,7 +25,7 @@ pub enum SignalPath {
 /// Compares what a station sends with what is sent to the speaker. Nothing is said when the
 /// station's bit depth is not known (a lossy codec does not have one), because then there is
 /// nothing to be exact to.
-pub fn compare(source: SourceFormat, sent: OutputFormat) -> Option<SignalPath> {
+pub(crate) fn compare(source: SourceFormat, sent: OutputFormat) -> Option<SignalPath> {
     let bits = source.bits?;
     let rate = source.rate != sent.rate;
     // a 16-bit station sent as 24-bit keeps every sample: the extra bits are zeros

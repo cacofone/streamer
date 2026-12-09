@@ -1,4 +1,5 @@
 //! Tests of the SSDP message builder and parser.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use proptest::prelude::*;
 use streamer_core::ssdp::message::{

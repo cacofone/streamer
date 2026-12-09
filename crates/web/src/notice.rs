@@ -4,7 +4,7 @@ use streamer_core::player::{Action, Already, Done, Event, Failure, SaveTarget, S
 
 /// What the page says about an event of the player, or `None` for one that is shown otherwise
 /// than as a message.
-pub fn event_text(event: &Event) -> Option<String> {
+pub(crate) fn event_text(event: &Event) -> Option<String> {
     let text = match event {
         Event::Playing { station } => format!("Playing {station}"),
         Event::Loading { station } => {
@@ -103,7 +103,7 @@ pub fn event_text(event: &Event) -> Option<String> {
 /// Whether the page shows what this event says somewhere else already (the state beside the
 /// controls, the volume bar, the Next row, the speaker list), so that a message would only repeat
 /// it. A small screen hides some of those, so the page still shows the message there.
-pub fn is_echo(event: &Event) -> bool {
+pub(crate) fn is_echo(event: &Event) -> bool {
     matches!(
         event,
         Event::Playing { .. }

@@ -64,7 +64,8 @@ impl TransportState {
     }
 
     /// Whether the renderer is paused (playback or recording).
-    pub fn is_paused(&self) -> bool {
+    #[cfg(test)]
+    pub(crate) fn is_paused(&self) -> bool {
         matches!(
             self,
             TransportState::Paused | TransportState::PausedRecording
@@ -85,7 +86,7 @@ impl TransportState {
     }
 
     /// Whether the renderer is busy with something: playing it, or loading it.
-    pub fn is_busy(&self) -> bool {
+    pub(crate) fn is_busy(&self) -> bool {
         self.is_playing() || self.is_transitioning()
     }
 }

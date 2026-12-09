@@ -14,17 +14,17 @@ use streamer_core::session::PcmOptions;
 use crate::discover::CliError;
 
 /// Where the stations are read from when `--playlist` is not given.
-pub const DEFAULT_PLAYLIST: &str = "stations/cacofone-hifi-radio.m3u";
+pub(crate) const DEFAULT_PLAYLIST: &str = "stations/cacofone-hifi-radio.m3u";
 
 #[derive(Debug, Clone, Args)]
-pub struct PlaylistArgs {
+pub(crate) struct PlaylistArgs {
     /// M3U playlist with the radio stations
     #[arg(long, value_name = "FILE", default_value = DEFAULT_PLAYLIST)]
     pub playlist: PathBuf,
 }
 
 #[derive(Debug, Clone, Args)]
-pub struct DeviceArgs {
+pub(crate) struct DeviceArgs {
     /// The renderer to use: its name (or part of it) or its UUID
     #[arg(long, short, value_name = "NAME_OR_UUID")]
     pub device: String,
@@ -35,7 +35,7 @@ pub struct DeviceArgs {
 }
 
 #[derive(Debug, Clone, Args)]
-pub struct PlayArgs {
+pub(crate) struct PlayArgs {
     /// The station: its number in `streamer stations`, or its name (or part of it).
     /// Without it, the stream already loaded on the renderer is resumed.
     pub station: Option<String>,
@@ -56,13 +56,13 @@ pub struct PlayArgs {
 }
 
 #[derive(Debug, Clone, Args)]
-pub struct StopArgs {
+pub(crate) struct StopArgs {
     #[command(flatten)]
     pub device: DeviceArgs,
 }
 
 #[derive(Debug, Clone, Args)]
-pub struct StatusArgs {
+pub(crate) struct StatusArgs {
     #[command(flatten)]
     pub device: DeviceArgs,
 
@@ -75,7 +75,7 @@ pub struct StatusArgs {
     pub json: bool,
 }
 
-pub fn fail(message: impl Into<String>) -> CliError {
+pub(crate) fn fail(message: impl Into<String>) -> CliError {
     CliError::Message(message.into())
 }
 
@@ -84,7 +84,7 @@ fn load(args: &PlaylistArgs) -> Result<Vec<Station>, CliError> {
 }
 
 /// Lists the stations of the playlist.
-pub fn stations<O: Write>(args: &PlaylistArgs, out: &mut O) -> Result<(), CliError> {
+pub(crate) fn stations<O: Write>(args: &PlaylistArgs, out: &mut O) -> Result<(), CliError> {
     let stations = load(args)?;
     let width = stations.len().to_string().len();
     for (i, station) in stations.iter().enumerate() {
@@ -105,7 +105,7 @@ pub fn stations<O: Write>(args: &PlaylistArgs, out: &mut O) -> Result<(), CliErr
 }
 
 /// Sends a station to a renderer and starts it, or resumes what is already loaded.
-pub async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError> {
+pub(crate) async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError> {
     // look the station up first, so a wrong name fails before the network search
     let station = match &args.station {
         Some(query) => {
@@ -206,7 +206,7 @@ async fn keep_relaying(renderer: &Renderer) {
 }
 
 /// Stops playback on a renderer.
-pub async fn stop<O: Write>(args: &StopArgs, out: &mut O) -> Result<(), CliError> {
+pub(crate) async fn stop<O: Write>(args: &StopArgs, out: &mut O) -> Result<(), CliError> {
     let transport = find_renderer(&args.device, out).await?.transport;
     transport
         .stop()
@@ -217,7 +217,7 @@ pub async fn stop<O: Write>(args: &StopArgs, out: &mut O) -> Result<(), CliError
 }
 
 /// Shows what a renderer is playing.
-pub async fn status<O: Write, E: Write>(
+pub(crate) async fn status<O: Write, E: Write>(
     args: &StatusArgs,
     out: &mut O,
     err: &mut E,
@@ -278,7 +278,10 @@ pub async fn status<O: Write, E: Write>(
 }
 
 /// Finds the renderer the user named: by uuid, or by part of its name.
-pub async fn find_renderer<O: Write>(args: &DeviceArgs, out: &mut O) -> Result<Renderer, CliError> {
+pub(crate) async fn find_renderer<O: Write>(
+    args: &DeviceArgs,
+    out: &mut O,
+) -> Result<Renderer, CliError> {
     let renderers = discover_renderers(Duration::from_secs(args.timeout), None).await?;
     if let Some(found) = renderers.iter().find(|r| r.matches(&args.device)) {
         writeln!(out, "Using {} ({})", found.name, found.address)?;

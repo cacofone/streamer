@@ -8,6 +8,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use crate::playlist::Station;
+use crate::stream::pcm::khz;
 use crate::stream::probe::{Container, ProbeOptions, StreamInfo, probe};
 use crate::stream::{StreamClient, StreamError};
 
@@ -86,17 +87,11 @@ pub async fn check_stations(
     Ok(checked)
 }
 
-/// `44100` as `44.1`, `96000` as `96`.
-pub fn format_rate(hz: u32) -> String {
-    let text = format!("{:.2}", f64::from(hz) / 1000.0);
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
 /// `24-bit/96 kHz`, or `96 kHz` when the depth is not known; empty when nothing is known.
 pub fn quality(info: &StreamInfo) -> String {
     match (info.bits_per_sample, info.sample_rate) {
-        (Some(bits), Some(rate)) => format!("{bits}-bit/{} kHz", format_rate(rate)),
-        (None, Some(rate)) => format!("{} kHz", format_rate(rate)),
+        (Some(bits), Some(rate)) => format!("{bits}-bit/{} kHz", khz(rate)),
+        (None, Some(rate)) => format!("{} kHz", khz(rate)),
         _ => String::new(),
     }
 }
@@ -106,7 +101,7 @@ pub fn quality(info: &StreamInfo) -> String {
 /// of a lossless stream changes with the music, and a few seconds of listening do not give a
 /// good figure, so the one the playlist already has is kept; the measured one is only used
 /// when the playlist has none.
-pub fn new_description(info: &StreamInfo, old: Option<&str>) -> Option<String> {
+pub(crate) fn new_description(info: &StreamInfo, old: Option<&str>) -> Option<String> {
     if info.bits_per_sample.is_none() || info.sample_rate.is_none() {
         return None;
     }
@@ -222,7 +217,7 @@ pub fn today() -> String {
 }
 
 /// The date of a day counted from 1970-01-01.
-pub fn date_of_day(days: i64) -> String {
+pub(crate) fn date_of_day(days: i64) -> String {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let day_of_era = z.rem_euclid(146_097);
@@ -260,16 +255,6 @@ mod tests {
             bitrate_kbps: kbps,
             track: None,
         }
-    }
-
-    #[test]
-    fn rates_are_written_like_in_the_playlist() {
-        assert_eq!(format_rate(44_100), "44.1");
-        assert_eq!(format_rate(48_000), "48");
-        assert_eq!(format_rate(96_000), "96");
-        assert_eq!(format_rate(192_000), "192");
-        assert_eq!(format_rate(176_400), "176.4");
-        assert_eq!(format_rate(22_050), "22.05");
     }
 
     #[test]

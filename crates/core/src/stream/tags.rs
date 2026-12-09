@@ -30,7 +30,7 @@ fn is_quote(c: char) -> bool {
 /// no artist, and showing it makes the display look broken. Quotation marks that wrap a real
 /// value (`"Hold Me Now"`) are taken off, and a value that has nothing but blanks, quotation
 /// marks and dashes in it is none.
-pub fn clean_value(value: &str) -> Option<String> {
+pub(crate) fn clean_value(value: &str) -> Option<String> {
     let mut text = value.trim();
     // quotes that wrap the whole value: `"x"`, `""x""`, `“x”`
     while let (Some(first), Some(last)) = (text.chars().next(), text.chars().next_back()) {
@@ -83,7 +83,7 @@ impl TrackInfo {
 
     /// The same song with every field cleaned (see [`clean_value`]): for a song that did not come
     /// from comments, such as what a renderer reports.
-    pub fn cleaned(self) -> TrackInfo {
+    pub(crate) fn cleaned(self) -> TrackInfo {
         let clean = |field: Option<String>| field.as_deref().and_then(clean_value);
         TrackInfo {
             artist: clean(self.artist),
@@ -129,7 +129,7 @@ impl TrackInfo {
 /// Reads the comments of a FLAC `VORBIS_COMMENT` block body (what follows its 4-byte header):
 /// the vendor, then a count and that many `key=value` strings, all with little-endian lengths.
 /// Keys are returned in lowercase. `None` when the block is not well formed.
-pub fn parse_vorbis_comment(block: &[u8]) -> Option<Vec<(String, String)>> {
+pub(crate) fn parse_vorbis_comment(block: &[u8]) -> Option<Vec<(String, String)>> {
     if block.len() > MAX_BLOCK_BYTES {
         return None;
     }

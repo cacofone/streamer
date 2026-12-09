@@ -1,6 +1,7 @@
 //! Search and receive tests over loopback unicast.
 //!
 //! No multicast is used, so these run anywhere, including CI runners.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use std::net::SocketAddr;
 use std::sync::Arc;

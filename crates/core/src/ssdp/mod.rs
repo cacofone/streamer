@@ -7,7 +7,7 @@
 //!
 //! # Finding devices
 //!
-//! For a one-off search, use [`discover_once`]. To follow devices as they
+//! For a one-off search, use `discover_once`. To follow devices as they
 //! appear and disappear, start a [`Discovery`] and read its events:
 //!
 //! ```no_run
@@ -52,7 +52,7 @@
 //!
 //! The pieces are public modules ([`message`], [`socket`], [`search`],
 //! [`listener`], [`receive`], [`cache`]) for testing and special setups, but
-//! most users only need [`Discovery`] and [`discover_once`].
+//! most users only need [`Discovery`] and `discover_once`.
 //!
 //! See `docs/discovery.md` in the repository for behaviour details,
 //! troubleshooting and the manual test checklist.

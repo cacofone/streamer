@@ -185,7 +185,7 @@ impl AvTransport {
     }
 
     /// Tells the renderer what to play, and what to show about it: see [`StreamMeta`].
-    pub async fn set_stream_meta(
+    pub(crate) async fn set_stream_meta(
         &self,
         stream_url: &str,
         meta: &StreamMeta<'_>,
@@ -215,34 +215,6 @@ impl AvTransport {
         );
         self.instance_action("SetNextAVTransportURI", &arguments)
             .await
-    }
-
-    /// Tells the renderer what to play. `title` and `logo` are shown on the device.
-    pub async fn set_stream(
-        &self,
-        stream_url: &str,
-        title: &str,
-        logo: Option<&str>,
-    ) -> Result<(), ControlError> {
-        self.set_stream_typed(stream_url, title, logo, None).await
-    }
-
-    /// Like [`set_stream`](Self::set_stream), telling the renderer the MIME type of the stream.
-    pub async fn set_stream_typed(
-        &self,
-        stream_url: &str,
-        title: &str,
-        logo: Option<&str>,
-        mime: Option<&str>,
-    ) -> Result<(), ControlError> {
-        let meta = StreamMeta {
-            station: title,
-            logo,
-            mime,
-            track: None,
-            audio: None,
-        };
-        self.set_stream_meta(stream_url, &meta).await
     }
 
     /// Loads a stream and plays it, and makes sure that it really plays.
@@ -276,7 +248,7 @@ impl AvTransport {
 
     /// Like [`play_stream_with`](Self::play_stream_with), telling the renderer the MIME type of
     /// the stream.
-    pub async fn play_stream_typed(
+    pub(crate) async fn play_stream_typed(
         &self,
         stream_url: &str,
         title: &str,
@@ -296,7 +268,7 @@ impl AvTransport {
 
     /// Like [`play_stream_typed`](Self::play_stream_typed), telling the renderer what to show
     /// about the stream, the song included (see [`StreamMeta`]).
-    pub async fn play_stream_meta(
+    pub(crate) async fn play_stream_meta(
         &self,
         stream_url: &str,
         meta: &StreamMeta<'_>,
@@ -321,7 +293,7 @@ impl AvTransport {
 
     /// Sends `Play` and watches the state until the renderer plays; asks again when it stays
     /// stopped.
-    pub async fn play_until_playing(&self, timing: PlayTiming) -> Result<(), ControlError> {
+    pub(crate) async fn play_until_playing(&self, timing: PlayTiming) -> Result<(), ControlError> {
         for attempt in 1..=timing.attempts.max(1) {
             match self.play().await {
                 Ok(()) => {}
@@ -456,7 +428,7 @@ impl AvTransport {
 }
 
 /// `H:MM:SS` (a fraction of a second is dropped) as a length of time.
-pub fn parse_clock(text: &str) -> Option<Duration> {
+pub(crate) fn parse_clock(text: &str) -> Option<Duration> {
     let mut seconds = 0u64;
     for part in text.trim().split(':') {
         let whole = part.split('.').next()?;
@@ -520,7 +492,7 @@ impl RenderingControl {
     }
 
     /// Sets the volume; values above 100 are set to 100.
-    pub async fn set_volume(&self, volume: u8) -> Result<(), ControlError> {
+    pub(crate) async fn set_volume(&self, volume: u8) -> Result<(), ControlError> {
         let arguments = format!(
             "<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>{}</DesiredVolume>",
             volume.min(100)
@@ -585,7 +557,7 @@ impl ConnectionManager {
 
     /// The MIME types the renderer says it can play, in lowercase and without parameters
     /// (`audio/flac`), each once.
-    pub async fn supported_types(&self) -> Result<Vec<String>, ControlError> {
+    pub(crate) async fn supported_types(&self) -> Result<Vec<String>, ControlError> {
         let body = self.soap.action("GetProtocolInfo", "").await?;
         let sink = field_unlimited(&body, "Sink").ok_or(ControlError::BadAnswer)?;
         Ok(parse_sink(&sink))
@@ -593,7 +565,7 @@ impl ConnectionManager {
 }
 
 /// The MIME types in a `Sink` value: `http-get:*:audio/flac:*,http-get:*:audio/mpeg:*`.
-pub fn parse_sink(sink: &str) -> Vec<String> {
+pub(crate) fn parse_sink(sink: &str) -> Vec<String> {
     let mut types: Vec<String> = Vec::new();
     for entry in sink.split(',').take(500) {
         let mut parts = entry.trim().split(':');
@@ -643,7 +615,7 @@ pub struct PlaybackStatus {
 }
 
 /// Reads the answers of `GetTransportInfo` and `GetPositionInfo`.
-pub fn parse_status(transport_info: &[u8], position_info: &[u8]) -> PlaybackStatus {
+pub(crate) fn parse_status(transport_info: &[u8], position_info: &[u8]) -> PlaybackStatus {
     let state = field(transport_info, "CurrentTransportState").unwrap_or_default();
     let uri = field(position_info, "TrackURI").filter(|u| u != "NOT_IMPLEMENTED");
     // what the renderer says it plays: from the metadata it was given, or from the stream itself
@@ -713,7 +685,7 @@ fn clean(text: &str) -> Option<String> {
 }
 
 /// The SOAP request for one action.
-pub fn soap_envelope(service_type: &str, action: &str, arguments: &str) -> String {
+pub(crate) fn soap_envelope(service_type: &str, action: &str, arguments: &str) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
 <s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" \
@@ -724,13 +696,15 @@ s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\
 }
 
 /// DIDL-Lite metadata that describes a radio stream.
-pub fn didl_for_radio(stream_url: &str, title: &str, logo: Option<&str>) -> String {
+#[cfg(test)]
+pub(crate) fn didl_for_radio(stream_url: &str, title: &str, logo: Option<&str>) -> String {
     didl_for_radio_typed(stream_url, title, logo, None)
 }
 
 /// Like [`didl_for_radio`], with the MIME type of the stream when it is known. Without it the
 /// type is left open (`*`), which most renderers accept.
-pub fn didl_for_radio_typed(
+#[cfg(test)]
+pub(crate) fn didl_for_radio_typed(
     stream_url: &str,
     title: &str,
     logo: Option<&str>,
@@ -794,7 +768,7 @@ impl AudioInfo {
 }
 
 /// DIDL-Lite metadata for a stream: the station, and the song when it is known.
-pub fn didl_for_stream(stream_url: &str, meta: &StreamMeta<'_>) -> String {
+pub(crate) fn didl_for_stream(stream_url: &str, meta: &StreamMeta<'_>) -> String {
     let mime = meta.mime.map_or_else(|| "*".to_string(), escape);
     let audio = meta.audio.map(AudioInfo::attributes).unwrap_or_default();
     // Some renderers show "PCM 24-bit 192 kHz" from this entry, which they

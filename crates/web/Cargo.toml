@@ -12,6 +12,9 @@ homepage.workspace = true
 name = "streamer-web"
 path = "src/main.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "json", "query"] }
 cacofone-streamer-core.workspace = true

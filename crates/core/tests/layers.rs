@@ -4,6 +4,7 @@
 //! a layer below its own, so that what is low (the audio, the network) can be understood and
 //! tested without what is high (the player), and a new feature has one obvious place.
 //! Comments are not uses: a doc link to a higher module does not count.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use std::fs;
 use std::path::{Path, PathBuf};

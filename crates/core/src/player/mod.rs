@@ -32,11 +32,13 @@ use crate::session::PcmSession;
 use crate::stream::TrackInfo;
 use crate::stream::live::LiveStatus;
 
-pub use effects::{Effects, Input};
+pub use effects::Effects;
+pub use effects::Input;
 pub use events::{Event, SaveTarget};
 pub use messages::{Action, Done, Failure, Msg, Playing, SwitchFailure};
-pub use playback::{Already, Handover, Incoming, Playback, Switch};
-pub use signal::{SignalPath, compare as compare_signal};
+pub use playback::Handover;
+pub use playback::{Already, Incoming, Playback, Switch};
+pub use signal::SignalPath;
 
 /// How much one step of the volume changes it.
 pub const VOLUME_STEP: i16 = 1;

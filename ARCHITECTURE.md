@@ -52,6 +52,10 @@ When a new module is added, it goes in a layer in `tests/layers.rs`; the test fa
 - **A number or a name a person reads** (a format as text, a duration): once, in `core`, and the front ends call it. A front end that builds its own text for the same thing is a bug waiting.
 - **How something looks**: the front end.
 
+## What is public
+
+`pub` means that something outside the crate uses it, or may, because a public signature names it. Everything else is `pub(crate)`. The workspace lints (`[workspace.lints]` in `Cargo.toml`) enforce this: `unreachable_pub` warns on a `pub` that nothing outside can reach, `unwrap_used` on a panic where an error should be handled (tests may unwrap), and `unsafe_code` is forbidden everywhere. A module's doc examples are outside users too: if one needs an item, it is `pub`.
+
 ## Tests
 
 - A unit test sits next to the code it tests.
@@ -62,8 +66,7 @@ When a new module is added, it goes in a layer in `tests/layers.rs`; the test fa
 
 These are decided and not yet done, in the order they matter:
 
-1. The quality text (`24-bit / 192 kHz`) is built in several places; it should be one type with one `Display`.
-2. Every module of `core` is public. The front ends should see a smaller, curated surface.
-3. Some errors are plain strings; they should be types.
+1. Some errors are plain strings; they should be types.
+2. A station's quality is kept as text (`24-bit/96 kHz | ~900 kbps`) and read back with string splitting in `playlist.rs`, the TUI and the page; it should be parsed once, into a type.
 
-Done: what a renderer is learned to take was a process-wide static in `session.rs`; it is now `formats::FormatCaps`, owned by the player.
+Done: what a renderer is learned to take is `formats::FormatCaps`, owned by the player. The text of a resolution is `OutputFormat::resolution` (the playlist's form), its `Display` (the screen's form) and `khz`; no front end builds its own.

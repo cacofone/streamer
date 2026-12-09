@@ -13,7 +13,7 @@ use crate::output::{NamedDevice, device_json, device_table, event_json, event_te
 
 /// What went wrong while running a command.
 #[derive(Debug, thiserror::Error)]
-pub enum CliError {
+pub(crate) enum CliError {
     /// Discovery could not run.
     #[error(transparent)]
     Discovery(#[from] SsdpError),
@@ -27,7 +27,7 @@ pub enum CliError {
 
 /// Kinds of devices to look for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum DeviceType {
+pub(crate) enum DeviceType {
     /// Media servers (music libraries)
     Server,
     /// Media renderers (speakers and receivers)
@@ -37,7 +37,7 @@ pub enum DeviceType {
 }
 
 #[derive(Debug, Clone, Args)]
-pub struct DiscoverArgs {
+pub(crate) struct DiscoverArgs {
     /// How long to search, in seconds
     #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u64).range(1..=600))]
     pub timeout: u64,
@@ -86,7 +86,7 @@ fn targets(types: &[DeviceType]) -> Vec<SearchTarget> {
 }
 
 /// The discovery settings for these arguments.
-pub fn build_config(args: &DiscoverArgs) -> DiscoveryConfig {
+pub(crate) fn build_config(args: &DiscoverArgs) -> DiscoveryConfig {
     let defaults = DiscoveryConfig::default();
     DiscoveryConfig {
         targets: targets(&args.types),
@@ -108,7 +108,7 @@ pub fn build_config(args: &DiscoverArgs) -> DiscoveryConfig {
 }
 
 /// Runs the command. `stop` ends watch mode when it completes (Ctrl-C in the real program).
-pub async fn run<O: Write, E: Write>(
+pub(crate) async fn run<O: Write, E: Write>(
     args: &DiscoverArgs,
     tuning: Tuning,
     out: &mut O,

@@ -15,7 +15,7 @@ use super::socket::{bind_listener_socket, join_group};
 
 /// An open listener socket and the interfaces it joined the group on.
 #[derive(Debug)]
-pub struct Listener {
+pub(crate) struct Listener {
     /// The shared socket on port 1900.
     pub socket: Arc<UdpSocket>,
     /// The interface addresses where joining the multicast group worked.
@@ -31,7 +31,7 @@ pub struct Listener {
 /// sharing); the caller should then continue with active searching only.
 ///
 /// Must be called from within a tokio runtime.
-pub fn open_listener(interfaces: &[Ipv4Addr]) -> io::Result<Listener> {
+pub(crate) fn open_listener(interfaces: &[Ipv4Addr]) -> io::Result<Listener> {
     let socket = bind_listener_socket()?;
     let mut joined = Vec::new();
     for &interface in interfaces {

@@ -1,4 +1,5 @@
 //! Whether a stream names its songs, as the check finds out: by reading the start of the stream.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use streamer_core::stream::probe::{ProbeOptions, probe};
 use streamer_core::stream::{Container, StreamClient};

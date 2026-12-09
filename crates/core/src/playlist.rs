@@ -10,9 +10,9 @@ use serde::Serialize;
 use url::Url;
 
 /// Largest playlist accepted.
-pub const MAX_PLAYLIST_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_PLAYLIST_BYTES: usize = 1024 * 1024;
 /// Most stations read from one playlist; later ones are ignored.
-pub const MAX_STATIONS: usize = 2000;
+pub(crate) const MAX_STATIONS: usize = 2000;
 const MAX_FIELD_CHARS: usize = 300;
 
 /// One radio station.
@@ -37,13 +37,13 @@ pub struct Station {
     pub checked: Option<String>,
     /// Whether the playlist recommends this station (`x-featured="yes"`): it is shown on top.
     pub featured: bool,
-    /// What kinds of music it plays, from `x-tags` (`Rock,Retro`): only the names of [`TYPES`]
+    /// What kinds of music it plays, from `x-tags` (`Rock,Retro`): only the names of `TYPES`
     /// count, in their own spelling.
     pub tags: Vec<&'static str>,
 }
 
 /// The types a station can have, in the order they are listed.
-pub const TYPES: [&str; 9] = [
+pub(crate) const TYPES: [&str; 9] = [
     "Rock",
     "Pop",
     "Classical",
@@ -57,7 +57,7 @@ pub const TYPES: [&str; 9] = [
 
 /// The types in a list of names (`rock, Retro`), whatever the case, each once; names that are
 /// not types are left out.
-pub fn parse_types(names: &str) -> Vec<&'static str> {
+pub(crate) fn parse_types(names: &str) -> Vec<&'static str> {
     TYPES
         .into_iter()
         .filter(|kind| {
@@ -83,7 +83,7 @@ pub fn type_counts(stations: &[Station]) -> Vec<(&'static str, usize)> {
 }
 
 /// Keeps the indices of the stations that have at least one of the `types` (a list of names, as
-/// in [`parse_types`]); an empty list keeps them all.
+/// in `parse_types`); an empty list keeps them all.
 pub fn of_types(stations: &[Station], indices: Vec<usize>, types: &str) -> Vec<usize> {
     let wanted = parse_types(types);
     if wanted.is_empty() {
@@ -98,7 +98,7 @@ pub fn of_types(stations: &[Station], indices: Vec<usize>, types: &str) -> Vec<u
 /// Why a playlist could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PlaylistError {
-    /// The text is larger than [`MAX_PLAYLIST_BYTES`].
+    /// The text is larger than `MAX_PLAYLIST_BYTES`.
     #[error("the playlist is too large")]
     TooLarge,
     /// The text has no station with a usable stream URL.
@@ -117,7 +117,7 @@ pub enum PlaylistFileError {
         /// Why.
         source: std::io::Error,
     },
-    /// The file is larger than [`MAX_PLAYLIST_BYTES`].
+    /// The file is larger than `MAX_PLAYLIST_BYTES`.
     #[error("{} is too large", path.display())]
     TooLarge {
         /// The file.
@@ -143,7 +143,7 @@ pub enum PlaylistFileError {
 
 /// Reads the text of a playlist file, refusing one larger than [`MAX_PLAYLIST_BYTES`] before
 /// reading it.
-pub fn read_file(path: &Path) -> Result<String, PlaylistFileError> {
+pub(crate) fn read_file(path: &Path) -> Result<String, PlaylistFileError> {
     let read_error = |source| PlaylistFileError::Read {
         path: path.to_path_buf(),
         source,
@@ -166,7 +166,7 @@ pub fn load(path: &Path) -> Result<Vec<Station>, PlaylistFileError> {
 }
 
 /// Changes the attributes of stations in a playlist file: `changes` holds, for a stream URL, the
-/// attributes to set (see [`update_playlist`]). The file is read again first, so that changes
+/// attributes to set (see `update_playlist`). The file is read again first, so that changes
 /// made to it meanwhile are kept, and it is only written when its text changes, atomically.
 /// Returns whether it was written.
 pub fn update_file(
@@ -192,7 +192,7 @@ pub fn update_file(
 
 /// Writes to a temporary file next to the target and renames it, so that a failure cannot
 /// leave a half-written playlist.
-pub fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
     let temporary = PathBuf::from(temporary);
@@ -357,7 +357,7 @@ impl Station {
 
 /// Whether two stream addresses are the same, ignoring how they are written (a trailing slash on
 /// a bare host, the case of the host).
-pub fn same_address(a: &str, b: &str) -> bool {
+pub(crate) fn same_address(a: &str, b: &str) -> bool {
     a == b
         || matches!(
             (Url::parse(a), Url::parse(b)),
@@ -366,7 +366,7 @@ pub fn same_address(a: &str, b: &str) -> bool {
 }
 
 /// Reads the stations of an M3U playlist. Lines that are not understood are skipped.
-pub fn parse_m3u(text: &str) -> Result<Vec<Station>, PlaylistError> {
+pub(crate) fn parse_m3u(text: &str) -> Result<Vec<Station>, PlaylistError> {
     if text.len() > MAX_PLAYLIST_BYTES {
         return Err(PlaylistError::TooLarge);
     }
@@ -421,7 +421,7 @@ pub fn parse_m3u(text: &str) -> Result<Vec<Station>, PlaylistError> {
 /// Sets attributes on an `#EXTINF` line, keeping everything else on it: an attribute that is
 /// there gets the new value, others are added after the last attribute. Quotes and control
 /// characters in values are removed. A line that is not an `#EXTINF` line is returned as it is.
-pub fn set_attributes(line: &str, attributes: &[(&str, &str)]) -> String {
+pub(crate) fn set_attributes(line: &str, attributes: &[(&str, &str)]) -> String {
     let Some(info) = line.strip_prefix("#EXTINF:") else {
         return line.to_string();
     };
@@ -457,7 +457,7 @@ pub fn set_attributes(line: &str, attributes: &[(&str, &str)]) -> String {
 /// Rewrites a playlist, changing the attributes of the stations for which `changes` returns
 /// some (it is asked with the stream URL). Everything else is kept exactly as it was: other
 /// lines, comments, line endings.
-pub fn update_playlist(
+pub(crate) fn update_playlist(
     text: &str,
     mut changes: impl FnMut(&str) -> Option<Vec<(String, String)>>,
 ) -> String {

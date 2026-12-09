@@ -1,5 +1,6 @@
 //! Tests of the device description parser: realistic documents from the testkit presets,
 //! hand-written edge cases, hostile documents and property tests.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use proptest::prelude::*;
 use streamer_core::ssdp::DeviceKind;

@@ -4,7 +4,7 @@ use serde::Serialize;
 use streamer_core::ssdp::{Device, DeviceKind, DiscoveryEvent};
 
 /// Short, plain name of a device kind.
-pub fn kind_name(kind: DeviceKind) -> &'static str {
+pub(crate) fn kind_name(kind: DeviceKind) -> &'static str {
     match kind {
         DeviceKind::MediaServer => "server",
         DeviceKind::MediaRenderer => "renderer",
@@ -14,7 +14,7 @@ pub fn kind_name(kind: DeviceKind) -> &'static str {
 
 /// A discovered device together with what its description says about it.
 #[derive(Debug, Clone, Serialize)]
-pub struct NamedDevice {
+pub(crate) struct NamedDevice {
     #[serde(flatten)]
     pub device: Device,
     /// The friendly name from the device description, when it could be fetched.
@@ -25,7 +25,7 @@ pub struct NamedDevice {
 
 impl NamedDevice {
     /// A device without a description.
-    pub fn unnamed(device: Device) -> NamedDevice {
+    pub(crate) fn unnamed(device: Device) -> NamedDevice {
         NamedDevice {
             device,
             name: None,
@@ -36,7 +36,7 @@ impl NamedDevice {
 
 /// An aligned table of devices with a header row, without trailing spaces. `long` adds the
 /// description URL and the server header.
-pub fn device_table(devices: &[NamedDevice], long: bool) -> String {
+pub(crate) fn device_table(devices: &[NamedDevice], long: bool) -> String {
     let dash = || "-".to_string();
     let mut header = vec!["NAME", "KIND", "ADDRESS", "MODEL", "UUID"];
     if long {
@@ -92,7 +92,7 @@ pub fn device_table(devices: &[NamedDevice], long: bool) -> String {
 }
 
 /// One device as a single JSON object (no trailing newline).
-pub fn device_json(device: &NamedDevice) -> String {
+pub(crate) fn device_json(device: &NamedDevice) -> String {
     // only strings and numbers, serializing cannot fail
     serde_json::to_string(device).unwrap_or_default()
 }
@@ -106,7 +106,7 @@ enum EventLine<'a> {
 }
 
 /// One event as a single JSON object (no trailing newline).
-pub fn event_json(event: &DiscoveryEvent) -> String {
+pub(crate) fn event_json(event: &DiscoveryEvent) -> String {
     let line = match event {
         DiscoveryEvent::Found(device) => EventLine::Found { device },
         DiscoveryEvent::Updated(device) => EventLine::Updated { device },
@@ -116,7 +116,7 @@ pub fn event_json(event: &DiscoveryEvent) -> String {
 }
 
 /// One event as a line of plain text.
-pub fn event_text(event: &DiscoveryEvent) -> String {
+pub(crate) fn event_text(event: &DiscoveryEvent) -> String {
     match event {
         DiscoveryEvent::Found(device) => device_line("found", device),
         DiscoveryEvent::Updated(device) => device_line("updated", device),

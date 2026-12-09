@@ -27,10 +27,13 @@ pub mod probe;
 pub mod tags;
 pub mod wavrelay;
 
-pub use client::{StreamClient, StreamResponse};
-pub use flac::{FlacRewrapper, FlacStreamInfo};
+pub use client::StreamClient;
+pub use client::StreamResponse;
+pub use flac::FlacRewrapper;
+pub use flac::FlacStreamInfo;
 pub use probe::{Container, ProbeOptions, StreamInfo, probe};
-pub use tags::{TrackInfo, clean_value};
+pub use tags::TrackInfo;
+pub(crate) use tags::clean_value;
 
 /// Why a stream could not be fetched, read or served.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

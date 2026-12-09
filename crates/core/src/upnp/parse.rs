@@ -29,7 +29,7 @@ use super::url::{MAX_URL_LEN, base_url, resolve};
 use crate::ssdp::DeviceKind;
 
 /// The largest document accepted, in bytes.
-pub const MAX_DOCUMENT_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_DOCUMENT_BYTES: usize = 1024 * 1024;
 const MAX_DEPTH: usize = 32;
 const MAX_ELEMENTS: usize = 5000;
 /// roxmltree counts every node (text, comments), so this is roomier than `MAX_ELEMENTS`.

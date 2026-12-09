@@ -48,20 +48,20 @@ const MAX_SIZE: u64 = 64 * 1024;
 
 /// The family of systems whose conventions decide where the file is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Os {
+pub(crate) enum Os {
     /// Linux and the other Unix systems.
     Unix,
     /// macOS.
-    MacOs,
+    Mac,
     /// Windows.
     Windows,
 }
 
 impl Os {
     /// The system this program runs on.
-    pub fn current() -> Os {
+    pub(crate) fn current() -> Os {
         if cfg!(target_os = "macos") {
-            Os::MacOs
+            Os::Mac
         } else if cfg!(windows) {
             Os::Windows
         } else {
@@ -72,7 +72,7 @@ impl Os {
 
 /// Where the configuration file is on `os`, given the environment. `None` when the place cannot
 /// be told (no home directory).
-pub fn config_path_for(os: Os, env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+pub(crate) fn config_path_for(os: Os, env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let set = |name: &str| env(name).filter(|value| !value.trim().is_empty());
     let base = match os {
         Os::Unix => match set("XDG_CONFIG_HOME") {
@@ -81,7 +81,7 @@ pub fn config_path_for(os: Os, env: &dyn Fn(&str) -> Option<String>) -> Option<P
             Some(dir) if dir.starts_with('/') => PathBuf::from(dir),
             _ => PathBuf::from(set("HOME")?).join(".config"),
         },
-        Os::MacOs => PathBuf::from(set("HOME")?)
+        Os::Mac => PathBuf::from(set("HOME")?)
             .join("Library")
             .join("Application Support"),
         Os::Windows => PathBuf::from(set("APPDATA")?),
@@ -231,13 +231,13 @@ impl Config {
 /// holds. The folders are made when they are not there, the file is replaced in one step so that
 /// a crash never leaves half of it, and a file that cannot be read is an error and is left as it
 /// is.
-pub fn save_renderer(path: &Path, renderer: &SavedRenderer) -> Result<(), ConfigError> {
+pub(crate) fn save_renderer(path: &Path, renderer: &SavedRenderer) -> Result<(), ConfigError> {
     save_entry(path, "renderer", renderer)
 }
 
 /// Writes `station` as the station that was started last, in the same way as
 /// [`save_renderer`]: everything else that the file holds is kept.
-pub fn save_station(path: &Path, station: &SavedStation) -> Result<(), ConfigError> {
+pub(crate) fn save_station(path: &Path, station: &SavedStation) -> Result<(), ConfigError> {
     save_entry(path, "station", station)
 }
 
@@ -256,7 +256,11 @@ fn save_entry<T: Serialize>(path: &Path, key: &str, entry: &T) -> Result<(), Con
 
 /// Writes what a renderer was found to play at most, as `[formats.<uuid>]`, keeping everything
 /// else that the file holds, in the same way as [`save_renderer`].
-pub fn save_format(path: &Path, uuid: &str, format: &SavedFormat) -> Result<(), ConfigError> {
+pub(crate) fn save_format(
+    path: &Path,
+    uuid: &str,
+    format: &SavedFormat,
+) -> Result<(), ConfigError> {
     write_table(
         path,
         |table, value| {
@@ -353,7 +357,7 @@ mod tests {
 
     #[test]
     fn on_macos_it_is_in_application_support() {
-        let path = config_path_for(Os::MacOs, &env(&[("HOME", "/Users/a")]));
+        let path = config_path_for(Os::Mac, &env(&[("HOME", "/Users/a")]));
         assert_eq!(
             path,
             Some(Path::new("/Users/a/Library/Application Support").join(tail()))
@@ -375,7 +379,7 @@ mod tests {
     #[test]
     fn without_a_home_there_is_no_place() {
         assert_eq!(config_path_for(Os::Unix, &env(&[])), None);
-        assert_eq!(config_path_for(Os::MacOs, &env(&[("HOME", "")])), None);
+        assert_eq!(config_path_for(Os::Mac, &env(&[("HOME", "")])), None);
         assert_eq!(config_path_for(Os::Windows, &env(&[("HOME", "/x")])), None);
     }
 

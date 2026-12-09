@@ -1,5 +1,6 @@
 //! `play_stream` against a fake renderer that behaves like the real ones do right after a new
 //! stream is loaded: it is `TRANSITIONING` for a while, refuses `Play` then, or ignores it.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};

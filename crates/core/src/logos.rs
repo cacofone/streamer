@@ -35,7 +35,7 @@ pub fn file_name(url: &str) -> String {
 /// there is one, else none at all, since a renderer that cannot load the logo may refuse the
 /// whole stream. When no logos are served (see [`serve`]) the logo's own address stays.
 #[must_use]
-pub fn for_renderer(url: Option<&str>, renderer: &str) -> Option<String> {
+pub(crate) fn for_renderer(url: Option<&str>, renderer: &str) -> Option<String> {
     let url = url?;
     let Some(server) = SERVER.get() else {
         return Some(url.to_string());

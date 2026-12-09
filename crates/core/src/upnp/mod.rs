@@ -22,13 +22,15 @@ pub mod state;
 pub mod types;
 pub mod url;
 
+pub use control::{AudioInfo, PlaybackStatus};
 pub use control::{
-    AudioInfo, AvTransport, ConnectionManager, ControlError, PlayTiming, PlaybackStatus,
-    RenderingControl, StreamMeta, VolumeChange,
+    AvTransport, ConnectionManager, ControlError, PlayTiming, RenderingControl, StreamMeta,
+    VolumeChange,
 };
 pub use error::DescriptionError;
 pub use fetch::{DescriptionClient, FetchConfig};
 pub use parse::parse_description;
 pub use state::TransportState;
-pub use types::{DeviceDescription, DeviceNode, Icon, Service, ServiceKind};
-pub use url::{check_location, is_local_address};
+pub use types::{DeviceDescription, Service, ServiceKind};
+pub use types::{DeviceNode, Icon};
+pub use url::is_local_address;

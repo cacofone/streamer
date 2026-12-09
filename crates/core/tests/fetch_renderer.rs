@@ -1,5 +1,6 @@
 //! Finding a renderer again from the address of its description, without a search: what the
 //! saved configuration is used for.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use std::time::Duration;
 

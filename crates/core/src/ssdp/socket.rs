@@ -20,7 +20,7 @@ const MULTICAST_TTL: u32 = 2;
 
 /// Receive buffer size: one byte more than the largest accepted datagram, so
 /// that an oversized datagram is visible to the parser as too large.
-pub const RECV_BUFFER_SIZE: usize = MAX_DATAGRAM + 1;
+pub(crate) const RECV_BUFFER_SIZE: usize = MAX_DATAGRAM + 1;
 
 /// A network interface address SSDP can use.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,7 +52,7 @@ pub fn multicast_target() -> SocketAddr {
 /// Without a `filter`, this is every interface that is up and has an IPv4
 /// address, except loopback, link-local (`169.254.0.0/16`), point-to-point
 /// ones (VPN tunnels rarely carry multicast) and virtual interfaces of
-/// container and virtual machine hosts (see [`is_virtual_interface`]). Each
+/// container and virtual machine hosts (see `is_virtual_interface`). Each
 /// interface appears once.
 ///
 /// With a `filter` (interface names or IPv4 addresses, case-insensitive) only
@@ -87,7 +87,7 @@ pub fn list_interfaces(filter: Option<&[String]>) -> Result<Vec<NetworkInterface
 /// VMware, Hyper-V and WSL). Searching there is useless on a normal machine
 /// and only costs time. The check is by name and deliberately narrow, so that
 /// ordinary bridges such as `br0` are kept.
-pub fn is_virtual_interface(name: &str) -> bool {
+pub(crate) fn is_virtual_interface(name: &str) -> bool {
     const PREFIXES: [&str; 11] = [
         "docker",
         "veth",
@@ -187,7 +187,7 @@ pub fn join_group(socket: &UdpSocket, interface: Ipv4Addr) -> io::Result<()> {
 }
 
 /// Leaves the SSDP multicast group on one interface.
-pub fn leave_group(socket: &UdpSocket, interface: Ipv4Addr) -> io::Result<()> {
+pub(crate) fn leave_group(socket: &UdpSocket, interface: Ipv4Addr) -> io::Result<()> {
     socket.leave_multicast_v4(MULTICAST_ADDR_V4, interface)
 }
 
@@ -198,7 +198,7 @@ pub fn leave_group(socket: &UdpSocket, interface: Ipv4Addr) -> io::Result<()> {
 /// reports as too large. Windows reports an error instead and discards the
 /// datagram; that case is turned into an [`io::ErrorKind::InvalidData`] error,
 /// which callers should treat as "skip this packet".
-pub async fn recv_datagram(socket: &UdpSocket) -> io::Result<(Vec<u8>, SocketAddr)> {
+pub(crate) async fn recv_datagram(socket: &UdpSocket) -> io::Result<(Vec<u8>, SocketAddr)> {
     let mut buffer = [0u8; RECV_BUFFER_SIZE];
     match socket.recv_from(&mut buffer).await {
         Ok((length, from)) => Ok((buffer[..length].to_vec(), from)),

@@ -1,7 +1,7 @@
 //! Playing stations on a renderer through one endless stream.
 //!
 //! A [`PcmSession`] gives a renderer one stream: this computer decodes every station and serves
-//! it as WAV (see [`PcmRelay`]). A new station is fetched and decoded behind the one that plays,
+//! it as WAV (see `PcmRelay`). A new station is fetched and decoded behind the one that plays,
 //! and when it is ready the stream goes over to it.
 //!
 //! A renderer shows what it was told when a stream was given to it: the name, the logo and the
@@ -58,7 +58,7 @@ fn audio_of(format: OutputFormat) -> AudioInfo {
 }
 
 /// What the renderer shows as the title of the stream when it is not told the station.
-pub const STREAM_TITLE: &str = "Cacofone";
+pub(crate) const STREAM_TITLE: &str = "Cacofone";
 /// How often the songs of the station are looked at.
 const POLL: Duration = Duration::from_millis(250);
 /// How often the renderer's position is read to measure the lag.
@@ -212,7 +212,7 @@ pub struct PcmSession {
 /// The MIME type to send WAV as to a renderer: `audio/wav`, unless the renderer lists only
 /// `audio/x-wav`, which it then does not recognise otherwise (a television never asks for the
 /// stream).
-pub fn wav_mime(sink: &[String]) -> &'static str {
+pub(crate) fn wav_mime(sink: &[String]) -> &'static str {
     let lists = |wanted: &str| sink.iter().any(|m| m == wanted);
     if lists("audio/x-wav") && !lists("audio/wav") && !lists("*") && !lists("audio/*") {
         "audio/x-wav"
@@ -266,7 +266,7 @@ async fn watch_format(
 }
 
 /// Whether a renderer says it plays WAV (or does not say what it plays).
-pub fn takes_wav(sink: &[String]) -> bool {
+pub(crate) fn takes_wav(sink: &[String]) -> bool {
     sink.is_empty()
         || sink.iter().any(|m| {
             matches!(
@@ -324,12 +324,6 @@ impl Renderer {
             return Err(error.into());
         }
         Ok(())
-    }
-
-    /// What is sent to this renderer. Every renderer starts at 24-bit/192 kHz, which a hi-res renderer
-    /// takes; there is no probing for lower rates yet.
-    pub fn output_format(&self) -> OutputFormat {
-        OutputFormat::HI_RES
     }
 
     /// Plays `station` on this renderer through a new session. `on_loading` is called with the
@@ -639,11 +633,6 @@ impl PcmSession {
         self.relay.sent()
     }
 
-    /// How much silence was sent because the station gave nothing.
-    pub fn silence_sent(&self) -> Duration {
-        self.relay.silence_sent()
-    }
-
     /// How many times the renderer has connected.
     pub fn connections(&self) -> u64 {
         self.relay.connections()
@@ -651,7 +640,7 @@ impl PcmSession {
 
     /// Whether the renderer is told the station and each song as the next stream. It stops
     /// being so when a renderer refuses a next address.
-    pub fn hands_off(&self) -> bool {
+    pub(crate) fn hands_off(&self) -> bool {
         self.told.handoffs.load(Ordering::SeqCst)
     }
 
@@ -777,7 +766,7 @@ impl PcmSession {
     }
 
     /// Goes over to a station whose buffer is already ready; also when it is not full.
-    pub async fn splice_now(&self, live: Arc<Live>) -> Switched {
+    pub(crate) async fn splice_now(&self, live: Arc<Live>) -> Switched {
         let spliced = self.relay.splice(live, Duration::from_secs(5)).await;
         let (lag, lag_samples) = self.lag();
         tracing::debug!(

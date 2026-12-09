@@ -2,6 +2,7 @@
 //!
 //! The testkit builds its packets independently of this crate, so these tests check that our
 //! discovery understands what a different implementation of the protocol sends.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use std::time::Duration;
 

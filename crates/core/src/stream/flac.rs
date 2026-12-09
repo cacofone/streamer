@@ -258,12 +258,13 @@ impl FlacRewrapper {
 
     /// The song that the stream announced last, as soon as its tags have been read: before any
     /// audio of it, so that the start of a stream is enough to tell whether it names its songs.
-    pub fn announced_track(&self) -> Option<&TrackInfo> {
+    pub(crate) fn announced_track(&self) -> Option<&TrackInfo> {
         self.last_track.as_ref()
     }
 
     /// Whether a later track had another audio format than the first. Decoders may not cope.
-    pub fn format_changed(&self) -> bool {
+    #[cfg(test)]
+    pub(crate) fn format_changed(&self) -> bool {
         self.format_changed
     }
 

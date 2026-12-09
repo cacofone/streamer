@@ -64,7 +64,7 @@ impl DescriptionClient {
     /// Fetches the description at `location`.
     ///
     /// `expected_address` is the address the SSDP packet came from. The location is checked
-    /// against it (see [`check_location`]) **before** anything is sent. Only `http` is
+    /// against it (see `check_location`) **before** anything is sent. Only `http` is
     /// supported, redirects are not followed, and the document may not exceed the size limit.
     pub async fn fetch(
         &self,

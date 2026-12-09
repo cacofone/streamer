@@ -58,11 +58,11 @@ const MANIFEST: &str = include_str!("../assets/site.webmanifest");
 /// The header that every request that changes something carries. A page of another site cannot
 /// send it without the browser asking this server first, which it does not answer: so only this
 /// page can control the player.
-pub const REQUEST_HEADER: &str = "x-streamer";
+pub(crate) const REQUEST_HEADER: &str = "x-streamer";
 
 /// What the handlers share.
 #[derive(Clone)]
-pub struct Shared {
+pub(crate) struct Shared {
     pub requests: mpsc::Sender<Request>,
     pub view: watch::Receiver<View>,
     pub stations: watch::Receiver<Vec<Station>>,
@@ -71,7 +71,7 @@ pub struct Shared {
 }
 
 /// The routes.
-pub fn router(shared: Shared) -> Router {
+pub(crate) fn router(shared: Shared) -> Router {
     Router::new()
         .route(
             "/",

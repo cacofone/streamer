@@ -13,13 +13,13 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 /// How many readings the median is taken over.
-pub const SAMPLES: usize = 5;
+pub(crate) const SAMPLES: usize = 5;
 /// The lag assumed until one has been measured on a renderer.
-pub const DEFAULT_LAG: Duration = Duration::from_secs(8);
+pub(crate) const DEFAULT_LAG: Duration = Duration::from_secs(8);
 
 /// Measures the lag from pairs of (audio sent, position reported) read at the same moment.
 #[derive(Debug, Default, Clone)]
-pub struct LagTracker {
+pub(crate) struct LagTracker {
     samples: VecDeque<Duration>,
     last_position: Option<Duration>,
     last_known: Option<Duration>,
@@ -30,12 +30,12 @@ pub struct LagTracker {
 
 impl LagTracker {
     /// A tracker that has measured nothing.
-    pub fn new() -> LagTracker {
+    pub(crate) fn new() -> LagTracker {
         LagTracker::default()
     }
 
     /// Takes one pair of readings, made at the same moment.
-    pub fn observe(&mut self, sent: Duration, position: Duration) {
+    pub(crate) fn observe(&mut self, sent: Duration, position: Duration) {
         if self.awaiting_restart {
             // the position goes back to the start when the renderer begins the next stream
             if position.is_zero() || self.last_position.is_some_and(|last| position < last) {
@@ -62,7 +62,7 @@ impl LagTracker {
     }
 
     /// Forgets the readings and where the position was: for a new connection.
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.samples.clear();
         self.last_position = None;
         self.awaiting_restart = false;
@@ -70,13 +70,13 @@ impl LagTracker {
 
     /// A connection took over from the one that played (a hand-off): nothing is measured until
     /// the position of the renderer starts again from the beginning.
-    pub fn continue_after_handoff(&mut self) {
+    pub(crate) fn continue_after_handoff(&mut self) {
         self.samples.clear();
         self.awaiting_restart = true;
     }
 
     /// The median of the last readings; `None` until there is one.
-    pub fn lag(&self) -> Option<Duration> {
+    pub(crate) fn lag(&self) -> Option<Duration> {
         if self.samples.is_empty() {
             return None;
         }
@@ -86,13 +86,13 @@ impl LagTracker {
     }
 
     /// How many readings the lag stands on.
-    pub fn samples(&self) -> usize {
+    pub(crate) fn samples(&self) -> usize {
         self.samples.len()
     }
 
     /// The lag to use now: the measured one, else the last that was measured on this renderer,
     /// else [`DEFAULT_LAG`].
-    pub fn lag_or_default(&self) -> Duration {
+    pub(crate) fn lag_or_default(&self) -> Duration {
         self.lag().or(self.last_known).unwrap_or(DEFAULT_LAG)
     }
 }

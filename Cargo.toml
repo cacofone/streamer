@@ -10,5 +10,17 @@ rust-version = "1.97"
 repository = "https://github.com/cacofone/streamer"
 homepage = "https://cacofone.com/streamer/"
 
+[workspace.lints.rust]
+unsafe_code = "forbid"
+# a `pub` that nothing outside the crate can reach says something false: it is `pub(crate)`
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+# a failure is an error that is handled, not a panic; tests may unwrap (see clippy.toml)
+unwrap_used = "warn"
+
 [workspace.dependencies]
 cacofone-streamer-core = { version = "0.1.0", path = "crates/core" }

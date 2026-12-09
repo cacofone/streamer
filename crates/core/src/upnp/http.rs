@@ -7,7 +7,7 @@
 //! whole exchange. Any method can be used, including `SUBSCRIBE` and `UNSUBSCRIBE`.
 //!
 //! The caller is responsible for checking that the URL may be contacted at all (see
-//! [`super::url::check_location`]); this module connects to whatever it is given.
+//! `super::url::check_location`); this module connects to whatever it is given.
 
 use std::error::Error as _;
 use std::io;

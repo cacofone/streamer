@@ -1,6 +1,6 @@
 //! Turning a station's stream (FLAC, Ogg FLAC, MP3 or AAC) into samples at one output rate.
 //!
-//! [`PcmDecoder`] reads from any blocking [`Read`], so it runs on a thread of its own: it blocks
+//! `PcmDecoder` reads from any blocking [`Read`], so it runs on a thread of its own: it blocks
 //! until the next piece of the stream is there. Whatever the station sends, what comes out is
 //! interleaved stereo `f32` at the output rate. A stream that is already at that rate is not
 //! touched, so 24-bit audio stays exactly as it was.
@@ -101,7 +101,7 @@ pub struct SourceFormat {
 }
 
 /// Reads a stream and gives its audio as [`Block`]s at one rate.
-pub struct PcmDecoder {
+pub(crate) struct PcmDecoder {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
     track_id: u32,
@@ -137,7 +137,7 @@ impl PcmDecoder {
     /// Starts reading `reader`. `mime` and `extension` help to tell what the stream is; either
     /// may be empty. `rate_for` says the rate the audio comes out at, given what the stream
     /// is. Blocks until the first part of the stream has been read.
-    pub fn new<R: Read + Send + Sync + 'static>(
+    pub(crate) fn new<R: Read + Send + Sync + 'static>(
         reader: R,
         mime: Option<&str>,
         extension: Option<&str>,
@@ -185,12 +185,12 @@ impl PcmDecoder {
     }
 
     /// What the station sends.
-    pub fn source(&self) -> SourceFormat {
+    pub(crate) fn source(&self) -> SourceFormat {
         self.source
     }
 
     /// The next block of audio, or `None` when the stream has ended.
-    pub fn next_block(&mut self) -> Result<Option<Block>, StreamError> {
+    pub(crate) fn next_block(&mut self) -> Result<Option<Block>, StreamError> {
         loop {
             let packet = match self.format.next_packet() {
                 Ok(Some(packet)) => packet,

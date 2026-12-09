@@ -1,4 +1,4 @@
-//! The public discovery API: [`Discovery`] and [`discover_once`].
+//! The public discovery API: [`Discovery`] and `discover_once`.
 //!
 //! A [`Discovery`] runs one background task that owns the device cache. For
 //! every network interface it starts a search socket (sending periodic

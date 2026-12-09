@@ -13,7 +13,7 @@ use streamer_core::stream::live::LiveStatus;
 use streamer_core::upnp::TransportState;
 
 /// Draws the whole screen.
-pub fn draw(frame: &mut Frame, app: &mut App) {
+pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let [header, stations, selected, notice, help] = Layout::vertical([
         Constraint::Length(header_height(app, frame.area().width)),
         Constraint::Min(3),

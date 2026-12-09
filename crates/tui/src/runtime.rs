@@ -17,7 +17,7 @@ const SPINNER_EVERY: Duration = Duration::from_millis(100);
 /// How often the screen is drawn again for a buffer meter and a song, when nothing else moves.
 const METERS_EVERY: Duration = Duration::from_millis(500);
 
-pub async fn run(
+pub(crate) async fn run(
     terminal: &mut DefaultTerminal,
     mut app: App,
     playlist: &std::path::Path,

@@ -11,13 +11,13 @@ use streamer_core::upnp::VolumeChange;
 use crate::play::{DeviceArgs, fail, find_renderer};
 
 #[derive(Debug, Clone, Args)]
-pub struct ControlArgs {
+pub(crate) struct ControlArgs {
     #[command(flatten)]
     pub device: DeviceArgs,
 }
 
 #[derive(Debug, Clone, Args)]
-pub struct SeekArgs {
+pub(crate) struct SeekArgs {
     /// Where to jump to: seconds (`90`) or `m:ss` or `h:mm:ss`
     #[arg(value_parser = parse_time)]
     pub position: u32,
@@ -26,7 +26,7 @@ pub struct SeekArgs {
 }
 
 #[derive(Debug, Clone, Args)]
-pub struct VolumeArgs {
+pub(crate) struct VolumeArgs {
     /// A level from 0 to 100, or a change such as `+5` or `-5`; without it the volume is shown
     #[arg(allow_hyphen_values = true, value_parser = parse_volume)]
     pub volume: Option<VolumeChange>,
@@ -58,7 +58,7 @@ fn parse_volume(text: &str) -> Result<VolumeChange, String> {
 }
 
 /// Reads `90`, `1:30` or `1:02:05` as seconds.
-pub fn parse_time(text: &str) -> Result<u32, String> {
+pub(crate) fn parse_time(text: &str) -> Result<u32, String> {
     let bad = || format!("\"{text}\" is not a time (use seconds, m:ss or h:mm:ss)");
     let mut seconds: u32 = 0;
     let parts: Vec<&str> = text.trim().split(':').collect();
@@ -79,7 +79,7 @@ async fn renderer<O: Write>(device: &DeviceArgs, out: &mut O) -> Result<Renderer
     find_renderer(device, out).await
 }
 
-pub async fn pause<O: Write>(args: &ControlArgs, out: &mut O) -> Result<(), CliError> {
+pub(crate) async fn pause<O: Write>(args: &ControlArgs, out: &mut O) -> Result<(), CliError> {
     renderer(&args.device, out)
         .await?
         .transport
@@ -90,7 +90,7 @@ pub async fn pause<O: Write>(args: &ControlArgs, out: &mut O) -> Result<(), CliE
     Ok(())
 }
 
-pub async fn next<O: Write>(args: &ControlArgs, out: &mut O) -> Result<(), CliError> {
+pub(crate) async fn next<O: Write>(args: &ControlArgs, out: &mut O) -> Result<(), CliError> {
     renderer(&args.device, out)
         .await?
         .transport
@@ -101,7 +101,7 @@ pub async fn next<O: Write>(args: &ControlArgs, out: &mut O) -> Result<(), CliEr
     Ok(())
 }
 
-pub async fn previous<O: Write>(args: &ControlArgs, out: &mut O) -> Result<(), CliError> {
+pub(crate) async fn previous<O: Write>(args: &ControlArgs, out: &mut O) -> Result<(), CliError> {
     renderer(&args.device, out)
         .await?
         .transport
@@ -112,7 +112,7 @@ pub async fn previous<O: Write>(args: &ControlArgs, out: &mut O) -> Result<(), C
     Ok(())
 }
 
-pub async fn seek<O: Write>(args: &SeekArgs, out: &mut O) -> Result<(), CliError> {
+pub(crate) async fn seek<O: Write>(args: &SeekArgs, out: &mut O) -> Result<(), CliError> {
     renderer(&args.device, out)
         .await?
         .transport
@@ -127,7 +127,7 @@ pub async fn seek<O: Write>(args: &SeekArgs, out: &mut O) -> Result<(), CliError
     Ok(())
 }
 
-pub async fn volume<O: Write>(args: &VolumeArgs, out: &mut O) -> Result<(), CliError> {
+pub(crate) async fn volume<O: Write>(args: &VolumeArgs, out: &mut O) -> Result<(), CliError> {
     let control = volume_control(renderer(&args.device, out).await?)?;
     let Some(change) = args.volume else {
         let current = control
@@ -145,7 +145,11 @@ pub async fn volume<O: Write>(args: &VolumeArgs, out: &mut O) -> Result<(), CliE
     Ok(())
 }
 
-pub async fn mute<O: Write>(args: &ControlArgs, muted: bool, out: &mut O) -> Result<(), CliError> {
+pub(crate) async fn mute<O: Write>(
+    args: &ControlArgs,
+    muted: bool,
+    out: &mut O,
+) -> Result<(), CliError> {
     let control = volume_control(renderer(&args.device, out).await?)?;
     control
         .set_muted(muted)

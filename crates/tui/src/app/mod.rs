@@ -20,12 +20,12 @@ use streamer_core::playlist::Station;
 
 use ratatui::widgets::ListState;
 
-pub use keys::{footer_rows, help_groups, key_hints};
-pub use notice::Notice;
+pub(crate) use keys::{footer_rows, help_groups, key_hints};
+pub(crate) use notice::Notice;
 
 /// What the keys go to, when it is not the list of stations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Overlay {
+pub(crate) enum Overlay {
     #[default]
     None,
     /// The filter is being typed: letters go to it.
@@ -39,7 +39,7 @@ pub enum Overlay {
 /// What narrows the list of stations, and which row is selected. The stations themselves are the
 /// player's.
 #[derive(Default)]
-pub struct StationList {
+pub(crate) struct StationList {
     /// Text typed after `/`; only stations whose name contains it are listed.
     pub filter: String,
     /// The selected row of the visible stations.
@@ -51,41 +51,41 @@ pub struct StationList {
 
 impl StationList {
     /// Indices into `stations` of the stations that match the filter.
-    pub fn visible(&self, stations: &[Station]) -> Vec<usize> {
+    pub(crate) fn visible(&self, stations: &[Station]) -> Vec<usize> {
         streamer_core::playlist::matching(stations, &self.filter)
     }
 
     /// The index into `stations` of the station on the selected row.
-    pub fn selected_index(&self, stations: &[Station]) -> Option<usize> {
+    pub(crate) fn selected_index(&self, stations: &[Station]) -> Option<usize> {
         self.visible(stations).get(self.selected).copied()
     }
 
     /// Back to the top of the list, for when the stations shown have changed.
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.selected = 0;
         self.scroll = ListState::default();
     }
 
     /// Moves the selection, and holds it at the ends.
-    pub fn move_selection(&mut self, by: isize, stations: &[Station]) {
+    pub(crate) fn move_selection(&mut self, by: isize, stations: &[Station]) {
         let last = self.visible(stations).len().saturating_sub(1);
         self.selected = self.selected.saturating_add_signed(by).min(last);
     }
 
     /// Selects the last row.
-    pub fn select_last(&mut self, stations: &[Station]) {
+    pub(crate) fn select_last(&mut self, stations: &[Station]) {
         self.selected = self.visible(stations).len().saturating_sub(1);
     }
 
     /// Selects this station and shows all of them, so that the filter does not hide it.
-    pub fn select_index(&mut self, index: usize) {
+    pub(crate) fn select_index(&mut self, index: usize) {
         self.filter.clear();
         self.selected = index;
     }
 }
 
 /// Everything the screen shows.
-pub struct App {
+pub(crate) struct App {
     /// What plays, and what to do next.
     pub player: Player,
     pub list: StationList,
@@ -101,12 +101,12 @@ pub struct App {
 
 impl App {
     /// A new app. `device_hint` picks the renderer without asking once it is found.
-    pub fn new(stations: Vec<Station>, device_hint: Option<String>) -> App {
+    pub(crate) fn new(stations: Vec<Station>, device_hint: Option<String>) -> App {
         App::with_player(Player::new(stations, device_hint))
     }
 
     /// An app that shows this player.
-    pub fn with_player(player: Player) -> App {
+    pub(crate) fn with_player(player: Player) -> App {
         App {
             player,
             list: StationList::default(),
@@ -119,12 +119,12 @@ impl App {
     }
 
     /// See [`Player::with_config_path`].
-    pub fn with_config_path(self, path: Option<std::path::PathBuf>) -> App {
+    pub(crate) fn with_config_path(self, path: Option<std::path::PathBuf>) -> App {
         self.map_player(|p| p.with_config_path(path))
     }
 
     /// See [`Player::with_known_formats`].
-    pub fn with_known_formats(
+    pub(crate) fn with_known_formats(
         self,
         formats: std::collections::BTreeMap<String, streamer_core::config::SavedFormat>,
     ) -> App {
@@ -132,12 +132,12 @@ impl App {
     }
 
     /// See [`Player::with_saved_renderer`].
-    pub fn with_saved_renderer(self, saved: Option<SavedRenderer>) -> App {
+    pub(crate) fn with_saved_renderer(self, saved: Option<SavedRenderer>) -> App {
         self.map_player(|p| p.with_saved_renderer(saved))
     }
 
     /// See [`Player::with_saved_station`].
-    pub fn with_saved_station(self, saved: Option<SavedStation>, start: bool) -> App {
+    pub(crate) fn with_saved_station(self, saved: Option<SavedStation>, start: bool) -> App {
         self.map_player(|p| p.with_saved_station(saved, start))
     }
 
@@ -149,12 +149,12 @@ impl App {
     }
 
     /// Indices into the stations of the ones that the filter lets through.
-    pub fn visible(&self) -> Vec<usize> {
+    pub(crate) fn visible(&self) -> Vec<usize> {
         self.list.visible(self.player.stations())
     }
 
     /// The station on the selected row.
-    pub fn selected_station(&self) -> Option<&Station> {
+    pub(crate) fn selected_station(&self) -> Option<&Station> {
         self.list
             .selected_index(self.player.stations())
             .map(|i| &self.player.stations()[i])
@@ -163,7 +163,7 @@ impl App {
     /// Hands an answer to the player, shows what it tells, and returns what to do next. The
     /// loop goes through the core's `Effects` instead; this is for the tests.
     #[cfg(test)]
-    pub fn on_msg(&mut self, msg: Msg) -> Vec<Command> {
+    pub(crate) fn on_msg(&mut self, msg: Msg) -> Vec<Command> {
         let commands = self.player.on_msg(msg);
         self.show_events();
         commands
@@ -171,7 +171,7 @@ impl App {
 
     /// Shows what the player has told since the last time: on the status line, or by opening the
     /// renderer list or selecting a station.
-    pub fn show_events(&mut self) {
+    pub(crate) fn show_events(&mut self) {
         for event in self.player.take_events() {
             match event {
                 Event::ChooseRenderer => {
@@ -186,7 +186,7 @@ impl App {
 
     /// Moves time on: a station that is heard now is shown, a notice that has faded away is taken
     /// off, and the spinner moves on by one frame while something is loading.
-    pub fn tick_spinner(&mut self) {
+    pub(crate) fn tick_spinner(&mut self) {
         self.player.tick();
         self.show_events();
         if self.notice.as_ref().is_some_and(|n| n.strength() <= 0.0) {

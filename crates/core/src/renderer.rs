@@ -54,7 +54,7 @@ pub enum PlayError {
 impl Renderer {
     /// The MIME types the renderer says it can play (lowercase, without parameters). Empty when
     /// it would not say.
-    pub async fn supported_types(&self) -> Vec<String> {
+    pub(crate) async fn supported_types(&self) -> Vec<String> {
         match &self.connection {
             Some(connection) => connection.supported_types().await.unwrap_or_default(),
             None => Vec::new(),

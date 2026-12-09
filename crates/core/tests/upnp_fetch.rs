@@ -1,5 +1,6 @@
 //! Tests of the description fetcher against the testkit's fake device: each HTTP behavior of
 //! the fake server, the size and time limits, and the rules that apply before any connection.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use std::time::{Duration, Instant};
 

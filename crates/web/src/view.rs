@@ -15,7 +15,7 @@ fn local_logo(url: &str) -> String {
 /// Everything the page shows, but the stations (see [`StationRow`]), which change only when a
 /// check records something: `stations_rev` says when to fetch them again.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct View {
+pub(crate) struct View {
     /// The renderers that were found.
     pub renderers: Vec<RendererRow>,
     /// Where the search for renderers is: `connecting`, `scanning`, `merging` or `idle`.
@@ -40,7 +40,7 @@ pub struct View {
 
 /// A renderer of the list.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct RendererRow {
+pub(crate) struct RendererRow {
     /// Its index, to choose it by.
     pub index: usize,
     pub name: String,
@@ -55,7 +55,7 @@ pub struct RendererRow {
 
 /// The top of the page: the renderer's state, the station, the meters.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct Now {
+pub(crate) struct Now {
     /// What the first line says: `loading`, `resuming`, `state` (the renderer's state, in
     /// `state`), `reading` (the state is not known yet) or `none` (no renderer).
     pub phase: &'static str,
@@ -95,7 +95,7 @@ pub struct Now {
 
 /// What is sent to the renderer.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Sent {
+pub(crate) struct Sent {
     /// The resolution: `24-bit / 192 kHz`.
     pub resolution: String,
     /// Whether it is the resolution that the station has, so that the page says it only once.
@@ -104,7 +104,7 @@ pub struct Sent {
 
 /// What happens to the audio between the station and the speaker.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Path {
+pub(crate) struct Path {
     /// `direct` (the speaker fetches the stream itself), `bit-perfect` or `converted`.
     pub kind: &'static str,
     /// For `converted`, what changed: `rate`, `depth` or `rate and depth`.
@@ -113,14 +113,14 @@ pub struct Path {
 
 /// A song.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Track {
+pub(crate) struct Track {
     pub headline: Option<String>,
     pub details: Option<String>,
 }
 
 /// The station that loads behind the one that plays.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Next {
+pub(crate) struct Next {
     pub name: String,
     /// How full its buffer is, in percent.
     pub buffer: u8,
@@ -130,7 +130,7 @@ pub struct Next {
 
 /// A message.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Notice {
+pub(crate) struct Notice {
     /// Goes up with every message, so that the same words twice are two messages.
     pub id: u64,
     pub text: String,
@@ -141,7 +141,7 @@ pub struct Notice {
 
 /// Something for the page to do once, such as scrolling to a station.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct Cue {
+pub(crate) struct Cue {
     pub id: u64,
     pub index: usize,
 }
@@ -149,7 +149,7 @@ pub struct Cue {
 /// What the page has besides the player's own state: the last message, the last station selected
 /// by the player, and how often the stations changed.
 #[derive(Debug, Clone, Default)]
-pub struct Extras {
+pub(crate) struct Extras {
     pub notice: Option<Notice>,
     pub selected: Option<Cue>,
     pub stations_rev: u64,
@@ -181,7 +181,7 @@ fn machine_name() -> Option<String> {
 
 impl View {
     /// What the page shows of `player`.
-    pub fn of(player: &Player, extras: &Extras) -> View {
+    pub(crate) fn of(player: &Player, extras: &Extras) -> View {
         let active = player.active();
         let (search, connecting_to) = match player.search() {
             Search::Connecting(name) => ("connecting", Some(name.clone())),
@@ -200,10 +200,7 @@ impl View {
                     model: r.model.clone(),
                     address: r.address.clone(),
                     active: active == Some(index),
-                    limit: player.format_limit(index).map(|f| {
-                        let rate = f64::from(f.rate) / 1000.0;
-                        format!("{}-bit / {rate} kHz", f.bits)
-                    }),
+                    limit: player.format_limit(index).map(|f| f.to_string()),
                 })
                 .collect(),
             search,
@@ -275,11 +272,7 @@ fn now(player: &Player) -> Now {
     now.sent = player.session().map(|session| {
         let format = session.format();
         Sent {
-            resolution: format!(
-                "{}-bit / {} kHz",
-                format.bits,
-                streamer_core::check::format_rate(format.rate)
-            ),
+            resolution: format.to_string(),
             same: station.is_some_and(|s| {
                 s.bit_depth() == Some(u32::from(format.bits))
                     && s.sample_rate() == Some(format.rate)
@@ -348,7 +341,7 @@ fn state_word(state: &TransportState) -> String {
 
 /// A station of the list.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct StationRow {
+pub(crate) struct StationRow {
     /// Its index in the playlist, to play it by.
     pub index: usize,
     pub name: String,
@@ -372,7 +365,7 @@ pub struct StationRow {
 
 impl StationRow {
     /// The row of the station with this index.
-    pub fn of(index: usize, station: &Station) -> StationRow {
+    pub(crate) fn of(index: usize, station: &Station) -> StationRow {
         let description = station.description.as_deref().unwrap_or("");
         let (format, rate) = match description.split_once('|') {
             Some((format, rate)) => (format.trim(), rate.trim()),

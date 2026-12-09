@@ -13,7 +13,7 @@ use crate::discover::CliError;
 use crate::play::{PlaylistArgs, fail};
 
 #[derive(Debug, Clone, Args)]
-pub struct CheckArgs {
+pub(crate) struct CheckArgs {
     #[command(flatten)]
     pub playlist: PlaylistArgs,
 
@@ -58,7 +58,7 @@ struct Line<'a> {
     playlist_says: Option<&'a str>,
 }
 
-pub async fn run<O: Write, E: Write>(
+pub(crate) async fn run<O: Write, E: Write>(
     args: &CheckArgs,
     out: &mut O,
     err: &mut E,

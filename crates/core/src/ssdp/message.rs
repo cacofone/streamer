@@ -13,9 +13,9 @@ use super::error::SsdpError;
 use super::types::SearchTarget;
 
 /// The IPv4 multicast group used by SSDP.
-pub const MULTICAST_ADDR_V4: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
+pub(crate) const MULTICAST_ADDR_V4: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
 /// The UDP port used by SSDP.
-pub const SSDP_PORT: u16 = 1900;
+pub(crate) const SSDP_PORT: u16 = 1900;
 /// Largest datagram we accept; bigger ones are dropped.
 pub const MAX_DATAGRAM: usize = 2048;
 /// Lifetime used when a device does not send a usable `max-age`.

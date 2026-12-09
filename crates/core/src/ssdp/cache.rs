@@ -95,7 +95,7 @@ impl DeviceCache {
 
     /// Removes devices whose announcement has expired and returns a `Lost`
     /// event for each reported one, ordered by uuid.
-    pub fn expire(&mut self, now: Instant) -> Vec<DiscoveryEvent> {
+    pub(crate) fn expire(&mut self, now: Instant) -> Vec<DiscoveryEvent> {
         let mut gone: Vec<String> = self
             .devices
             .iter()
@@ -115,7 +115,7 @@ impl DeviceCache {
     }
 
     /// When the next device expires, for scheduling the next [`expire`](Self::expire) call.
-    pub fn next_expiry(&self) -> Option<Instant> {
+    pub(crate) fn next_expiry(&self) -> Option<Instant> {
         self.devices.values().map(|entry| entry.expires_at).min()
     }
 

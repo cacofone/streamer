@@ -2,6 +2,7 @@
 //!
 //! A fake device listens on 127.0.0.1 and the searches are sent straight to
 //! it instead of to the multicast group, so no multicast is needed.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use std::net::SocketAddr;
 use std::sync::Arc;

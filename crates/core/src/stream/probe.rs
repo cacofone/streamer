@@ -59,7 +59,7 @@ impl Container {
     }
 
     /// Reads a [`label`](Self::label) back.
-    pub fn from_label(label: &str) -> Container {
+    pub(crate) fn from_label(label: &str) -> Container {
         [
             Container::PlainFlac,
             Container::OggFlac,
@@ -76,7 +76,7 @@ impl Container {
     }
 
     /// The MIME types a renderer may list for this container, best first.
-    pub fn mime_types(self) -> &'static [&'static str] {
+    pub(crate) fn mime_types(self) -> &'static [&'static str] {
         match self {
             Container::PlainFlac => &["audio/flac", "audio/x-flac"],
             Container::OggFlac => &[
@@ -257,7 +257,7 @@ impl Default for ProbeOptions {
 /// Whether a measured bitrate can be right. Lossless audio never needs more than the raw
 /// samples, so a measurement above that (5% allowed for the container) was a server sending a
 /// burst, faster than real time. Without a known format anything is believed.
-pub fn plausible_bitrate(
+pub(crate) fn plausible_bitrate(
     kbps: u32,
     sample_rate: Option<u32>,
     bits: Option<u8>,

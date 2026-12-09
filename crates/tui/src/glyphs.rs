@@ -7,7 +7,7 @@
 
 /// The symbols of the volume bar and of the selected row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Glyphs {
+pub(crate) struct Glyphs {
     /// A filled cell of the volume bar.
     pub bar_full: &'static str,
     /// An empty cell of the volume bar.
@@ -28,7 +28,7 @@ pub struct Glyphs {
 
 impl Glyphs {
     /// Unicode symbols.
-    pub const UNICODE: Glyphs = Glyphs {
+    pub(crate) const UNICODE: Glyphs = Glyphs {
         bar_full: "█",
         bar_empty: "░",
         // the upper quarter block (Symbols for Legacy Computing, U+1FB82): not in every font
@@ -41,7 +41,7 @@ impl Glyphs {
     };
 
     /// Plain ASCII.
-    pub const ASCII: Glyphs = Glyphs {
+    pub(crate) const ASCII: Glyphs = Glyphs {
         bar_full: "#",
         bar_empty: "-",
         thin_bar: "-",

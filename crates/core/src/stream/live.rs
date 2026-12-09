@@ -1,7 +1,7 @@
 //! A station, fetched and decoded as it plays, into a buffer of PCM that is ready to send.
 //!
-//! [`Live::start`] connects to the station, decodes what it sends (see [`PcmDecoder`]) to the
-//! output format and fills a [`Fifo`] with it. If the station drops, it connects again with a
+//! [`Live::start`] connects to the station, decodes what it sends (see `PcmDecoder`) to the
+//! output format and fills a `Fifo` with it. If the station drops, it connects again with a
 //! growing wait between tries; the buffer is not closed, so whoever reads it can send silence
 //! meanwhile and take up the audio when it returns.
 
@@ -26,7 +26,7 @@ pub enum FormatPolicy {
     /// Always this: a station of another rate is resampled.
     Fixed(OutputFormat),
     /// The station's own rate and depth, as far as `max` allows (see
-    /// [`OutputFormat::native`]); known once the station has sent its first audio.
+    /// `OutputFormat::native`); known once the station has sent its first audio.
     Native {
         /// The best format the renderer takes.
         max: OutputFormat,
@@ -46,7 +46,7 @@ pub struct LiveConfig {
 
 impl LiveConfig {
     /// Like [`new`](Self::new), with the station sent in its own format, up to `max`.
-    pub fn native(max: OutputFormat, prefill: Duration) -> LiveConfig {
+    pub(crate) fn native(max: OutputFormat, prefill: Duration) -> LiveConfig {
         LiveConfig {
             policy: FormatPolicy::Native { max },
             ..LiveConfig::new(max, prefill)
@@ -101,7 +101,8 @@ impl LiveStatus {
     }
 
     /// Whether enough audio is waiting to start sending it.
-    pub fn is_ready(&self) -> bool {
+    #[cfg(test)]
+    pub(crate) fn is_ready(&self) -> bool {
         self.buffered >= self.prefill
     }
 }
@@ -184,18 +185,13 @@ impl Live {
 
     /// The song the station announced last, when it named one: it is known when it is decoded,
     /// which is some seconds before it is sent.
-    pub fn latest_track(&self) -> Option<TrackInfo> {
+    pub(crate) fn latest_track(&self) -> Option<TrackInfo> {
         lock(&self.shared.track).clone()
-    }
-
-    /// Records a song as the station's, as if it had been decoded. Only for a detached buffer.
-    pub fn note_track(&self, track: TrackInfo) {
-        *lock(&self.shared.track) = Some(track);
     }
 
     /// Waits for the station to name a song, for at most `limit` (a station that names none
     /// costs the wait). A song that is there already is returned at once.
-    pub async fn wait_for_track(&self, limit: Duration) -> Option<TrackInfo> {
+    pub(crate) async fn wait_for_track(&self, limit: Duration) -> Option<TrackInfo> {
         let deadline = tokio::time::Instant::now() + limit;
         loop {
             if let Some(track) = self.latest_track() {
@@ -209,13 +205,14 @@ impl Live {
     }
 
     /// Notes that audio has just arrived. Only for a detached buffer.
-    pub fn note_audio(&self) {
+    #[cfg(test)]
+    pub(crate) fn note_audio(&self) {
         let millis = self.shared.since.elapsed().as_millis() as u64;
         self.shared.last_audio.store(millis, Ordering::Relaxed);
     }
 
     /// The buffer the audio is taken from.
-    pub fn fifo(&self) -> &Arc<Fifo> {
+    pub(crate) fn fifo(&self) -> &Arc<Fifo> {
         &self.fifo
     }
 
@@ -223,12 +220,6 @@ impl Live {
     /// has come for the station's own.
     pub fn format(&self) -> Option<OutputFormat> {
         *lock(&self.shared.format)
-    }
-
-    /// Sets the format of a station that nothing fetches, as the first audio would. Only for a
-    /// detached buffer.
-    pub fn note_format(&self, format: OutputFormat) {
-        *lock(&self.shared.format) = Some(format);
     }
 
     /// How the buffer is doing.
@@ -258,7 +249,7 @@ impl Live {
 
     /// Waits until the buffer is ready (full enough, or released), or `limit` has passed. Says
     /// whether it is ready. A released buffer with nothing in it waits for the first audio.
-    pub async fn wait_until_ready(&self, limit: Duration) -> bool {
+    pub(crate) async fn wait_until_ready(&self, limit: Duration) -> bool {
         let ready = async {
             loop {
                 if self.fifo.buffered() >= self.config.prefill

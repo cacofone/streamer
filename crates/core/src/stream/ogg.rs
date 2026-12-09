@@ -9,7 +9,7 @@ const MAX_PAGE: usize = 27 + 255 + 255 * 255;
 
 /// One Ogg page.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Page {
+pub(crate) struct Page {
     /// Bit 0: the first packet continues one from the previous page. Bit 1: first page of a
     /// logical stream. Bit 2: last page of a logical stream.
     pub header_type: u8,
@@ -23,19 +23,19 @@ pub struct Page {
 
 impl Page {
     /// The first packet continues one from the previous page.
-    pub fn continued(&self) -> bool {
+    pub(crate) fn continued(&self) -> bool {
         self.header_type & 0x01 != 0
     }
 
     /// The first page of a logical stream.
-    pub fn first(&self) -> bool {
+    pub(crate) fn first(&self) -> bool {
         self.header_type & 0x02 != 0
     }
 }
 
 /// Collects bytes and hands out the pages in them.
 #[derive(Debug, Default)]
-pub struct PageReader {
+pub(crate) struct PageReader {
     buffer: Vec<u8>,
     /// How many bytes were skipped to find the next page.
     pub skipped: usize,
@@ -43,17 +43,17 @@ pub struct PageReader {
 
 impl PageReader {
     /// A reader with nothing in it.
-    pub fn new() -> PageReader {
+    pub(crate) fn new() -> PageReader {
         PageReader::default()
     }
 
     /// Adds received bytes.
-    pub fn push(&mut self, data: &[u8]) {
+    pub(crate) fn push(&mut self, data: &[u8]) {
         self.buffer.extend_from_slice(data);
     }
 
     /// The next complete page, or `None` when more bytes are needed.
-    pub fn next_page(&mut self) -> Option<Page> {
+    pub(crate) fn next_page(&mut self) -> Option<Page> {
         loop {
             // find the capture pattern, dropping what comes before it
             let Some(start) = find(&self.buffer, b"OggS") else {
@@ -117,7 +117,7 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 /// Cuts the data of pages into packets. A packet may span pages: it goes on while the lacing
 /// values are 255.
 #[derive(Debug, Default)]
-pub struct PacketReader {
+pub(crate) struct PacketReader {
     partial: Vec<u8>,
     /// Set after a page that ended in the middle of a packet.
     open: bool,
@@ -125,19 +125,19 @@ pub struct PacketReader {
 
 impl PacketReader {
     /// A reader with nothing in it.
-    pub fn new() -> PacketReader {
+    pub(crate) fn new() -> PacketReader {
         PacketReader::default()
     }
 
     /// Forgets a packet that was not finished (a new logical stream begins).
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.partial.clear();
         self.open = false;
     }
 
     /// The packets that `page` completes. The start of a packet whose beginning was missed (the
     /// stream was joined in the middle) is dropped.
-    pub fn packets(&mut self, page: &Page) -> Vec<Vec<u8>> {
+    pub(crate) fn packets(&mut self, page: &Page) -> Vec<Vec<u8>> {
         let mut out = Vec::new();
         // a continued packet whose start was never seen cannot be used
         let mut skipping = page.continued() && !self.open;
@@ -166,7 +166,12 @@ impl PacketReader {
 #[cfg(test)]
 pub(crate) mod testing {
     /// An Ogg page with exactly these lacing values and data.
-    pub fn raw_page(header_type: u8, serial: u32, segments: &[u8], payload: &[u8]) -> Vec<u8> {
+    pub(crate) fn raw_page(
+        header_type: u8,
+        serial: u32,
+        segments: &[u8],
+        payload: &[u8],
+    ) -> Vec<u8> {
         let mut out = b"OggS".to_vec();
         out.push(0);
         out.push(header_type);
@@ -180,7 +185,7 @@ pub(crate) mod testing {
     }
 
     /// An Ogg page with the given packets, each complete in this page (up to 255 segments).
-    pub fn page(header_type: u8, serial: u32, packets: &[&[u8]]) -> Vec<u8> {
+    pub(crate) fn page(header_type: u8, serial: u32, packets: &[&[u8]]) -> Vec<u8> {
         let mut segments = Vec::new();
         let mut payload = Vec::new();
         for packet in packets {

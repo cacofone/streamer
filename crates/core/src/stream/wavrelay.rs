@@ -1,8 +1,8 @@
 //! The one stream address a renderer is ever given: an endless WAV that this program fills.
 //!
-//! [`PcmRelay`] serves `/stream.wav` on a fixed port. A renderer that connects gets a WAV
+//! `PcmRelay` serves `/stream.wav` on a fixed port. A renderer that connects gets a WAV
 //! header and then samples, for as long as it keeps the connection open. Which station the
-//! samples come from is the relay's business: [`PcmRelay::splice`] points every connection at a
+//! samples come from is the relay's business: `PcmRelay::splice` points every connection at a
 //! new [`Live`] source at the next block boundary, on the same connection, with the same format.
 //! The renderer is never told.
 //!
@@ -25,9 +25,9 @@ use super::pcm::OutputFormat;
 use super::tags::TrackInfo;
 
 /// The port tried first, so that the address is the same after a restart.
-pub const DEFAULT_PORT: u16 = 49173;
+pub(crate) const DEFAULT_PORT: u16 = 49173;
 /// The path of the stream.
-pub const STREAM_PATH: &str = "/stream.wav";
+pub(crate) const STREAM_PATH: &str = "/stream.wav";
 
 /// How long a renderer that asks for its next stream early is kept waiting for it.
 const NEXT_STREAM_WAIT: Duration = Duration::from_secs(40);
@@ -64,7 +64,7 @@ impl Default for RelayOptions {
 /// Where the connection that plays ends, when the renderer has been told the address of the
 /// next one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Cut {
+pub(crate) enum Cut {
     /// At the next block, which is where a splice goes over to another station.
     Now,
     /// Where this song begins: the first block that carries it is the first of the next
@@ -153,39 +153,39 @@ pub struct Spliced {
 
 /// A view of what the relay has sent, to hold on to while the relay is somewhere else.
 #[derive(Clone)]
-pub struct Meter(Arc<Shared>);
+pub(crate) struct Meter(Arc<Shared>);
 
 impl Meter {
     /// How much audio has been sent on the newest connection, silence included.
-    pub fn sent(&self) -> Duration {
+    pub(crate) fn sent(&self) -> Duration {
         let frames = self.0.sent_frames.load(Ordering::Relaxed);
         Duration::from_secs_f64(frames as f64 / f64::from(self.0.format().rate))
     }
 
     /// How many times a renderer has connected.
-    pub fn connections(&self) -> u64 {
+    pub(crate) fn connections(&self) -> u64 {
         self.0.connections.load(Ordering::Relaxed)
     }
 
     /// What the newest connection is sent in.
-    pub fn format(&self) -> OutputFormat {
+    pub(crate) fn format(&self) -> OutputFormat {
         self.0.format()
     }
 
     /// Whether the newest connection took over from another one that ended where it began,
     /// so that the renderer is still playing the end of the first.
-    pub fn continued(&self) -> bool {
+    pub(crate) fn continued(&self) -> bool {
         self.0.continued.load(Ordering::Relaxed)
     }
 
     /// Whether a renderer holds a connection now.
-    pub fn is_connected(&self) -> bool {
+    pub(crate) fn is_connected(&self) -> bool {
         self.0.open.load(Ordering::Relaxed) > 0
     }
 }
 
 /// The server. Dropping it closes every connection.
-pub struct PcmRelay {
+pub(crate) struct PcmRelay {
     url: String,
     shared: Arc<Shared>,
     task: JoinHandle<()>,
@@ -206,7 +206,7 @@ async fn local_address_towards(renderer: IpAddr) -> Result<IpAddr, StreamError> 
 impl PcmRelay {
     /// Starts serving at an address of this computer that `renderer` can reach, with `live` as
     /// the first source.
-    pub async fn start(
+    pub(crate) async fn start(
         renderer: IpAddr,
         live: Arc<Live>,
         options: RelayOptions,
@@ -216,7 +216,7 @@ impl PcmRelay {
     }
 
     /// Like [`start`](Self::start), on a given address of this computer.
-    pub async fn start_on(
+    pub(crate) async fn start_on(
         address: IpAddr,
         live: Arc<Live>,
         options: RelayOptions,
@@ -270,13 +270,13 @@ impl PcmRelay {
     }
 
     /// The address the renderer is given. It does not change while this relay lives.
-    pub fn url(&self) -> &str {
+    pub(crate) fn url(&self) -> &str {
         &self.url
     }
 
     /// An address of the stream that is new to the renderer, so that it fetches it again
     /// instead of taking a stale copy.
-    pub fn fresh_url(&self) -> String {
+    pub(crate) fn fresh_url(&self) -> String {
         let n = self.shared.connections.load(Ordering::Relaxed);
         format!("{}?start={}", self.url, n + 1)
     }
@@ -289,7 +289,7 @@ impl PcmRelay {
     /// The address is the one of the stream itself, not a new one: one kind of renderer works out the
     /// format of a stream it starts, and keeps it for a next stream only when that has the very
     /// same address (a query makes it another stream, whose format it does not look at).
-    pub fn prepare_handoff(&self, cut: Cut) -> String {
+    pub(crate) fn prepare_handoff(&self, cut: Cut) -> String {
         let number = self.shared.handoff_counter.fetch_add(1, Ordering::SeqCst) + 1;
         *lock(&self.shared.handoff) = Some(Handoff { number, cut });
         self.shared.handoff_notify.notify_waiters();
@@ -298,24 +298,24 @@ impl PcmRelay {
 
     /// How many announced hand-offs were dropped because the renderer asked for the stream
     /// again on its own. Whoever announced them may have to announce again.
-    pub fn handoffs_dropped(&self) -> u64 {
+    pub(crate) fn handoffs_dropped(&self) -> u64 {
         self.shared.handoffs_dropped.load(Ordering::SeqCst)
     }
 
     /// Gives a hand-off up, because the renderer would not take its address.
-    pub fn cancel_handoff(&self) {
+    pub(crate) fn cancel_handoff(&self) {
         *lock(&self.shared.handoff) = None;
         self.shared.handoff_notify.notify_waiters();
     }
 
     /// Whether a hand-off is announced and has not happened yet.
-    pub fn handoff_pending(&self) -> bool {
+    pub(crate) fn handoff_pending(&self) -> bool {
         lock(&self.shared.handoff).is_some()
     }
 
     /// Whether the audio sent last was already of this song: the point where it begins has
     /// gone by, and a hand-off at it is no longer possible.
-    pub fn has_sent_track(&self, track: &TrackInfo) -> bool {
+    pub(crate) fn has_sent_track(&self, track: &TrackInfo) -> bool {
         lock(&self.shared.tracks)
             .iter()
             .rev()
@@ -325,53 +325,55 @@ impl PcmRelay {
 
     /// How much audio the stream has carried, over the connections that take over from each
     /// other: the clock that songs are placed on.
-    pub fn timeline(&self) -> Duration {
+    pub(crate) fn timeline(&self) -> Duration {
         Duration::from_nanos(self.shared.timeline_nanos.load(Ordering::Relaxed))
     }
 
     /// What the newest connection is sent in.
-    pub fn format(&self) -> OutputFormat {
+    pub(crate) fn format(&self) -> OutputFormat {
         self.shared.format()
     }
 
     /// The source that is sent now.
-    pub fn current(&self) -> Arc<Live> {
+    pub(crate) fn current(&self) -> Arc<Live> {
         self.shared.snapshot().0
     }
 
     /// How the buffer of the source that is sent now is doing.
-    pub fn status(&self) -> LiveStatus {
+    pub(crate) fn status(&self) -> LiveStatus {
         self.current().status()
     }
 
     /// A view of what has been sent.
-    pub fn meter(&self) -> Meter {
+    pub(crate) fn meter(&self) -> Meter {
         Meter(Arc::clone(&self.shared))
     }
 
     /// How many times a renderer has connected.
-    pub fn connections(&self) -> u64 {
+    pub(crate) fn connections(&self) -> u64 {
         self.meter().connections()
     }
 
     /// Whether a renderer holds a connection now.
-    pub fn is_connected(&self) -> bool {
+    pub(crate) fn is_connected(&self) -> bool {
         self.meter().is_connected()
     }
 
     /// How much audio has been sent on the newest connection, silence included.
-    pub fn sent(&self) -> Duration {
+    pub(crate) fn sent(&self) -> Duration {
         self.meter().sent()
     }
 
     /// How much silence was sent because the station gave nothing.
-    pub fn silence_sent(&self) -> Duration {
+    #[cfg(test)]
+    pub(crate) fn silence_sent(&self) -> Duration {
         let frames = self.shared.silent.load(Ordering::Relaxed);
         Duration::from_secs_f64(frames as f64 / f64::from(self.shared.format().rate))
     }
 
     /// The song of the audio that was sent last.
-    pub fn track(&self) -> Option<TrackInfo> {
+    #[cfg(test)]
+    pub(crate) fn track(&self) -> Option<TrackInfo> {
         lock(&self.shared.tracks)
             .last()
             .and_then(|(_, t)| t.clone())
@@ -380,7 +382,7 @@ impl PcmRelay {
     /// The song of the audio at this point of the stream (how much was sent before it), which
     /// is what the renderer plays when it lags behind what was sent. A station that names no
     /// song gives `None`, whatever came before it.
-    pub fn track_at(&self, sent: Duration) -> Option<TrackInfo> {
+    pub(crate) fn track_at(&self, sent: Duration) -> Option<TrackInfo> {
         let nanos = u64::try_from(sent.as_nanos()).unwrap_or(u64::MAX);
         let tracks = lock(&self.shared.tracks);
         tracks
@@ -393,7 +395,7 @@ impl PcmRelay {
     /// Makes `live` the source from the next block on, on every connection, and waits until a
     /// connection has gone over to it (at most `limit`; at once when nothing is connected).
     /// What the old source still had waiting is dropped.
-    pub async fn splice(&self, live: Arc<Live>, limit: Duration) -> Spliced {
+    pub(crate) async fn splice(&self, live: Arc<Live>, limit: Duration) -> Spliced {
         let generation = {
             let mut slot = lock(&self.shared.slot);
             slot.generation += 1;

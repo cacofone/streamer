@@ -1,5 +1,6 @@
 //! The Ogg FLAC to plain FLAC re-wrap, checked against files made by ffmpeg: the frames must be
 //! the same bytes as in ffmpeg's own plain FLAC of the same audio.
+#![allow(clippy::unwrap_used)] // an integration test fails by panicking
 
 use streamer_core::stream::probe::{Container, detect};
 use streamer_core::stream::{FlacRewrapper, StreamError};

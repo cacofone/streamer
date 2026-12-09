@@ -12,6 +12,9 @@ homepage.workspace = true
 name = "streamer"
 path = "src/main.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 cacofone-streamer-core.workspace = true
 clap = { version = "4.6.9", features = ["derive"] }

@@ -5,9 +5,9 @@
 //! services on this one. The rules:
 //!
 //! 1. The `LOCATION` host must be the IPv4 address the SSDP packet came from
-//!    ([`check_location`]). Hostnames, IPv6 literals and credentials in the URL are refused.
+//!    (`check_location`). Hostnames, IPv6 literals and credentials in the URL are refused.
 //! 2. `<URLBase>` is used for relative references only when it is a valid `http` URL on the
-//!    same host as the location ([`base_url`]); otherwise the location is the base.
+//!    same host as the location (`base_url`); otherwise the location is the base.
 //! 3. Every URL taken from the document (control, SCPD, events, icons, presentation) must end up
 //!    on the same host as the location, with any port ([`resolve`]).
 
@@ -18,7 +18,7 @@ use url::{Host, Url};
 use super::error::DescriptionError;
 
 /// The longest URL accepted.
-pub const MAX_URL_LEN: usize = 2048;
+pub(crate) const MAX_URL_LEN: usize = 2048;
 
 /// Whether an address belongs to a local network: private (`10/8`, `172.16/12`, `192.168/16`),
 /// link-local (`169.254/16`), loopback, or carrier-grade NAT (`100.64/10`).
@@ -36,7 +36,7 @@ pub fn is_local_address(address: Ipv4Addr) -> bool {
 /// scheme `http`, and there must be no user name or password. With `allow_mismatch`, a different
 /// host is accepted if it is a local address (some devices announce the address of another
 /// interface); a public one never is.
-pub fn check_location(
+pub(crate) fn check_location(
     location: &str,
     expected_address: &str,
     allow_mismatch: bool,
@@ -83,7 +83,7 @@ pub fn resolve(location: &Url, base: &Url, value: &str) -> Option<Url> {
 
 /// The base URL for relative references: `URLBase` when it is a valid `http` URL on the
 /// location's host, otherwise the location itself.
-pub fn base_url(location: &Url, url_base: Option<&str>) -> Url {
+pub(crate) fn base_url(location: &Url, url_base: Option<&str>) -> Url {
     url_base
         .and_then(|value| resolve(location, location, value))
         .unwrap_or_else(|| location.clone())

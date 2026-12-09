@@ -221,7 +221,7 @@ impl Player {
 
     /// Whether a station is loading behind the one that plays, and the stream has not gone over
     /// to it yet.
-    pub fn is_switching(&self) -> bool {
+    pub(crate) fn is_switching(&self) -> bool {
         matches!(self.playback, Playback::Switching(_))
     }
 
