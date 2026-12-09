@@ -23,16 +23,13 @@ const INDEX_HTML: &str = include_str!("../assets/index.html");
 /// The stylesheet, in parts. The page links them in this order, which is the order of the cascade.
 const STYLES: &[(&str, &str)] = &[
     ("base", include_str!("../assets/css/base.css")),
+    ("components", include_str!("../assets/css/components.css")),
     ("layout", include_str!("../assets/css/layout.css")),
     ("sidebar", include_str!("../assets/css/sidebar.css")),
     ("head", include_str!("../assets/css/head.css")),
     ("cards", include_str!("../assets/css/cards.css")),
     ("player", include_str!("../assets/css/player.css")),
     ("message", include_str!("../assets/css/message.css")),
-    (
-        "small-screens",
-        include_str!("../assets/css/small-screens.css"),
-    ),
     ("sheet", include_str!("../assets/css/sheet.css")),
 ];
 /// The script, in parts. The page loads them in this order, and they share one scope.

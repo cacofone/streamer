@@ -95,3 +95,16 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 button:disabled { opacity: .4; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
 .muted { color: var(--muted); }
+
+@media (max-width: 760px) {
+  :root { --side: 0px; --player: 160px; --side-col: 92px; }
+  :root { --gutter: var(--sp-3); }
+}
+
+@media (pointer: coarse) and (max-width: 760px) {
+  :root { --player: 160px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

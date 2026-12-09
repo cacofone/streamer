@@ -134,3 +134,23 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   .list-head > :nth-child(3), .list-head > :nth-child(4), .list-head > :nth-child(6),
   .grid.list .c-info, .grid.list .c-format, .grid.list .c-kbps { display: none; }
 }
+
+@media (max-width: 760px) {
+  .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-3); }
+  /* the list on a phone: the logo, the name, the quality and the play button */
+  .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 108px 40px; column-gap: var(--sp-3); }
+  /* no header bar on a phone: the list is the rows; sorting comes back with the filter button */
+  .list-head { display: none; }
+  .grid.list .name { -webkit-line-clamp: 2; }
+}
+
+/* on a touch screen a tap picks a station (the highlight and its play button) and the play button starts it */
+@media (pointer: coarse) {
+  .card .play, .row-play, .row-eq { width: var(--ctl-lg); height: var(--ctl-lg); }
+  .eq { width: var(--ctl-lg); height: var(--ctl-lg); }
+  .bars { height: 22px; }
+  .card .play, .row-play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
+  /* the orange play button turns light and back to orange */
+  .card .play:active { background: color-mix(in srgb, var(--brand-glow) 85%, transparent); transition-duration: .05s; }
+  .row-play:active { background: var(--brand); color: var(--brand-ink); transition-duration: .05s; }
+}

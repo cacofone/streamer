@@ -94,61 +94,38 @@ function drawStations() {
   markPlaying();
 }
 
+const BARS = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+const PLAY_ICON = '<svg><use href="#i-play"/></svg>';
+
 function card(station) {
-  const article = document.createElement("article");
-  article.className = "card";
-  article.dataset.index = station.index;
-  article.dataset.url = station.url;
+  const hi = station.hi_res ? " hi" : "";
+  const article = el("article", { className: "card", dataset: { index: station.index, url: station.url } });
 
-  const art = document.createElement("div");
-  art.className = "art";
+  const art = el("div", { className: "art" });
   setArt(art, station.name, station.logo);
-  const eq = document.createElement("span");
-  eq.className = "eq";
-  eq.innerHTML = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
-  const play = document.createElement("button");
-  play.type = "button";
-  play.className = "play";
-  play.setAttribute("aria-label", `Play ${station.name}`);
-  play.innerHTML = '<svg><use href="#i-play"/></svg>';
-  art.append(eq, play);
+  art.append(
+    el("span", { className: "eq", innerHTML: BARS }),
+    el("button", { type: "button", className: "play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } }),
+  );
 
-  const meta = document.createElement("div");
-  meta.className = "meta";
-  const name = document.createElement("h3");
-  name.className = "name";
-  name.textContent = station.name;
-  const sub = document.createElement("p");
-  sub.className = "sub";
   // what matters most about a station is its resolution: the better ones are tinted
-  sub.textContent = station.format ? spaced(station.format) : station.container;
-  sub.className = `sub res${station.hi_res ? " hi" : ""}`;
+  const sub = el("p", { className: `sub res${hi}`, textContent: station.format ? spaced(station.format) : station.container });
   // the columns of the list layout (the grid layout does not show them)
-  const cell = (kind, text) => {
-    const span = document.createElement("span");
-    span.className = `cell ${kind}`;
-    span.textContent = text;
-    return span;
-  };
-  const songs = station.songs === "yes" ? "Yes" : "";
-  meta.append(
-    name,
+  const cell = (kind, text) => el("span", { className: `cell ${kind}`, textContent: text });
+  const meta = el(
+    "div",
+    { className: "meta" },
+    el("h3", { className: "name", textContent: station.name }),
     sub,
-    cell("c-info", songs),
+    cell("c-info", station.songs === "yes" ? "Yes" : ""),
     cell("c-format", station.container),
-    cell(`c-quality res${station.hi_res ? " hi" : ""}`, spaced(station.format)),
+    cell(`c-quality res${hi}`, spaced(station.format)),
     cell("c-kbps", station.kbps ? `${station.kbps} kbps` : ""),
   );
 
   // in the list layout the play button (or the bars of the station that plays) is at the right edge of the row
-  const rowPlay = document.createElement("button");
-  rowPlay.type = "button";
-  rowPlay.className = "row-play";
-  rowPlay.setAttribute("aria-label", `Play ${station.name}`);
-  rowPlay.innerHTML = '<svg><use href="#i-play"/></svg>';
-  const rowEq = document.createElement("span");
-  rowEq.className = "row-eq";
-  rowEq.innerHTML = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+  const rowPlay = el("button", { type: "button", className: "row-play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } });
+  const rowEq = el("span", { className: "row-eq", innerHTML: BARS });
 
   article.append(art, meta, rowPlay, rowEq);
   article.addEventListener("click", (event) => {

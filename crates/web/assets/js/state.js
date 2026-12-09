@@ -11,6 +11,18 @@ const byId = (id) => document.getElementById(id);
 const PHONE = "(max-width: 760px)";
 const isPhone = () => window.matchMedia(PHONE).matches;
 
+// An element, built in one go: its properties (className, textContent, type, title, innerHTML), its attributes
+// (attrs), its data (dataset), its listeners (on: { click: fn }) and what it holds.
+function el(tag, props = {}, ...children) {
+  const { attrs, dataset, on, ...own } = props;
+  const node = Object.assign(document.createElement(tag), own);
+  for (const [name, value] of Object.entries(attrs ?? {})) node.setAttribute(name, value);
+  Object.assign(node.dataset, dataset);
+  for (const [type, listener] of Object.entries(on ?? {})) node.addEventListener(type, listener);
+  node.append(...children);
+  return node;
+}
+
 let view = null;
 let stations = [];
 let stationsRev = -1;

@@ -18,7 +18,7 @@
 .tools-row { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); width: 100%; }
 .search {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4); height: var(--pill-h);
-  background: var(--pill-bg); border: 1px solid var(--line); border-radius: var(--pill-radius); color: var(--muted);
+  color: var(--muted);
 }
 /* on a wide screen the field is as wide as about 28 characters of a name, with its icon and the hint of the key: the
    usual 25 to 30 that a search box is made for, and not the width of the row. On a phone it fills the row. */
@@ -30,20 +30,10 @@
 .search input::-webkit-search-cancel-button { display: none; }
 kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--sp-0) var(--sp-2); }
 .search:focus-within kbd { display: none; }
-.pill-btn {
-  display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--pill-h); padding: 0 var(--sp-4); border-radius: var(--pill-radius); white-space: nowrap; font-weight: var(--fw-semibold);
-  background: var(--pill-bg); border: 1px solid var(--line);
-}
-.pill-btn:hover:not(:disabled) { border-color: var(--muted); }
-.pill-btn.solid { align-self: flex-start; color: var(--brand-ink); border-color: transparent; background: var(--brand); transition: box-shadow var(--t-quick) ease; }
-.pill-btn.solid:hover:not(:disabled) { box-shadow: var(--inner-glow); }
-.pill-btn svg { width: 16px; height: 16px; }
+.pill-btn.solid { align-self: flex-start; border-color: transparent; }
 /* the theme switch in the sidebar: three equal buttons, each with its icon and word */
 .seg.theme button { flex: 1; width: auto; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); font-size: var(--fs-sm); }
 .seg.theme svg { width: 14px; height: 14px; }
-.seg { display: flex; padding: var(--sp-1); border-radius: var(--pill-radius); background: var(--pill-bg); border: 1px solid var(--line); }
-.seg button { display: grid; place-items: center; width: var(--ctl); height: calc(var(--pill-h) - 10px); border-radius: var(--pill-radius); color: var(--muted); }
-.seg button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 .content { position: relative; padding: var(--sp-1) var(--gutter) var(--sp-8); }
 .heading { display: flex; align-items: baseline; gap: var(--sp-3); margin: var(--sp-4) 0; }
 .heading h1 { font-size: var(--fs-2xl); letter-spacing: -.02em; }
@@ -65,3 +55,30 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
   background: var(--pill-bg); border: 1px solid var(--line);
 }
 .pick-list button:hover { border-color: var(--muted); }
+
+/* the featured station and the search do not fit side by side: one above the other */
+@media (max-width: 1360px) {
+  .head { flex-direction: column; }
+  .tools { width: 100%; max-width: none; align-items: stretch; }
+}
+
+/* the top bar of a phone: the menu, the mark and the name, with where the page is and what it controls */
+.topbar { display: none; }
+@media (max-width: 760px) {
+  .topbar { display: flex; align-items: center; gap: var(--sp-3); width: 100%; }
+  /* the menu button floats: it stays where it is at the top of the page and follows the scroll, so the sidebar is
+     always one tap away. Its place in the bar is kept free for it. */
+  .topbar::before { content: ""; width: var(--pill-h); height: var(--pill-h); flex: none; }
+  .topbar .logo { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
+  .topbar-text { min-width: 0; display: flex; flex-direction: column; }
+  .topbar-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); font-size: var(--fs-lg); letter-spacing: .02em; text-transform: lowercase; }
+  .topbar-sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head { padding: var(--sp-3) var(--gutter) 0; gap: var(--sp-3); }
+  .hero-art { width: 76px; }
+  .hero h2 { font-size: var(--fs-xl); }
+  .eyebrow, .hero-sub { font-size: var(--fs-sm); }
+  .content { padding: 0 var(--gutter) calc(var(--player) + var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
+  .heading h1 { font-size: var(--fs-xl); }
+  /* the layout switch stays next to the search; the keyboard hint does not */
+  kbd { display: none; }
+}

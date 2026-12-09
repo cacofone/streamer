@@ -33,3 +33,15 @@
   .player .np-art { align-self: stretch; width: auto; height: auto; aspect-ratio: 1 / 1; }
   .player .np-art .initials { font-size: var(--fs-2xl); }
 }
+
+/* what only a phone has (the buttons that open and close the sidebar) is hidden elsewhere */
+.only-small { display: none !important; }
+@media (max-width: 760px) {
+  .only-small { display: grid !important; }
+  /* below the card is the page, not the bar: it does not go on to the edge any more */
+  html { background: var(--bg); }
+  .shell { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "main"; }
+  /* the page is as tall as what is visible: when the browser hides its address bar the screen grows, and 100% of the
+     page would keep the old height, leaving the card that far above the bottom edge with the list showing under it */
+  @supports (height: 100dvh) { .shell { height: 100dvh; } }
+}

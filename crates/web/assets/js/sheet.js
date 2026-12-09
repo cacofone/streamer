@@ -46,18 +46,12 @@ async function loadTypes() {
 }
 
 function chip(label, pressed, onClick, extra) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "chip";
-  button.setAttribute("aria-pressed", String(pressed));
-  button.append(label);
-  if (extra) {
-    const small = document.createElement("small");
-    small.textContent = extra;
-    button.append(small);
-  }
-  button.addEventListener("click", onClick);
-  return button;
+  return el(
+    "button",
+    { type: "button", className: "chip", attrs: { "aria-pressed": String(pressed) }, on: { click: onClick } },
+    label,
+    ...(extra ? [el("small", { textContent: extra })] : []),
+  );
 }
 
 function drawSheet() {

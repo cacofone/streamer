@@ -38,3 +38,16 @@
 .speaker .names { min-width: 0; display: flex; flex-direction: column; }
 .speaker .names b { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .speaker .names small { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 760px) {
+  .side {
+    /* as tall as what is visible: on a phone the address bar takes some of the screen, and 100vh
+       counts the part under it, so the bottom of the bar (the appearance switch) could not be reached */
+    position: fixed; z-index: var(--z-overlay); top: 0; left: 0; bottom: auto; height: 100vh;
+    width: min(300px, 86vw); transform: translateX(-100%); transition: transform var(--t-quick);
+    overscroll-behavior: contain; padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
+  }
+  .group.grow { flex: 1 0 auto; }
+  @supports (height: 100dvh) { .side { height: 100dvh; } }
+  .side.open { transform: none; }
+}

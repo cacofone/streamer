@@ -1,0 +1,37 @@
+/* ---------- the controls ----------
+   What a button, a pill, a chip or a field is, once. A part of the page that needs one of them sets only where it
+   sits and what is special about it there. The sizes are tokens (base.css). */
+
+/* every control in the shape of a pill shares a surface: the filter button, the chips, the search, the pill buttons and the segmented switch */
+.pill-btn, .filter-btn, .chip, .seg, .search { background: var(--pill-bg); border: 1px solid var(--line); border-radius: var(--pill-radius); }
+
+/* a round button with just an icon: the quiet one, and the one that fills with the brand colour */
+.icon-btn, .round { display: grid; place-items: center; border-radius: 50%; }
+.icon-btn { width: var(--ctl); height: var(--ctl); color: var(--muted); }
+.icon-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-3); }
+.icon-btn.small { width: var(--ctl-sm); height: var(--ctl-sm); }
+.icon-btn.small svg { width: 16px; height: 16px; }
+.round { width: var(--ctl-lg); height: var(--ctl-lg); }
+.round svg { width: 20px; height: 20px; }
+
+/* what is filled with the brand colour glows a little when pointed at */
+.round, .pill-btn.solid { color: var(--brand-ink); background: var(--brand); transition: box-shadow var(--t-quick) ease; }
+.round:hover:not(:disabled), .pill-btn.solid:hover:not(:disabled) { box-shadow: var(--inner-glow); }
+
+/* a pill with a word and maybe an icon */
+.pill-btn { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--pill-h); padding: 0 var(--sp-4); white-space: nowrap; font-weight: var(--fw-semibold); }
+.pill-btn:hover:not(:disabled) { border-color: var(--muted); }
+.pill-btn svg { width: 16px; height: 16px; }
+
+/* the button that opens the filter: a pill with only an icon */
+.filter-btn { position: relative; display: grid; place-items: center; flex: none; width: var(--pill-h); height: var(--pill-h); color: var(--muted); }
+.filter-btn:hover { color: var(--text); border-color: var(--muted); }
+.filter-btn svg { width: 20px; height: 20px; }
+
+/* a chip: a choice in the filter sheet */
+.chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-lg); padding: 0 var(--sp-4); font-weight: var(--fw-semibold); font-size: var(--fs-md); }
+
+/* a segmented switch: a few buttons of which one is pressed */
+.seg { display: flex; padding: var(--sp-1); }
+.seg button { display: grid; place-items: center; width: var(--ctl); height: calc(var(--pill-h) - 10px); border-radius: var(--pill-radius); color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }

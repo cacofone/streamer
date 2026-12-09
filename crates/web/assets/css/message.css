@@ -8,8 +8,9 @@
 .toast.error { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
 .toast.error::before { content: "⚠"; color: var(--warn); margin-right: var(--sp-3); }
 
-.only-small { display: none !important; }
 .scrim { position: fixed; inset: 0; z-index: var(--z-scrim); background: rgb(0 0 0 / .55); }
 
-/* the top bar of a phone: the menu, the mark and the name, with where the page is and what it controls */
-.topbar { display: none; }
+
+@media (max-width: 760px) {
+  .toast { left: 0; right: 0; bottom: calc(100% + 10px); max-width: none; }
+}

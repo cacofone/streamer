@@ -14,10 +14,7 @@ function drawSpeakers() {
     speakersKey = key;
     byId("speakers").replaceChildren(
       ...view.renderers.map((r) => {
-        const item = document.createElement("li");
-        item.append(speakerButton(r, "speaker"));
-        if (r.limit) item.append(limitNote(r));
-        return item;
+        return el("li", {}, speakerButton(r, "speaker"), ...(r.limit ? [limitNote(r)] : []));
       }),
     );
     byId("pick-list").replaceChildren(...view.renderers.map((r) => speakerButton(r, "")));
@@ -30,34 +27,23 @@ function drawSpeakers() {
 // A speaker that closed a stream it was sent is sent less from then on. It is said here, with the way back, because
 // otherwise the page only shows that every station is "Resampled" and not why.
 function limitNote(renderer) {
-  const note = document.createElement("div");
-  note.className = "limit";
-  const text = document.createElement("span");
-  text.textContent = `Max ${renderer.limit}`;
-  const reset = document.createElement("button");
-  reset.type = "button";
-  reset.textContent = "Reset";
-  reset.title = "Send the best format again from the next station on";
-  reset.addEventListener("click", () => send(`/api/renderers/${renderer.index}/limit/reset`));
-  note.append(text, reset);
-  return note;
+  const reset = el("button", {
+    type: "button",
+    textContent: "Reset",
+    title: "Send the best format again from the next station on",
+    on: { click: () => send(`/api/renderers/${renderer.index}/limit/reset`) },
+  });
+  return el("div", { className: "limit" }, el("span", { textContent: `Max ${renderer.limit}` }), reset);
 }
 
 function speakerButton(renderer, className) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = `${className}${renderer.active ? " active" : ""}`.trim();
+  const button = el("button", { type: "button", className: `${className}${renderer.active ? " active" : ""}`.trim() });
   if (className) {
-    const dot = document.createElement("span");
-    dot.className = "dot";
-    const names = document.createElement("span");
-    names.className = "names";
-    const name = document.createElement("b");
-    name.textContent = renderer.name;
-    const where = document.createElement("small");
-    where.textContent = [renderer.model, renderer.address].filter(Boolean).join(" · ");
-    names.append(name, where);
-    button.append(dot, names);
+    const where = [renderer.model, renderer.address].filter(Boolean).join(" · ");
+    button.append(
+      el("span", { className: "dot" }),
+      el("span", { className: "names" }, el("b", { textContent: renderer.name }), el("small", { textContent: where })),
+    );
   } else {
     button.textContent = renderer.name;
   }
