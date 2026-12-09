@@ -486,8 +486,12 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
     /* both rows share these columns, so the buttons stand under each other: Stop over the plus, Pause over the mute
        button, the logo over the mute button; the volume bar is between mute and minus */
     --cols: 44px minmax(0, 1fr) 36px 44px 44px;
+    /* the space between the edges of what you see is the same 16 px everywhere: card edge to buttons, between the
+       rows, buttons to the buffer bar, bar to card edge. The playing row is taller than its 44 px buttons (it holds
+       two lines of title), so --slack, the part of it above and below the buttons, is taken off the padding and the gap */
+    --slack: 6px;
     grid-template-columns: var(--cols); gap: var(--sp-4) var(--sp-3); align-items: center;
-    margin: 0 var(--sp-3) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); padding: var(--sp-3) var(--sp-4);
+    margin: 0 var(--sp-3) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); padding: calc(var(--sp-4) - var(--slack)) var(--sp-4) var(--sp-4);
     border: 1px solid var(--line); border-radius: var(--radius);
   }
   .np { grid-row: 1; grid-column: 1 / 4; align-items: center; }
@@ -504,7 +508,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   /* a long name (Switching to Radio Club 80 | Classics) takes two lines instead of being cut off */
   .np-title { align-items: flex-start; white-space: normal; }
   /* two title lines are always reserved (15px x 1.25 each), so the card keeps its height when a name wraps */
-  .np-text { justify-content: center; min-height: calc(2 * 15px * 1.25 + 1.45em + var(--sp-0)); }
+  .np-text { justify-content: center; height: calc(44px + 2 * var(--slack)); }
   .np-title #title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; line-height: 1.25; }
   .np-meta, .next { display: none; }
   .np-sub .path { margin-left: 0; }
@@ -517,7 +521,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   .np-sub .roll > span + span { margin-left: var(--gap); }
   .np-sub.scrolls .roll { animation: marq var(--cycle, 12s) linear infinite; will-change: transform; }
   @keyframes marq { 0%, 20% { transform: translateX(0); } 100% { transform: translateX(var(--shift)); } }
-  .right { grid-row: 2; grid-column: 1 / -1; }
+  .right { grid-row: 2; grid-column: 1 / -1; margin-top: calc(-1 * var(--slack)); }
   .np-art { width: 44px; }
   .toast { left: 0; right: 0; bottom: calc(100% + 10px); max-width: none; }
 }
@@ -548,7 +552,8 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 }
 /* on a phone the volume bar is exactly as wide as the buffer bar below it: both rows share the side columns */
 @media (max-width: 760px) {
-  .meters { --btn: 44px; max-width: none; grid-template-columns: var(--cols); }
+  /* no row gap: the row for the next station is not there on a phone, and its gap would add to the space above the volume */
+  .meters { --btn: 44px; max-width: none; grid-template-columns: var(--cols); row-gap: 0; }
   /* mute at the left, the bar, then minus and plus under Stop and Pause; the number is not shown (the toast says it) */
   .volume .m-label { grid-column: 1; justify-self: center; }
   .volume .vol-hit { grid-column: 2 / 4; }
