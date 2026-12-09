@@ -16,6 +16,7 @@ function drawSpeakers() {
       ...view.renderers.map((r) => {
         const item = document.createElement("li");
         item.append(speakerButton(r, "speaker"));
+        if (r.limit) item.append(limitNote(r));
         return item;
       }),
     );
@@ -24,6 +25,22 @@ function drawSpeakers() {
   // no speaker is in use: the page asks for one, as soon as there is one to pick
   const ask = !active && view.renderers.length > 0;
   byId("pick").hidden = !ask;
+}
+
+// A speaker that closed a stream it was sent is sent less from then on. It is said here, with the way back, because
+// otherwise the page only shows that every station is "Resampled" and not why.
+function limitNote(renderer) {
+  const note = document.createElement("div");
+  note.className = "limit";
+  const text = document.createElement("span");
+  text.textContent = `Max ${renderer.limit}`;
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.textContent = "Reset";
+  reset.title = "Send the best format again from the next station on";
+  reset.addEventListener("click", () => send(`/api/renderers/${renderer.index}/limit/reset`));
+  note.append(text, reset);
+  return note;
 }
 
 function speakerButton(renderer, className) {

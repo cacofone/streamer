@@ -131,6 +131,7 @@ pub fn router(shared: Shared) -> Router {
         .route("/api/check/{index}", post(check))
         .route("/api/renderers/search", simple(Request::SearchAgain))
         .route("/api/renderers/list", simple(Request::ListRenderers))
+        .route("/api/renderers/{index}/limit/reset", post(reset_limit))
         .route("/api/renderers/{index}", post(choose))
         .with_state(shared)
 }
@@ -300,6 +301,14 @@ async fn choose(
     Path(index): Path<usize>,
 ) -> StatusCode {
     send(shared, headers, Request::ChooseRenderer(index)).await
+}
+
+async fn reset_limit(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Path(index): Path<usize>,
+) -> StatusCode {
+    send(shared, headers, Request::ResetFormatLimit(index)).await
 }
 
 /// Hands a request to the player's loop. What comes of it shows in the state.

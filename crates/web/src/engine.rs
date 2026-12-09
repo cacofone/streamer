@@ -34,6 +34,8 @@ pub enum Request {
     ListRenderers,
     /// Control the renderer with this index.
     ChooseRenderer(usize),
+    /// Forget the limit that was found for the renderer with this index.
+    ResetFormatLimit(usize),
 }
 
 impl Request {
@@ -52,6 +54,10 @@ impl Request {
             Request::SearchAgain => player.search_again(),
             Request::ListRenderers => player.list_renderers(),
             Request::ChooseRenderer(index) => player.choose_renderer(index),
+            Request::ResetFormatLimit(index) => {
+                player.reset_format_limit(index);
+                Vec::new()
+            }
         }
     }
 }

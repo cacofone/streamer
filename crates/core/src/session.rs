@@ -268,6 +268,25 @@ fn format_cap(uuid: &str) -> Option<OutputFormat> {
     lock(caps()).known.get(uuid).and_then(|l| l.cap)
 }
 
+/// The limit that was found for a renderer, to be shown: the best format it was found to take, when that is less
+/// than the best there is.
+pub fn format_limit(uuid: &str) -> Option<OutputFormat> {
+    format_cap(uuid)
+}
+
+/// Forgets the limit that was found for a renderer: the next start tries the best format again. It is written to
+/// the configuration file with the other changes (see [`take_changed_format_caps`]).
+pub fn forget_format_limit(uuid: &str) {
+    let mut caps = lock(caps());
+    if let Some(old) = caps.known.get(uuid).copied()
+        && old.cap.is_some()
+    {
+        caps.known
+            .insert(uuid.to_string(), Learned { cap: None, ..old });
+        caps.changed.push(uuid.to_string());
+    }
+}
+
 /// Whether a renderer is thought to play an `https` address that it is given.
 fn takes_https(uuid: &str) -> bool {
     lock(caps()).known.get(uuid).is_none_or(|l| l.https)
@@ -963,6 +982,29 @@ mod tests {
         for types in [&["audio/wav", "audio/x-wav"][..], &["audio/wav"], &[]] {
             assert_eq!(wav_mime(&sink(types)), "audio/wav", "{types:?}");
         }
+    }
+
+    #[test]
+    fn a_limit_that_was_found_can_be_forgotten_and_the_file_is_told() {
+        let uuid = "forget-test-renderer";
+        let limit = OutputFormat {
+            rate: 48_000,
+            bits: 24,
+        };
+        learn_cap(uuid, limit);
+        assert_eq!(format_limit(uuid), Some(limit));
+        lock(caps()).changed.clear();
+        forget_format_limit(uuid);
+        assert_eq!(format_limit(uuid), None);
+        assert_eq!(step_for(format_limit(uuid)), 0);
+        let changed: Vec<_> = take_changed_format_caps()
+            .into_iter()
+            .filter(|(id, ..)| id == uuid)
+            .collect();
+        assert_eq!(changed, vec![(uuid.to_string(), None, true)]);
+        // nothing is written when there was no limit
+        forget_format_limit(uuid);
+        assert!(take_changed_format_caps().iter().all(|(id, ..)| id != uuid));
     }
 
     #[test]

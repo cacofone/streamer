@@ -219,6 +219,21 @@ impl Player {
         self
     }
 
+    /// The limit that was found for the renderer with this index (see [`crate::session::format_limit`]).
+    pub fn format_limit(&self, index: usize) -> Option<crate::stream::pcm::OutputFormat> {
+        self.renderers
+            .get(index)
+            .and_then(|r| crate::session::format_limit(&r.uuid))
+    }
+
+    /// Forgets the limit that was found for the renderer with this index: the next station that is
+    /// started is sent in the best format again, and the file is told when the player saves.
+    pub fn reset_format_limit(&mut self, index: usize) {
+        if let Some(renderer) = self.renderers.get(index) {
+            crate::session::forget_format_limit(&renderer.uuid);
+        }
+    }
+
     /// Tells the player about the renderer that was used last (from the configuration file).
     /// Unless a renderer was asked for by name, it is looked for at its saved address first,
     /// which takes a moment where a search takes seconds.

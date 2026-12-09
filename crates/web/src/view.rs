@@ -48,6 +48,9 @@ pub struct RendererRow {
     pub address: String,
     /// Whether it is the one in use.
     pub active: bool,
+    /// The best format it was found to take, when that is less than what is sent otherwise, such as
+    /// `24-bit / 48 kHz`. It is found out when the renderer closes a stream it was sent, and kept.
+    pub limit: Option<String>,
 }
 
 /// The top of the page: the renderer's state, the station, the meters.
@@ -197,6 +200,10 @@ impl View {
                     model: r.model.clone(),
                     address: r.address.clone(),
                     active: active == Some(index),
+                    limit: player.format_limit(index).map(|f| {
+                        let rate = f64::from(f.rate) / 1000.0;
+                        format!("{}-bit / {rate} kHz", f.bits)
+                    }),
                 })
                 .collect(),
             search,
