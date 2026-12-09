@@ -70,6 +70,8 @@ pub struct LiveStatus {
     pub buffered: Duration,
     /// The audio that makes the buffer ready.
     pub prefill: Duration,
+    /// The most that is held (a renderer may hold more of it on top).
+    pub capacity: Duration,
     /// What the station sends, once it has said.
     pub source: Option<SourceFormat>,
     /// How long no audio has come from the station; `None` while it is coming.
@@ -86,6 +88,14 @@ impl LiveStatus {
         }
         let tens = (self.buffered.as_millis() * 10).div_ceil(wanted).min(10);
         u8::try_from(tens * 10).unwrap_or(100)
+    }
+
+    /// How full the buffer is of everything it can hold, in percent (1 to 100 when anything is
+    /// in it). Unlike [`percent`](Self::percent) it keeps telling after the buffer is ready.
+    pub fn fullness(&self) -> u8 {
+        let capacity = self.capacity.as_millis().max(1);
+        let held = (self.buffered.as_millis() * 100).div_ceil(capacity).min(100);
+        u8::try_from(held).unwrap_or(100)
     }
 
     /// Whether enough audio is waiting to start sending it.
@@ -232,6 +242,7 @@ impl Live {
         LiveStatus {
             buffered: self.fifo.buffered(),
             prefill: self.config.prefill,
+            capacity: self.config.capacity,
             source: *lock(&self.shared.source),
             silent_for,
         }
@@ -433,6 +444,7 @@ mod tests {
         LiveStatus {
             buffered: Duration::from_millis(buffered_ms),
             prefill: Duration::from_secs(5),
+            capacity: Duration::from_secs(20),
             source: None,
             silent_for: None,
         }
@@ -452,6 +464,14 @@ mod tests {
         ] {
             assert_eq!(status(held).percent(), shown, "{held} ms");
         }
+    }
+
+    #[test]
+    fn fullness_is_measured_against_what_the_buffer_holds() {
+        assert_eq!(status(0).fullness(), 0);
+        assert_eq!(status(5000).fullness(), 25);
+        assert_eq!(status(10_000).fullness(), 50);
+        assert_eq!(status(30_000).fullness(), 100);
     }
 
     #[test]

@@ -78,6 +78,8 @@ pub struct Now {
     pub muted: bool,
     /// How full the buffer is, in percent.
     pub buffer: Option<u8>,
+    /// How full the buffer is of what it can hold, in percent: what the bar shows.
+    pub fullness: Option<u8>,
     /// The station that loads behind the one that plays.
     pub next: Option<Next>,
     /// What the pause button does: `pause` or `resume`.
@@ -194,6 +196,7 @@ fn now(player: &Player) -> Now {
         },
         can_cancel: player.is_tuning(),
         buffer: player.buffer().map(LiveStatus::percent),
+        fullness: player.buffer().map(LiveStatus::fullness),
         next: player.incoming().map(|incoming| next(player, incoming)),
         volume: player.playing().and_then(|p| p.volume),
         muted: player.is_muted(),

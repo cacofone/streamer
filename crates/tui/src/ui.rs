@@ -1699,6 +1699,7 @@ mod tests {
         LiveStatus {
             buffered: std::time::Duration::from_millis(held_ms + ahead_ms),
             prefill: std::time::Duration::from_secs(5),
+            capacity: std::time::Duration::from_secs(20),
             source: None,
             silent_for: None,
         }

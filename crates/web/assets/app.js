@@ -174,7 +174,10 @@ function drawPlayer() {
   );
   byId("pause").setAttribute("aria-label", now.pause_action === "pause" ? "Pause" : "Resume");
 
-  bar(byId("buffer-fill"), now.buffer, now.buffer == null ? null : bufferLevel(now.buffer));
+  // while the buffer fills for the start the bar shows how near it is to ready; afterwards, how much it holds
+  const loading = now.buffer != null && now.buffer < 100;
+  const shown = loading ? now.buffer : now.fullness;
+  bar(byId("buffer-fill"), shown, shown == null ? null : bufferLevel(shown));
   byId("buffer-val").textContent = now.buffer == null ? "" : `${now.buffer}%`;
 
   drawMeta(now);
