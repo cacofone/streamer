@@ -12,7 +12,7 @@
 .hero-art .initials { font-size: var(--fs-3xl); }
 .hero-text { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .eyebrow { color: var(--muted); font-size: var(--fs-md); }
-.hero h2 { font-size: 26px; letter-spacing: -.02em; line-height: 1.15; }
+.hero h2 { font-size: var(--fs-2xl); letter-spacing: -.02em; line-height: 1.15; }
 .hero-sub { color: var(--muted); margin-bottom: var(--sp-2); }
 .tools { flex: 1; min-width: 0; max-width: 640px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-4); }
 .tools-row { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); width: 100%; }
@@ -42,7 +42,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .seg.theme button { flex: 1; width: auto; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); font-size: var(--fs-sm); }
 .seg.theme svg { width: 14px; height: 14px; }
 .seg { display: flex; padding: var(--sp-1); border-radius: var(--pill-radius); background: var(--pill-bg); border: 1px solid var(--line); }
-.seg button { display: grid; place-items: center; width: 38px; height: calc(var(--pill-h) - 10px); border-radius: var(--pill-radius); color: var(--muted); }
+.seg button { display: grid; place-items: center; width: var(--ctl); height: calc(var(--pill-h) - 10px); border-radius: var(--pill-radius); color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 .content { position: relative; padding: var(--sp-1) var(--gutter) var(--sp-8); }
 .heading { display: flex; align-items: baseline; gap: var(--sp-3); margin: var(--sp-4) 0; }

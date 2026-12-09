@@ -12,7 +12,7 @@
 .np-art { width: 64px; flex: none; border-radius: var(--radius-md); }
 .np-art .initials { font-size: var(--fs-xl); }
 .np-text { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-0); }
-.np-title { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-bold); font-size: 15px; white-space: nowrap; overflow: hidden; }
+.np-title { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-bold); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; }
 .np-title #title { overflow: hidden; text-overflow: ellipsis; }
 .np-sub, .np-meta { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.45em; }
 .np-meta { display: flex; align-items: center; min-height: 28px; font-size: var(--fs-sm); }
@@ -67,7 +67,7 @@
    values (the % sign hangs to the right of them). */
 .right { display: flex; justify-content: flex-end; min-width: 0; }
 .meters {
-  --btn: 32px;
+  --btn: var(--ctl);
   display: grid; grid-template-columns: var(--btn) var(--btn) minmax(0, 1fr) var(--btn) var(--btn); align-items: center; row-gap: var(--sp-2); column-gap: var(--sp-3);
   width: 100%; max-width: 360px; font-size: var(--fs-sm);
 }
@@ -92,7 +92,7 @@
 .volume .m-val { display: none; }
 /* the next station: the same columns, its name over the first two */
 /* it ends at the bar and is wider than its two columns, so it grows to the left: more of the name fits */
-.next .m-label { grid-row: 1; grid-column: 1 / 3; justify-self: end; justify-content: flex-end; gap: 6px; width: 200px; }
+.next .m-label { grid-row: 1; grid-column: 1 / 3; justify-self: end; justify-content: flex-end; gap: var(--sp-2); width: 200px; }
 .next .bar { grid-row: 1; grid-column: 3 / 5; }
 /* the name and the seconds or percent are one label, ending at the bar */
 .next .m-val { flex: none; }

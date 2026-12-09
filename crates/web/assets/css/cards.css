@@ -21,7 +21,7 @@
   background: linear-gradient(135deg, hsl(var(--hue) 62% 42%), hsl(calc(var(--hue) + 40) 66% 28%));
 }
 .art.has-logo::before { display: none; }
-.art .initials { position: relative; font-size: 34px; font-weight: var(--fw-heavy); color: rgb(255 255 255 / .85); letter-spacing: -.02em; }
+.art .initials { position: relative; font-size: var(--fs-2xl); font-weight: var(--fw-bold); color: rgb(255 255 255 / .85); letter-spacing: -.02em; }
 /* the logo sits a little inside its tile, so it is smaller than the tile and the card */
 .art img { position: absolute; inset: 7%; width: 86%; height: 86%; border-radius: var(--radius-sm); object-fit: cover; opacity: 0; transition: opacity var(--fade); }
 .art img.loaded { opacity: 1; }
@@ -31,7 +31,7 @@
   color: var(--brand-ink); background: color-mix(in srgb, var(--brand) 78%, transparent);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   /* a soft shadow lifts the button off the logo */
-  box-shadow: var(--shadow-lift);
+  box-shadow: var(--shadow-float);
   opacity: 0; transition: opacity var(--fade) ease, background-color var(--fade) ease;
 }
 .card.picked .play { opacity: 1; }
@@ -55,7 +55,7 @@
 /* the station that plays has nothing to start: it shows the equaliser instead */
 .card.playing .play { display: none; }
 .meta { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
-.name { font-size: var(--fs-md); font-weight: 650; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.name { font-size: var(--fs-md); font-weight: var(--fw-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
 .card.playing .name { color: var(--accent); }
 .res { font-variant-numeric: tabular-nums; }
 .res.hi { color: var(--accent); }
@@ -65,7 +65,7 @@
 .eq {
   position: absolute; right: 8px; bottom: 8px; display: none; place-items: center; overflow: hidden;
   width: var(--ctl); height: var(--ctl); border-radius: 50%; background: color-mix(in srgb, var(--brand) 78%, transparent);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: var(--shadow-lift);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: var(--shadow-float);
 }
 .card.playing .eq { display: grid; }
 /* the sign of the station that plays: four bars that rise and fall out of step, as on a level meter. Without motion
@@ -104,7 +104,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 /* floating: flat, as wide as the page, with only a line underneath */
 .list-head .sort { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-1); justify-self: start; padding: var(--sp-2) 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 .list-head .sort:hover, .list-head .sort.active { color: var(--text); }
-.list-head .arrow { font-style: normal; font-size: 9px; }
+.list-head .arrow { font-style: normal; font-size: var(--fs-xs); }
 .list-head.stuck {
   margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) + var(--row-inset));
   border-radius: 0; border-top: 0; border-left: 0; border-right: 0;

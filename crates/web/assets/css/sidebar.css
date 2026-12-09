@@ -3,11 +3,11 @@
   display: flex; flex-direction: column; gap: var(--sp-6); overflow-y: auto;
   padding: var(--sp-4) var(--sp-3); background: var(--surface); border-right: 1px solid var(--line);
 }
-.brand { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); font-size: 1.15rem; font-weight: var(--fw-bold); letter-spacing: .01em; }
+.brand { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); font-size: var(--fs-xl); font-weight: var(--fw-bold); letter-spacing: .01em; }
 .brand .icon-btn { margin-left: auto; }
 /* the wordmark: lowercase, as in the logo, in the font that matches the mark's round shapes */
 .brand-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); letter-spacing: .02em; text-transform: lowercase; }
-.brand .logo { width: 34px; height: 34px; flex: none; color: var(--accent); }
+.brand .logo { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
 .group { display: flex; flex-direction: column; gap: var(--sp-1); }
 .group.grow { flex: 1; min-height: 0; }
 .group h2 { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); padding: 0 var(--sp-3) var(--sp-1); }
@@ -31,7 +31,7 @@
 .speaker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .speaker.active { background: var(--surface-3); }
 /* what a speaker was found to take at most, under its name, with the button that forgets it */
-.limit { white-space: nowrap; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-2) calc(var(--sp-3) + 18px); font-size: var(--fs-sm); color: var(--warn); }
+.limit { white-space: nowrap; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-2) var(--sp-8); font-size: var(--fs-sm); color: var(--warn); }
 .limit button { color: var(--accent); font-size: var(--fs-sm); font-weight: var(--fw-semibold); padding: var(--sp-0) var(--sp-2); border-radius: var(--radius-sm); }
 .limit button:hover { background: var(--surface-2); }
 .speaker.active .dot { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }

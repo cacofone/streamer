@@ -31,5 +31,5 @@
      with that space above, below and to the left of it */
   .shell .player { padding: var(--sp-4); }
   .player .np-art { align-self: stretch; width: auto; height: auto; aspect-ratio: 1 / 1; }
-  .player .np-art .initials { font-size: 26px; }
+  .player .np-art .initials { font-size: var(--fs-2xl); }
 }

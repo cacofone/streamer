@@ -18,9 +18,9 @@
     position: fixed; z-index: var(--z-menu); left: var(--gutter); top: calc(var(--gutter) + env(safe-area-inset-top, 0px)); width: var(--pill-h); height: var(--pill-h);
     background: var(--surface-3); border: 1px solid var(--line); box-shadow: var(--shadow-float);
   }
-  .topbar .logo { width: 34px; height: 34px; flex: none; color: var(--accent); }
+  .topbar .logo { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
   .topbar-text { min-width: 0; display: flex; flex-direction: column; }
-  .topbar-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); font-size: 1.05rem; letter-spacing: .02em; text-transform: lowercase; }
+  .topbar-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); font-size: var(--fs-lg); letter-spacing: .02em; text-transform: lowercase; }
   .topbar-sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* below the card is the page, not the bar: it does not go on to the edge any more */
   html { background: var(--bg); }
@@ -45,11 +45,11 @@
   .side.open { transform: none; }
   .head { padding: var(--sp-3) var(--gutter) 0; gap: var(--sp-3); }
   .hero-art { width: 76px; }
-  .hero h2 { font-size: 19px; }
-  .eyebrow, .hero-sub { font-size: 13px; }
+  .hero h2 { font-size: var(--fs-xl); }
+  .eyebrow, .hero-sub { font-size: var(--fs-sm); }
   :root { --gutter: var(--sp-3); }
   .content { padding: 0 var(--gutter) calc(var(--player) + var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
-  .heading h1 { font-size: 22px; }
+  .heading h1 { font-size: var(--fs-xl); }
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-3); }
   /* the layout switch stays next to the search; the keyboard hint does not */
   kbd { display: none; }
@@ -108,12 +108,12 @@
 
 /* a finger is bigger than a pointer: larger buttons for the volume on a touch screen */
 @media (pointer: coarse) {
-  .meters { --btn: 40px; }
+  .meters { --btn: var(--ctl-lg); }
 }
 /* on a touch screen a tap picks a station (the highlight and its play button) and the play button starts it */
 @media (pointer: coarse) {
-  .card .play, .row-play, .row-eq { width: 40px; height: 40px; }
-  .eq { width: 40px; height: 40px; }
+  .card .play, .row-play, .row-eq { width: var(--ctl-lg); height: var(--ctl-lg); }
+  .eq { width: var(--ctl-lg); height: var(--ctl-lg); }
   .bars { height: 22px; }
 }
 /* on a touch screen a pressed button flashes the accent colour and fades back, with no other movement */
