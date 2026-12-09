@@ -44,6 +44,8 @@
   --pill-bg: color-mix(in srgb, var(--surface) 80%, transparent);
   --side: 250px;
   --player: 100px;
+  /* the shadow of what floats above the page: the menu button and the message pill */
+  --shadow-float: 0 4px 14px rgb(0 0 0 / .35);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
@@ -421,7 +423,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 .toast {
   position: absolute; right: var(--gutter); bottom: calc(100% + 16px); z-index: 9; max-width: min(560px, 80vw);
   padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); background: var(--surface-3); border: 1px solid var(--line);
-  box-shadow: 0 10px 30px rgb(0 0 0 / .4); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity var(--fade), transform var(--fade);
+  box-shadow: var(--shadow-float); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity var(--fade), transform var(--fade);
 }
 .toast.show { opacity: 1; transform: none; }
 .toast.error { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
@@ -452,7 +454,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   .topbar::before { content: ""; width: 42px; height: 42px; flex: none; }
   #open-side {
     position: fixed; z-index: 6; left: var(--gutter); top: calc(var(--gutter) + env(safe-area-inset-top, 0px)); width: 42px; height: 42px;
-    background: var(--surface-3); border: 1px solid var(--line); box-shadow: 0 4px 14px rgb(0 0 0 / .35);
+    background: var(--surface-3); border: 1px solid var(--line); box-shadow: var(--shadow-float);
   }
   .topbar .logo { width: 34px; height: 34px; flex: none; color: var(--accent); }
   .topbar-text { min-width: 0; display: flex; flex-direction: column; }
