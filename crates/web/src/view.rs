@@ -332,6 +332,8 @@ pub struct StationRow {
     pub kbps: Option<u32>,
     /// Whether it is better than CD quality.
     pub hi_res: bool,
+    /// Its types (`Rock`, `Retro`, ...).
+    pub tags: Vec<&'static str>,
 }
 
 impl StationRow {
@@ -360,6 +362,7 @@ impl StationRow {
             songs: station.track_info.clone(),
             kbps: station.kbps(),
             hi_res: station.is_hi_res(),
+            tags: station.tags.clone(),
         }
     }
 }

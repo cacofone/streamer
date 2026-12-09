@@ -97,6 +97,7 @@ pub fn router(shared: Shared) -> Router {
         .route("/api/events", get(events))
         .route("/api/stations", get(stations))
         .route("/api/featured", get(featured))
+        .route("/api/types", get(types))
         .route("/api/play/{index}", post(play))
         .route("/api/pause", simple(Request::PauseOrResume))
         .route("/api/stop", simple(Request::Stop))
@@ -188,12 +189,16 @@ struct Filter {
     /// `desc` for the other way round.
     #[serde(default)]
     dir: String,
+    /// The types to show (`Rock,Jazz`): the stations that have any of them; none shows all.
+    #[serde(default)]
+    types: String,
 }
 
 /// The stations whose name contains `filter`.
 async fn stations(State(shared): State<Shared>, Query(query): Query<Filter>) -> Response {
     let stations = shared.stations.borrow();
     let mut indices = playlist::matching(&stations, &query.filter);
+    indices = playlist::of_types(&stations, indices, &query.types);
     if let Some(by) = playlist::SortBy::parse(&query.sort) {
         indices = playlist::sorted(&stations, indices, by, query.dir == "desc");
     }
@@ -202,6 +207,16 @@ async fn stations(State(shared): State<Shared>, Query(query): Query<Filter>) -> 
         .map(|index| StationRow::of(index, &stations[index]))
         .collect();
     axum::Json(rows).into_response()
+}
+
+/// The types that stations have, and how many have each.
+async fn types(State(shared): State<Shared>) -> Response {
+    let stations = shared.stations.borrow();
+    let types: Vec<serde_json::Value> = playlist::type_counts(&stations)
+        .into_iter()
+        .map(|(name, count)| serde_json::json!({ "name": name, "count": count }))
+        .collect();
+    axum::Json(types).into_response()
 }
 
 /// The station to feature, if there is one.

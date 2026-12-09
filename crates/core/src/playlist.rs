@@ -37,6 +37,57 @@ pub struct Station {
     pub checked: Option<String>,
     /// Whether the playlist recommends this station (`x-featured="yes"`): it is shown on top.
     pub featured: bool,
+    /// What kinds of music it plays, from `x-tags` (`Rock,Retro`): only the names of [`TYPES`]
+    /// count, in their own spelling.
+    pub tags: Vec<&'static str>,
+}
+
+/// The types a station can have, in the order they are listed.
+pub const TYPES: [&str; 9] = [
+    "Rock",
+    "Pop",
+    "Classical",
+    "Jazz",
+    "Electronic",
+    "Retro",
+    "World",
+    "Ambient",
+    "Talk",
+];
+
+/// The types in a list of names (`rock, Retro`), whatever the case, each once; names that are
+/// not types are left out.
+pub fn parse_types(names: &str) -> Vec<&'static str> {
+    TYPES
+        .into_iter()
+        .filter(|kind| {
+            names
+                .split(',')
+                .any(|name| name.trim().eq_ignore_ascii_case(kind))
+        })
+        .collect()
+}
+
+/// How many of the stations have each type, for the types that have any.
+pub fn type_counts(stations: &[Station]) -> Vec<(&'static str, usize)> {
+    TYPES
+        .into_iter()
+        .map(|kind| (kind, stations.iter().filter(|s| s.tags.contains(&kind)).count()))
+        .filter(|(_, count)| *count > 0)
+        .collect()
+}
+
+/// Keeps the indices of the stations that have at least one of the `types` (a list of names, as
+/// in [`parse_types`]); an empty list keeps them all.
+pub fn of_types(stations: &[Station], indices: Vec<usize>, types: &str) -> Vec<usize> {
+    let wanted = parse_types(types);
+    if wanted.is_empty() {
+        return indices;
+    }
+    indices
+        .into_iter()
+        .filter(|&i| stations[i].tags.iter().any(|kind| wanted.contains(kind)))
+        .collect()
 }
 
 /// Why a playlist could not be read.
@@ -349,6 +400,7 @@ pub fn parse_m3u(text: &str) -> Result<Vec<Station>, PlaylistError> {
             track_info: info.track_info,
             checked: info.checked,
             featured: info.featured.as_deref() == Some("yes"),
+            tags: parse_types(info.tags.as_deref().unwrap_or("")),
         });
         if stations.len() >= MAX_STATIONS {
             break;
@@ -467,6 +519,7 @@ struct ExtInf {
     track_info: Option<String>,
     checked: Option<String>,
     featured: Option<String>,
+    tags: Option<String>,
 }
 
 /// Where the attributes of an `#EXTINF` line end and the title begins: the first comma that is
@@ -498,6 +551,7 @@ fn parse_extinf(info: &str) -> ExtInf {
         track_info: attribute(attrs, "x-track-info"),
         checked: attribute(attrs, "x-checked"),
         featured: attribute(attrs, "x-featured"),
+        tags: attribute(attrs, "x-tags"),
     }
 }
 
@@ -839,6 +893,18 @@ http://example.org/noinfo\n";
         std::fs::remove_file(&large).unwrap();
         assert!(matches!(error, PlaylistFileError::TooLarge { .. }));
         assert!(error.to_string().ends_with(" is too large"));
+    }
+
+    #[test]
+    fn the_types_of_a_station_come_from_x_tags() {
+        let text = "#EXTM3U\n#EXTINF:-1 x-tags=\"retro, Rock,nonsense\",A\nhttp://example.org/a\n#EXTINF:-1,B\nhttp://example.org/b\n#EXTINF:-1 x-tags=\"Jazz\",C\nhttp://example.org/c\n";
+        let stations = parse_m3u(text).unwrap();
+        assert_eq!(stations[0].tags, ["Rock", "Retro"]);
+        assert!(stations[1].tags.is_empty());
+        assert_eq!(type_counts(&stations), [("Rock", 1), ("Jazz", 1), ("Retro", 1)]);
+        let all = matching(&stations, "");
+        assert_eq!(of_types(&stations, all.clone(), "jazz,retro"), [0, 2]);
+        assert_eq!(of_types(&stations, all.clone(), "unknown"), all);
     }
 
     #[test]

@@ -33,6 +33,7 @@
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5H4z" fill="currentColor"/><path d="m16 9.5 5 5m0-5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4.5 6h15l-5.8 7v5l-3.4 1.8V13z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="13" y="4" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="4" y="13" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="13" y="13" width="7" height="7" rx="1.5" fill="currentColor"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="6" r="1.8"/><circle cx="5" cy="12" r="1.8"/><circle cx="5" cy="18" r="1.8"/></g><path d="M10 6h10M10 12h10M10 18h10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -77,6 +78,15 @@
     </section>
   </aside>
   <div class="scrim" id="scrim" hidden></div>
+  <div class="scrim" id="sheet-scrim" hidden></div>
+  <div class="sheet" id="sheet" role="dialog" aria-label="Filter and sort" hidden>
+    <div class="sheet-head"><h2>Filter and sort</h2><button type="button" class="sheet-clear" id="sheet-clear">Clear</button></div>
+    <h3>Type</h3>
+    <div class="chips" id="type-chips"></div>
+    <h3>Sort by</h3>
+    <div class="chips" id="sort-chips"></div>
+    <button type="button" class="pill-btn solid sheet-done" id="sheet-done">Show stations</button>
+  </div>
 
   <main class="main">
     <div class="glow" id="glow"></div>
@@ -103,6 +113,7 @@
             <kbd>/</kbd>
           </label>
           <button class="pill-btn hide-small" id="check-all-top" type="button"><svg><use href="#i-check"/></svg><span>Check all streams</span></button>
+          <button type="button" class="filter-btn" id="open-filter" aria-label="Filter and sort" title="Filter and sort" aria-haspopup="dialog"><svg><use href="#i-filter"/></svg><b id="filter-badge" hidden></b></button>
           <div class="seg" role="group" aria-label="Layout">
             <button type="button" id="view-grid" aria-label="Grid" title="Grid" aria-pressed="true"><svg><use href="#i-grid"/></svg></button>
             <button type="button" id="view-list" aria-label="List" title="List" aria-pressed="false"><svg><use href="#i-list"/></svg></button>

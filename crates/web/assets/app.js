@@ -20,6 +20,9 @@ let pickTimer = null;
 
 // how the list is ordered: a column and a direction, or none (the order of the playlist)
 let sort = JSON.parse(localStorage.getItem("sort") || "null");
+/** The types that are shown (a station has any of them); none means all. */
+let types = JSON.parse(localStorage.getItem("types") || "[]");
+let typeCounts = [];
 // the list is the first choice on a phone; a layout picked by the user is kept
 const savedLayout = localStorage.getItem("layout");
 let layout = savedLayout ? (savedLayout === "list" ? "list" : "grid") : matchMedia("(max-width: 760px)").matches ? "list" : "grid";
@@ -338,7 +341,8 @@ async function loadStations(show) {
   const filter = byId("filter").value;
   try {
     const order = sort ? `&sort=${sort.by}&dir=${sort.dir}` : "";
-    const response = await fetch(`/api/stations?filter=${encodeURIComponent(filter)}${order}`);
+    const kinds = types.length ? `&types=${encodeURIComponent(types.join(","))}` : "";
+    const response = await fetch(`/api/stations?filter=${encodeURIComponent(filter)}${order}${kinds}`);
     stations = await response.json();
   } catch {
     return;
@@ -419,6 +423,7 @@ function drawStations() {
   grid.className = `grid${layout === "list" ? " list" : ""}`;
   grid.replaceChildren(...stations.map(card));
   byId("count").textContent = `${stations.length} station${stations.length === 1 ? "" : "s"}`;
+  drawSheet();
   byId("nav-count").textContent = String(stations.length);
   byId("empty").hidden = stations.length > 0;
   markPlaying();
@@ -587,14 +592,18 @@ function dragVolume(area) {
   area.addEventListener("pointercancel", release);
 }
 
-/** A click on a column goes ascending, then descending, then back to the order of the playlist. */
+/** A click on a column goes best first (A to Z for text), then the other way, then back to the order of the playlist. */
 function sortBy(column) {
-  if (!sort || sort.by !== column) sort = { by: column, dir: "asc" };
-  else if (sort.dir === "asc") sort = { by: column, dir: "desc" };
+  // the best comes first: the highest quality and bit rate lead, names and formats start at A
+  const first = column === "quality" || column === "bitrate" ? "desc" : "asc";
+  const other = first === "asc" ? "desc" : "asc";
+  if (!sort || sort.by !== column) sort = { by: column, dir: first };
+  else if (sort.dir === first) sort = { by: column, dir: other };
   else sort = null;
   if (sort) localStorage.setItem("sort", JSON.stringify(sort));
   else localStorage.removeItem("sort");
   markSort();
+  drawSheet();
   loadStations();
 }
 
@@ -605,6 +614,91 @@ function markSort() {
     button.setAttribute("aria-sort", active ? (sort.dir === "asc" ? "ascending" : "descending") : "none");
     button.querySelector(".arrow").textContent = active ? (sort.dir === "asc" ? "▲" : "▼") : "";
   }
+}
+
+// ---- the filter and sort sheet ----
+
+const SORTS = [
+  ["name", "Name"],
+  ["quality", "Quality"],
+  ["bitrate", "Bitrate"],
+  ["format", "Format"],
+  ["songs", "Song titles"],
+];
+
+async function loadTypes() {
+  try {
+    typeCounts = await (await fetch("/api/types")).json();
+  } catch {
+    return;
+  }
+  // a type that no station has any more is not kept
+  types = types.filter((kind) => typeCounts.some((t) => t.name === kind));
+  drawSheet();
+}
+
+function chip(label, pressed, onClick, extra) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "chip";
+  button.setAttribute("aria-pressed", String(pressed));
+  button.append(label);
+  if (extra) {
+    const small = document.createElement("small");
+    small.textContent = extra;
+    button.append(small);
+  }
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+function drawSheet() {
+  byId("type-chips").replaceChildren(
+    ...typeCounts.map((t) => chip(t.name, types.includes(t.name), () => toggleType(t.name), String(t.count))),
+  );
+  byId("sort-chips").replaceChildren(
+    ...SORTS.map(([by, label]) => {
+      const active = sort && sort.by === by;
+      return chip(label, !!active, () => sortBy(by), active ? (sort.dir === "asc" ? "▲" : "▼") : "");
+    }),
+  );
+  byId("sheet-done").textContent = `Show ${stations.length} station${stations.length === 1 ? "" : "s"}`;
+  byId("sheet-clear").hidden = !types.length && !sort;
+  const badge = byId("filter-badge");
+  const on = types.length + (sort ? 1 : 0);
+  badge.hidden = !on;
+  badge.textContent = String(on);
+}
+
+function toggleType(kind) {
+  types = types.includes(kind) ? types.filter((k) => k !== kind) : [...types, kind];
+  if (types.length) localStorage.setItem("types", JSON.stringify(types));
+  else localStorage.removeItem("types");
+  drawSheet();
+  loadStations();
+}
+
+function clearFilters() {
+  types = [];
+  sort = null;
+  localStorage.removeItem("types");
+  localStorage.removeItem("sort");
+  markSort();
+  drawSheet();
+  loadStations();
+}
+
+function openSheet() {
+  drawSheet();
+  byId("sheet").hidden = false;
+  byId("sheet-scrim").hidden = false;
+  byId("sheet-done").focus();
+}
+
+function closeSheet() {
+  byId("sheet").hidden = true;
+  byId("sheet-scrim").hidden = true;
+  byId("open-filter").focus();
 }
 
 // ---- the theme: System follows the device, Light and Dark are fixed ----
@@ -651,6 +745,10 @@ function wire() {
   byId("open-side").addEventListener("click", openSide);
   byId("close-side").addEventListener("click", closeSide);
   byId("scrim").addEventListener("click", closeSide);
+  byId("open-filter").addEventListener("click", openSheet);
+  byId("sheet-done").addEventListener("click", closeSheet);
+  byId("sheet-scrim").addEventListener("click", closeSheet);
+  byId("sheet-clear").addEventListener("click", clearFilters);
   byId("view-grid").addEventListener("click", () => setLayout("grid"));
   byId("view-list").addEventListener("click", () => setLayout("list"));
   byId("filter").addEventListener("input", () => {
@@ -682,6 +780,7 @@ function onKey(event) {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const typing = event.target === byId("filter");
   if (event.key === "Escape") {
+    if (!byId("sheet").hidden) return closeSheet();
     if (byId("side").classList.contains("open")) return closeSide();
     if (view && view.now.can_cancel) return send("/api/cancel");
     if (byId("filter").value) {
@@ -720,5 +819,6 @@ new IntersectionObserver(
 
 wire();
 loadFeatured();
+loadTypes();
 loadStations();
 connect();

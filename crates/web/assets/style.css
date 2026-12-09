@@ -561,3 +561,30 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   .volume #volume-down { grid-column: 4; justify-self: center; }
   .volume #volume-up { grid-column: 5; justify-self: center; }
 }
+
+/* ---------- the filter button and its sheet ---------- */
+.filter-btn { position: relative; display: grid; place-items: center; flex: none; width: var(--pill-h); height: var(--pill-h); border-radius: var(--pill-radius); background: var(--pill-bg); border: 1px solid var(--line); color: var(--muted); }
+.filter-btn:hover { color: var(--text); border-color: var(--muted); }
+.filter-btn svg { width: 20px; height: 20px; }
+.filter-btn b { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--brand-ink); background: var(--brand); }
+.sheet {
+  position: fixed; z-index: 8; left: 50%; top: 14vh; transform: translateX(-50%); width: min(440px, calc(100vw - 2 * var(--sp-4)));
+  display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4) var(--sp-4); max-height: 80vh; overflow-y: auto;
+  background: var(--surface-2, var(--surface)); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 20px 50px rgb(0 0 0 / .5);
+}
+.sheet[hidden], .scrim[hidden] { display: none; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.sheet h2 { font-size: 17px; margin: 0; }
+.sheet h3 { margin: var(--sp-2) 0 0; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.sheet-clear { color: var(--accent); font-weight: 600; padding: var(--sp-2); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 40px; padding: 0 var(--sp-4); border-radius: var(--pill-radius); background: var(--pill-bg); border: 1px solid var(--line); font-weight: 600; font-size: 14px; }
+.chip small { color: var(--muted); font-weight: 500; font-size: 12px; }
+.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.chip[aria-pressed="true"] small { color: inherit; }
+.pill-btn.solid.sheet-done { align-self: stretch; justify-content: center; margin-top: var(--sp-2); }
+@media (max-width: 760px) {
+  /* on a phone it is a sheet from the bottom edge, clear of the floating player */
+  .sheet { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: 85vh; border-radius: var(--radius) var(--radius) 0 0; border-bottom: 0; padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
+  .chip { min-height: 44px; }
+}
