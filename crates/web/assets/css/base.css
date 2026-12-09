@@ -41,7 +41,7 @@
   --gutter: var(--sp-6);     /* the left and right edge of the head, the content and the player bar */
   --inset: var(--sp-4);      /* inside every card (rows, callout, player): the logo and the last control are this far from its edge */
   --card-pad: calc(var(--inset) - 1px); /* the padding of a card with a 1px border, so the content is --inset from the edge */
-  --pill-bg: color-mix(in srgb, var(--surface) 80%, transparent);
+  --pill-bg: color-mix(in srgb, var(--surface) var(--tone-7), transparent);
   --side: 250px;
   --player: 100px;
   /* type scale: font sizes take their values from here; weights too */
@@ -53,7 +53,33 @@
   --quality-col: 108px;      /* the quality column of a list that has lost its other columns */
   --controls-w: 460px;       /* the widest the transport and the buffer line of the player grow */
   --roll-gap: 48px;          /* the space between the two copies of a line that rolls */
-  --player-room: 130px;      /* what the floating player covers at the foot of the list */
+  --player-room: 130px;
+  /* lines and rings */
+  --hairline: 1px; --stroke: 2px;
+  /* how much of a colour is mixed in: the steps of a hover, a press, a selection and a tint */
+  --tone-1: 8%; --tone-2: 12%; --tone-3: 16%; --tone-4: 24%; --tone-5: 40%; --tone-6: 60%; --tone-7: 80%;
+  /* opacities */
+  --alpha-strong: .85; --art-ink: rgb(255 255 255 / var(--alpha-strong)); --alpha-disabled: .4; --alpha-scrim: .6;
+  /* text: how tight a line is, and the space between letters */
+  --lh-tight: 1.2; --lh-snug: 1.3; --lh-body: 1.45;
+  --ls-tight: -.02em; --ls-brand: .02em; --ls-caps: .06em;
+  --glyph-gap: .5em; --chev-w: .42em; --chev-h: .72em;
+  /* time: a press, a hover, a spinner, a level bar, a line that rolls */
+  --dur-press: .05s; --dur-spin: .8s; --dur-bars: 1.1s; --dur-roll: 12s;
+  --blur: 8px;
+  /* the sizes that belong to one part of the page */
+  --hue-default: 220;
+  --art-inset: 7%;           /* the space round a logo inside its tile */
+  --glow-h: 380px;           /* how far down the colour of the featured station reaches */
+  --tools-w: 640px; --search-w: 320px;
+  --card-min: 176px;         /* the narrowest a card of the grid is */
+  --list-head-h: 64px;
+  --toast-w: 560px; --sheet-w: 440px; --drawer-w: 300px;
+  --sheet-top: 14vh; --sheet-h: 80vh; --edge-vw: 86vw;   /* the sheets and the drawer keep this much of the page round them */
+  --player-mid-min: 260px; --player-mid-max: 380px;      /* the middle column of the player */
+  --state-col: 64px; --meters-w: 360px; --next-label-w: 200px;
+  --bar-h: var(--sp-2);      /* the bars of the buffer and the volume */
+  --slack: 6px;              /* room above and below the text of the player on a phone */      /* what the floating player covers at the foot of the list */
   --ctl-sm: 28px; --ctl: 36px; --ctl-lg: 44px;
   /* what is above what: the list header, the player, the menu button, the dark cover, the sheets, the message */
   --z-raised: 1; --z-sticky: 4; --z-player: 5; --z-menu: 6; --z-scrim: 7; --z-overlay: 8; --z-toast: 9;
@@ -64,7 +90,7 @@
   --shadow-float: 0 4px 14px rgb(0 0 0 / .35);
   /* the sheets that open over the page */
   --shadow-overlay: 0 20px 50px rgb(0 0 0 / .5);
-  font: var(--fs-md)/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font: var(--fs-md)/var(--lh-body) system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 /* The widths where the layout changes. A media query cannot read a variable, so they are written out where they are used:
@@ -98,13 +124,16 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden; }
 svg { width: var(--icon-lg); height: var(--icon-lg); flex: none; }
 h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
-button:disabled { opacity: .4; cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+button:disabled { opacity: var(--alpha-disabled); cursor: default; }
+:focus-visible { outline: var(--stroke) solid var(--accent); outline-offset: var(--stroke); border-radius: var(--radius-sm); }
 .muted { color: var(--muted); }
 
 @media (max-width: 760px) {
-  :root { --side: 0px; --player: 160px; --side-col: 92px; }
-  :root { --gutter: var(--sp-3); }
+  :root { --side: 0px; --player: 160px; --side-col: 92px; --gutter: var(--sp-3); --card-min: 140px; }
+}
+
+@media (max-width: 1000px) {
+  :root { --player-mid-min: 230px; }
 }
 
 @media (pointer: coarse) and (max-width: 760px) {

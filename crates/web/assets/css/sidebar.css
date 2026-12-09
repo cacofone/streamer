@@ -7,27 +7,27 @@
   --gutter: var(--sp-3);
   display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr) var(--ctl) var(--gutter); grid-template-rows: auto auto 1fr auto;
   align-content: start; row-gap: var(--sp-6); overflow-y: auto;
-  padding: var(--sp-4) var(--gutter); background: var(--surface); border-right: 1px solid var(--line);
+  padding: var(--sp-4) var(--gutter); background: var(--surface); border-right: var(--hairline) solid var(--line);
 }
 .side > *, .group, .group-head, .nav, .speakers, .speakers > li, .speaker, .limit { display: grid; grid-template-columns: subgrid; }
 .side > *, .group > *, .speakers > li, .speaker { grid-column: 1 / -1; }
 .side .btn-frost { justify-self: center; }
 
-.brand { align-items: center; font-size: var(--fs-xl); font-weight: var(--fw-bold); letter-spacing: .01em; }
+.brand { align-items: center; font-size: var(--fs-xl); font-weight: var(--fw-bold); letter-spacing: var(--ls-brand); }
 .brand-id { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 /* the wordmark: lowercase, as in the logo, in the font that matches the mark's round shapes */
-.brand-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); letter-spacing: .02em; text-transform: lowercase; }
+.brand-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); letter-spacing: var(--ls-brand); text-transform: lowercase; }
 .brand .logo { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
 .brand .btn-frost { grid-column: 3; }
 
 .group { row-gap: var(--sp-1); align-content: start; }
 .group > h2, .group > .hint { grid-column: 2 / -2; }
-.group h2 { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); padding-bottom: var(--sp-1); }
+.group h2 { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); padding-bottom: var(--sp-1); }
 .group-head { align-items: center; }
 .group-head h2 { grid-column: 2; }
 .group-head .btn-frost { grid-column: 3; }
 /* one line of a fixed height, so a message that comes and goes does not move what is below it */
-.hint { font-size: var(--fs-sm); line-height: 16px; height: 20px; color: var(--muted); padding-bottom: var(--sp-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hint { font-size: var(--fs-sm); line-height: var(--icon); height: var(--icon-lg); color: var(--muted); padding-bottom: var(--sp-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .nav { align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); color: var(--muted); font-weight: var(--fw-semibold); text-align: left; }
 .nav .lbl { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
@@ -38,19 +38,19 @@
 
 .speakers { grid-column: 1 / -1; row-gap: var(--sp-3); list-style: none; margin: 0; padding: 0; }
 /* a speaker is a card: its name, and under a line the best format it is sent */
-.speakers > li { align-content: start; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.speakers > li.active { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--surface-3); }
+.speakers > li { align-content: start; border: var(--hairline) solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.speakers > li.active { border-color: color-mix(in srgb, var(--accent) var(--tone-6), var(--line)); background: var(--surface-3); }
 .speaker { align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); text-align: left; }
 .speaker .who { grid-column: 2 / -2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .speaker:hover { background: var(--surface-2); border-radius: var(--radius); }
-.speaker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+.speaker .dot { width: var(--sp-2); height: var(--sp-2); border-radius: 50%; background: var(--line); flex: none; }
 /* the best format a speaker is sent, under its name: the choice takes the width that is left, and the button beside it opens the popup */
-.limit { grid-column: 2 / -2; align-items: center; padding: var(--sp-3) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
+.limit { grid-column: 2 / -2; align-items: center; padding: var(--sp-3) 0; border-top: var(--hairline) solid var(--line); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
 .limit-text { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 /* the same type as the signal path of the player: the accent for the best there is, muted for a limit (a limit is not a warning) */
 .limit b { font-weight: inherit; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .limit.set b { color: var(--muted); }
-.speaker.active .dot { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+.speaker.active .dot { background: var(--accent); box-shadow: 0 0 0 var(--sp-1) color-mix(in srgb, var(--accent) var(--tone-4), transparent); }
 .speaker .names { min-width: 0; display: flex; flex-direction: column; }
 .speaker .names b { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .speaker .names small { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -60,7 +60,7 @@
     /* as tall as what is visible: on a phone the address bar takes some of the screen, and 100vh
        counts the part under it, so the bottom of the bar (the appearance switch) could not be reached */
     position: fixed; z-index: var(--z-overlay); top: 0; left: 0; bottom: auto; height: 100vh;
-    width: min(300px, 86vw); transform: translateX(-100%); transition: transform var(--t-quick);
+    width: min(var(--drawer-w), var(--edge-vw)); transform: translateX(-100%); transition: transform var(--t-quick);
     overscroll-behavior: contain; padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
   }
   @supports (height: 100dvh) { .side { height: 100dvh; } }

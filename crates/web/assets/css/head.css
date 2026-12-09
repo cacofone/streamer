@@ -1,7 +1,7 @@
 /* ---------- head: the featured station and the search ---------- */
 .main { position: relative; }
 .glow {
-  --hue: 220; position: absolute; inset: 0 0 auto 0; height: 380px; pointer-events: none;
+  --hue: var(--hue-default); position: absolute; inset: 0 0 auto 0; height: var(--glow-h); pointer-events: none;
   background:
     radial-gradient(60% 100% at 18% 0%, hsl(var(--hue) 55% 30% / .55), transparent 70%),
     radial-gradient(50% 90% at 85% 0%, hsl(calc(var(--hue) + 70) 50% 28% / .35), transparent 70%);
@@ -12,9 +12,9 @@
 .hero-art .initials { font-size: var(--fs-3xl); }
 .hero-text { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .eyebrow { color: var(--muted); font-size: var(--fs-md); }
-.hero h2 { font-size: var(--fs-2xl); letter-spacing: -.02em; line-height: 1.15; }
+.hero h2 { font-size: var(--fs-2xl); letter-spacing: var(--ls-tight); line-height: var(--lh-tight); }
 .hero-sub { color: var(--muted); margin-bottom: var(--sp-2); }
-.tools { flex: 1; min-width: 0; max-width: 640px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-4); }
+.tools { flex: 1; min-width: 0; max-width: var(--tools-w); display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-4); }
 .tools-row { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); width: 100%; }
 .search {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4); height: var(--pill-h);
@@ -23,12 +23,12 @@
 /* on a wide screen the field is as wide as about 28 characters of a name, with its icon and the hint of the key: the
    usual 25 to 30 that a search box is made for, and not the width of the row. On a phone it fills the row. */
 @media (min-width: 761px) {
-  .search { flex: 0 1 320px; }
+  .search { flex: 0 1 var(--search-w); }
 }
 .search:focus-within { border-color: var(--accent); color: var(--text); }
 .search input { flex: 1; min-width: 0; height: 100%; font: inherit; color: var(--text); background: none; border: 0; outline: 0; }
 .search input::-webkit-search-cancel-button { display: none; }
-kbd { font: var(--fs-xs) ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--sp-0) var(--sp-2); }
+kbd { font: var(--fs-xs) ui-monospace, monospace; color: var(--muted); border: var(--hairline) solid var(--line); border-radius: var(--radius-sm); padding: var(--sp-0) var(--sp-2); }
 .search:focus-within kbd { display: none; }
 .pill-btn.solid { align-self: flex-start; border-color: transparent; }
 /* the theme switch in the sidebar: three equal buttons, each with its icon and word */
@@ -36,7 +36,7 @@ kbd { font: var(--fs-xs) ui-monospace, monospace; color: var(--muted); border: 1
 .seg.theme svg { width: var(--icon-sm); height: var(--icon-sm); }
 .content { position: relative; padding: var(--sp-1) var(--gutter) var(--sp-8); }
 .heading { display: flex; align-items: baseline; gap: var(--sp-3); margin: var(--sp-4) 0; }
-.heading h1 { font-size: var(--fs-2xl); letter-spacing: -.02em; }
+.heading h1 { font-size: var(--fs-2xl); letter-spacing: var(--ls-tight); }
 /* how the stations are shown sits at the right of the row that names them; search and filter, which choose which, are above */
 .heading { align-items: center; }
 .heading .seg { margin-left: auto; }
@@ -45,14 +45,14 @@ kbd { font: var(--fs-xs) ui-monospace, monospace; color: var(--muted); border: 1
 .callout {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4);
   margin: var(--sp-2) 0 var(--sp-4); padding: var(--card-pad); border-radius: var(--radius);
-  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 22%, var(--surface)), var(--surface));
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) var(--tone-4), var(--surface)), var(--surface));
+  border: var(--hairline) solid color-mix(in srgb, var(--accent) var(--tone-5), var(--line));
 }
 .callout p { color: var(--muted); margin-top: var(--sp-0); }
 .pick-list { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .pick-list button {
   display: flex; align-items: center; gap: var(--sp-2); min-height: var(--pill-h); padding: 0 var(--sp-4); border-radius: var(--pill-radius); font-weight: var(--fw-semibold);
-  background: var(--pill-bg); border: 1px solid var(--line);
+  background: var(--pill-bg); border: var(--hairline) solid var(--line);
 }
 .pick-list button:hover { border-color: var(--muted); }
 
@@ -71,7 +71,7 @@ kbd { font: var(--fs-xs) ui-monospace, monospace; color: var(--muted); border: 1
   .topbar::before { content: ""; width: var(--ctl-lg); height: var(--ctl-lg); flex: none; }
   .topbar .logo { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
   .topbar-text { min-width: 0; display: flex; flex-direction: column; }
-  .topbar-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); font-size: var(--fs-lg); letter-spacing: .02em; text-transform: lowercase; }
+  .topbar-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); font-size: var(--fs-lg); letter-spacing: var(--ls-brand); text-transform: lowercase; }
   .topbar-sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .head { padding: var(--sp-3) var(--gutter) 0; gap: var(--sp-3); }
   .hero-art { width: var(--logo-md); }
