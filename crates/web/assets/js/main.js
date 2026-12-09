@@ -20,7 +20,6 @@ function wire() {
   byId("mute").addEventListener("click", () => send("/api/mute"));
   byId("cancel").addEventListener("click", () => send("/api/cancel"));
   byId("check-all").addEventListener("click", () => send("/api/check"));
-  byId("check-all-top").addEventListener("click", () => send("/api/check"));
   byId("hero-play").addEventListener("click", () => featured && send(`/api/play/${featured.index}`));
   byId("search-again").addEventListener("click", () => send("/api/renderers/search"));
   byId("open-side").addEventListener("click", openSide);

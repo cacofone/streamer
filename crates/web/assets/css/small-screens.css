@@ -3,7 +3,6 @@
 @media (max-width: 1360px) {
   .head { flex-direction: column; }
   .tools { width: 100%; max-width: none; align-items: stretch; }
-  .tools-row { max-width: 640px; }
 }
 @media (max-width: 1000px) {
   .player { grid-template-columns: minmax(0, 1fr) minmax(230px, 1.1fr) minmax(0, 1fr); gap: 16px; }
@@ -48,7 +47,6 @@
   .hero-art { width: 76px; }
   .hero h2 { font-size: 19px; }
   .eyebrow, .hero-sub { font-size: 13px; }
-  .hide-small { display: none; }
   :root { --gutter: var(--sp-3); }
   .content { padding: 0 var(--gutter) calc(var(--player) + var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
   .heading h1 { font-size: 22px; }

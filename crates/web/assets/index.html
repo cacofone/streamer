@@ -130,12 +130,7 @@
             <input id="filter" type="search" placeholder="Search stations" autocomplete="off" aria-label="Search stations">
             <kbd>/</kbd>
           </label>
-          <button class="pill-btn hide-small" id="check-all-top" type="button"><svg><use href="#i-check"/></svg><span>Check all streams</span></button>
           <button type="button" class="filter-btn" id="open-filter" aria-label="Filter and sort" title="Filter and sort" aria-haspopup="dialog"><svg><use href="#i-filter"/></svg><b id="filter-badge" hidden></b></button>
-          <div class="seg" role="group" aria-label="Layout">
-            <button type="button" id="view-grid" aria-label="Grid" title="Grid" aria-pressed="true"><svg><use href="#i-grid"/></svg></button>
-            <button type="button" id="view-list" aria-label="List" title="List" aria-pressed="false"><svg><use href="#i-list"/></svg></button>
-          </div>
         </div>
       </div>
     </header>
@@ -152,6 +147,10 @@
       <div class="heading">
         <h1>Stations</h1>
         <span class="muted" id="count"></span>
+        <div class="seg" role="group" aria-label="Layout">
+          <button type="button" id="view-grid" aria-label="Grid" title="Grid" aria-pressed="true"><svg><use href="#i-grid"/></svg></button>
+          <button type="button" id="view-list" aria-label="List" title="List" aria-pressed="false"><svg><use href="#i-list"/></svg></button>
+        </div>
       </div>
       <div class="list-sentinel" id="list-sentinel" hidden></div>
       <div class="list-head" id="list-head" hidden>

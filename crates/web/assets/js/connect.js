@@ -20,10 +20,6 @@ function draw(next) {
   }
   byId("checking").textContent = view.checking ? `${view.checking[0]}/${view.checking[1]}` : "";
   byId("check-all").disabled = !!view.checking;
-  byId("check-all-top").disabled = !!view.checking;
-  byId("check-all-top").lastElementChild.textContent = view.checking
-    ? `Checking ${view.checking[0]}/${view.checking[1]}`
-    : "Check all streams";
   if (view.stations_rev !== stationsRev) {
     stationsRev = view.stations_rev;
     loadFeatured();
