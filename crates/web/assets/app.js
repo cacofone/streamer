@@ -143,13 +143,14 @@ function drawPlayer() {
   const trackLine = track ? [track.headline, track.details].filter(Boolean).join(" · ") : "";
   const time = now.position ? (now.duration ? `${now.position} / ${now.duration}` : now.position) : "";
   const speaker = view.renderers.find((r) => r.active);
-  byId("subtitle").textContent = trackLine || time || (speaker ? speaker.name : "");
+  let subText = trackLine || time || (speaker ? speaker.name : "");
+  let subPath = null;
   byId("topbar-sub").textContent = [location.host, speaker ? speaker.name : "No speaker"].join(" · ");
   // on a phone there is no row for the next station: what happens is said where the station is
   const next = now.next;
   if (next && window.matchMedia("(max-width: 760px)").matches) {
     byId("title").textContent = `Switching to ${next.name}`;
-    byId("subtitle").textContent = next.plays_in != null ? `Starts in ${next.plays_in} s` : `Getting ready · ${next.buffer}%`;
+    subText = next.plays_in != null ? `Starts in ${next.plays_in} s` : `Getting ready · ${next.buffer}%`;
   }
 
   setArt(byId("np-art"), now.title || "", now.logo);
@@ -163,19 +164,15 @@ function drawPlayer() {
   byId("state").className = `state ${kind}`;
   // on a phone the state has no row of its own: it is said under the title when it is not simply "playing"
   if (window.matchMedia("(max-width: 760px)").matches && kind && kind !== "playing" && !now.next) {
-    const sub = byId("subtitle");
     const said = word.charAt(0).toUpperCase() + word.slice(1);
     const filling = (kind === "loading" || kind === "resuming") && now.buffer != null ? `${now.buffer}%` : "";
-    sub.textContent = [said, filling, sub.textContent].filter(Boolean).join(" · ");
+    subText = [said, filling, subText].filter(Boolean).join(" · ");
   }
   // on a phone the line with the signal path is not there: it leads the line under the title
   if (window.matchMedia("(max-width: 760px)").matches && now.path && !now.next) {
-    const sub = byId("subtitle");
-    const mark = document.createElement("span");
-    mark.className = `path ${now.path.kind}`;
-    mark.textContent = pathLabel(now.path);
-    sub.replaceChildren(mark, sub.textContent ? ` · ${sub.textContent}` : "");
+    subPath = now.path;
   }
+  drawSubtitle(subText, subPath);
   byId("pause").firstElementChild.firstElementChild.setAttribute(
     "href",
     now.pause_action === "pause" ? "#i-pause" : "#i-play",
@@ -234,6 +231,51 @@ function drawMeta(now) {
     nodes.push(mark);
   }
   meta.replaceChildren(...nodes);
+}
+
+/** The line under the title. It is drawn again only when it changes, so that a long one can move
+ * without being restarted by every update. The way the audio is sent stays where it is; on a phone
+ * a text that does not fit rolls from right to left and comes round again after a gap. */
+function drawSubtitle(text, path) {
+  const sub = byId("subtitle");
+  const phone = window.matchMedia("(max-width: 760px)").matches;
+  const key = `${phone}|${window.innerWidth}|${path ? path.kind : ""}|${text}`;
+  if (sub.dataset.key === key) return;
+  sub.dataset.key = key;
+  sub.classList.remove("scrolls");
+  const parts = [];
+  if (path) {
+    const mark = document.createElement("span");
+    mark.className = `path ${path.kind}`;
+    mark.textContent = pathLabel(path);
+    parts.push(mark);
+    if (text) parts.push(Object.assign(document.createElement("span"), { className: "dot", textContent: "·" }));
+  }
+  const tx = document.createElement("span");
+  tx.className = "tx";
+  const roll = document.createElement("span");
+  roll.className = "roll";
+  const one = document.createElement("span");
+  one.textContent = text;
+  roll.append(one);
+  tx.append(roll);
+  parts.push(tx);
+  sub.replaceChildren(...parts);
+  sub.title = path ? `${pathLabel(path)}${text ? ` · ${text}` : ""}` : text;
+  if (!phone || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  requestAnimationFrame(() => {
+    if (sub.dataset.key !== key || one.offsetWidth - tx.clientWidth < 2) return;
+    // a second copy follows after a gap, so the text comes round from the right
+    const copy = one.cloneNode(true);
+    copy.setAttribute("aria-hidden", "true");
+    roll.append(copy);
+    const gap = parseFloat(getComputedStyle(roll).getPropertyValue("--gap")) || 48;
+    const distance = one.offsetWidth + gap;
+    // about 22 px a second while it moves; it holds a moment where it starts
+    sub.style.setProperty("--shift", `${-distance}px`);
+    sub.style.setProperty("--cycle", `${Math.max(8, distance / 22 / 0.8).toFixed(1)}s`);
+    sub.classList.add("scrolls");
+  });
 }
 
 function pathLabel(path) {
