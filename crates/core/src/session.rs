@@ -326,20 +326,16 @@ impl Renderer {
         Ok(())
     }
 
-    /// Plays `station` on this renderer through a new session. `on_loading` is called with the
-    /// station's buffer as soon as it exists, so that the caller can show how it fills.
-    pub async fn start_pcm(
+    /// What a session needs of this renderer: the options with the type it is sent, that type,
+    /// and its address. Fails when it does not say it plays WAV, which is how everything is sent.
+    async fn prepare(
         &self,
-        station: &Station,
         options: &PcmOptions,
-        caps: &FormatCaps,
-        on_loading: &(dyn Fn(Arc<Live>) + Sync),
-    ) -> Result<PcmSession, PlayError> {
+    ) -> Result<(PcmOptions, &'static str, IpAddr), PlayError> {
         let sink = self.supported_types().await;
         let mime = wav_mime(&sink);
         let mut options = *options;
         options.relay.mime = mime;
-        let options = &options;
         if !takes_wav(&sink) {
             return Err(PlayError::Unsupported(
                 "this renderer does not say it plays WAV, which is how everything is sent to it"
@@ -350,6 +346,20 @@ impl Renderer {
             .address
             .parse()
             .map_err(|_| StreamError::Io("the renderer has no usable address".into()))?;
+        Ok((options, mime, address))
+    }
+
+    /// Plays `station` on this renderer through a new session. `on_loading` is called with the
+    /// station's buffer as soon as it exists, so that the caller can show how it fills.
+    pub async fn start_pcm(
+        &self,
+        station: &Station,
+        options: &PcmOptions,
+        caps: &FormatCaps,
+        on_loading: &(dyn Fn(Arc<Live>) + Sync),
+    ) -> Result<PcmSession, PlayError> {
+        let (options, mime, address) = self.prepare(options).await?;
+        let options = &options;
         // What a renderer takes is not in its list of types, so it is found out: the best format
         // is tried first, and when the renderer does not start it, the next one down. What worked
         // is remembered for this renderer.
@@ -360,16 +370,7 @@ impl Renderer {
             let max_format = OutputFormat::LADDER[step];
             // A station is sent in its own format, because each connection has a header of its
             // own; without hand-offs the stream is one connection, and has one format.
-            let config = if options.handoff == HandoffMode::Off {
-                LiveConfig::new(max_format, options.prefill)
-            } else {
-                LiveConfig::native(max_format, options.prefill)
-            };
-            let live = Arc::new(Live::start(&station.url, config));
-            on_loading(Arc::clone(&live));
-            if !live.wait_until_ready(options.load_limit).await {
-                return Err(StreamError::Timeout.into());
-            }
+            let live = load(station, options, max_format, on_loading).await?;
             // what the renderer is told about the station, and its first song when it is known
             let format = live.format().unwrap_or(max_format);
             let named = Named::of(station, options.handoff, format, mime);
@@ -816,6 +817,29 @@ impl Drop for PcmSession {
             task.abort();
         }
     }
+}
+
+/// Starts reading a station, and waits until its buffer is full enough. `on_loading` gets the
+/// buffer at once.
+async fn load(
+    station: &Station,
+    options: &PcmOptions,
+    max_format: OutputFormat,
+    on_loading: &(dyn Fn(Arc<Live>) + Sync),
+) -> Result<Arc<Live>, PlayError> {
+    // A station is sent in its own format, because each connection has a header of its own;
+    // without hand-offs the stream is one connection, and has one format.
+    let config = if options.handoff == HandoffMode::Off {
+        LiveConfig::new(max_format, options.prefill)
+    } else {
+        LiveConfig::native(max_format, options.prefill)
+    };
+    let live = Arc::new(Live::start(&station.url, config));
+    on_loading(Arc::clone(&live));
+    if !live.wait_until_ready(options.load_limit).await {
+        return Err(StreamError::Timeout.into());
+    }
+    Ok(live)
 }
 
 #[cfg(test)]

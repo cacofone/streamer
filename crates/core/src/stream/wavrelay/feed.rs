@@ -14,18 +14,38 @@ pub(super) fn record_track(shared: &Shared, track: Option<TrackInfo>) {
     }
 }
 
-/// Sends the header and then audio until the renderer goes away.
-pub(super) async fn stream(
-    socket: &mut TcpStream,
-    shared: &Shared,
-    continuing: bool,
-) -> Result<(), StreamError> {
-    let io = |e: std::io::Error| StreamError::Io(e.kind().to_string());
-    let number = shared.connections.fetch_add(1, Ordering::SeqCst) + 1;
+/// How the audio of one connection is counted: its format, and what has gone out so far.
+struct Out<'a> {
+    shared: &'a Shared,
+    format: OutputFormat,
+    frame: u64,
+}
+
+impl Out<'_> {
+    /// Writes audio to the renderer and counts it, on the clock of the stream.
+    async fn write(&self, socket: &mut TcpStream, bytes: &[u8]) -> Result<u64, StreamError> {
+        socket
+            .write_all(bytes)
+            .await
+            .map_err(|e| StreamError::Io(e.kind().to_string()))?;
+        let frames = bytes.len() as u64 / self.frame;
+        let nanos = frames.saturating_mul(1_000_000_000) / u64::from(self.format.rate);
+        self.shared.sent_frames.fetch_add(frames, Ordering::SeqCst);
+        self.shared
+            .timeline_nanos
+            .fetch_add(nanos, Ordering::SeqCst);
+        Ok(frames)
+    }
+}
+
+/// Starts a connection: what it carries, from where on, and in what format. A connection that
+/// continues the last one goes on where that ended; a new one starts with a full buffer.
+async fn begin(shared: &Shared, continuing: bool) -> (Arc<Live>, u64) {
+    shared.connections.fetch_add(1, Ordering::SeqCst);
     shared.sent_frames.store(0, Ordering::SeqCst);
     shared.splice_frames.store(0, Ordering::SeqCst);
     shared.continued.store(continuing, Ordering::SeqCst);
-    let (mut live, mut generation) = shared.snapshot();
+    let (live, generation) = shared.snapshot();
     if continuing {
         // The stream goes on where the last connection ended: the same audio, the same clock.
         shared.started.store(generation, Ordering::SeqCst);
@@ -41,51 +61,81 @@ pub(super) async fn stream(
         }
         live.wait_until_ready(shared.options.ready_limit).await;
     }
+    (live, generation)
+}
+
+/// What a connection does when the station behind it has changed.
+enum Switched {
+    /// The renderer is sent on to its next address: this connection is over.
+    End,
+    /// The audio goes on over this connection, from this buffer.
+    Go(Arc<Live>, u64),
+}
+
+/// A hand-off to another station: the renderer is going over to its next address, or this
+/// connection carries the new station on.
+async fn switch(socket: &mut TcpStream, shared: &Shared, format: OutputFormat) -> Switched {
+    let pending = lock(&shared.handoff).clone();
+    if let Some(Handoff {
+        number,
+        cut: Cut::Now,
+    }) = pending
+    {
+        // the station that comes has said nothing yet: the song of this one is not its song
+        record_track(shared, None);
+        end_for_handoff(socket, shared, number).await;
+        return Switched::End;
+    }
+    let (live, generation) = shared.snapshot();
+    if live.format().is_some_and(|f| f != format) {
+        // this connection has a header that says another format: it cannot carry the station
+        // that comes
+        tracing::debug!("relay: the new station is in another format: this connection ends");
+        return Switched::End;
+    }
+    shared
+        .splice_frames
+        .store(shared.sent_frames.load(Ordering::SeqCst), Ordering::SeqCst);
+    // the new station has said nothing yet: the song of the old one is not its song
+    record_track(shared, None);
+    shared.started.store(generation, Ordering::SeqCst);
+    shared.switched.store(generation, Ordering::SeqCst);
+    shared.switched_notify.notify_waiters();
+    tracing::debug!(
+        generation,
+        "relay: this connection goes over to a new station"
+    );
+    Switched::Go(live, generation)
+}
+
+/// Sends the header and then audio until the renderer goes away.
+pub(super) async fn stream(
+    socket: &mut TcpStream,
+    shared: &Shared,
+    continuing: bool,
+) -> Result<(), StreamError> {
+    let (mut live, mut generation) = begin(shared, continuing).await;
     // The stream is in the format of the station it carries: each connection has its own header.
     let format = live.format().unwrap_or_else(|| shared.format());
     *lock(&shared.format) = format;
-    let frame = format.frame_bytes() as u64;
-    let nanos_of = |frames: u64| frames.saturating_mul(1_000_000_000) / u64::from(format.rate);
-    tracing::debug!(number, continuing, format = %format.label(), "relay: a connection starts");
-    socket.write_all(&format.wav_header()).await.map_err(io)?;
+    let out = Out {
+        shared,
+        format,
+        frame: format.frame_bytes() as u64,
+    };
+    tracing::debug!(continuing, format = %format.label(), "relay: a connection starts");
+    socket
+        .write_all(&format.wav_header())
+        .await
+        .map_err(|e| StreamError::Io(e.kind().to_string()))?;
     let mut starved = Duration::ZERO;
     loop {
         if shared.generation.load(Ordering::SeqCst) != generation {
-            // a hand-off to another station: the renderer is going over to its next address
-            let pending = lock(&shared.handoff).clone();
-            if let Some(Handoff {
-                number,
-                cut: Cut::Now,
-            }) = pending
-            {
-                // the station that comes has said nothing yet: the song of this one is not its
-                // song
-                record_track(shared, None);
-                end_for_handoff(socket, shared, number).await;
-                return Ok(());
+            match switch(socket, shared, format).await {
+                Switched::End => return Ok(()),
+                Switched::Go(next, number) => (live, generation) = (next, number),
             }
-            (live, generation) = shared.snapshot();
-            if live.format().is_some_and(|f| f != format) {
-                // this connection has a header that says another format: it cannot carry the
-                // station that comes
-                tracing::debug!(
-                    "relay: the new station is in another format: this connection ends"
-                );
-                return Ok(());
-            }
-            shared
-                .splice_frames
-                .store(shared.sent_frames.load(Ordering::SeqCst), Ordering::SeqCst);
-            // the new station has said nothing yet: the song of the old one is not its song
-            record_track(shared, None);
-            shared.started.store(generation, Ordering::SeqCst);
-            shared.switched.store(generation, Ordering::SeqCst);
-            shared.switched_notify.notify_waiters();
             starved = Duration::ZERO;
-            tracing::debug!(
-                generation,
-                "relay: this connection goes over to a new station"
-            );
             continue;
         }
         let popped = tokio::select! {
@@ -118,12 +168,7 @@ pub(super) async fn stream(
                 if let Some(track) = &chunk.track {
                     record_track(shared, Some((**track).clone()));
                 }
-                socket.write_all(&chunk.bytes).await.map_err(io)?;
-                let frames = chunk.bytes.len() as u64 / frame;
-                shared.sent_frames.fetch_add(frames, Ordering::SeqCst);
-                shared
-                    .timeline_nanos
-                    .fetch_add(nanos_of(frames), Ordering::SeqCst);
+                out.write(socket, &chunk.bytes).await?;
             }
             Ok(None) => {
                 // the buffer was closed: another one may have taken its place
@@ -135,14 +180,8 @@ pub(super) async fn stream(
                 starved += POLL;
                 if starved >= shared.options.silence_after {
                     // The renderer's connection is never closed because a station is quiet.
-                    let piece = Duration::from_millis(250);
-                    let bytes = format.silence(piece);
-                    socket.write_all(&bytes).await.map_err(io)?;
-                    let frames = bytes.len() as u64 / frame;
-                    shared.sent_frames.fetch_add(frames, Ordering::SeqCst);
-                    shared
-                        .timeline_nanos
-                        .fetch_add(nanos_of(frames), Ordering::SeqCst);
+                    let bytes = format.silence(Duration::from_millis(250));
+                    let frames = out.write(socket, &bytes).await?;
                     shared.silent.fetch_add(frames, Ordering::SeqCst);
                 }
             }

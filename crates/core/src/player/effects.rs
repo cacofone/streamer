@@ -368,6 +368,90 @@ fn tell_retry(events: &UnboundedSender<Msg>, station: &Station) {
     });
 }
 
+/// Starts a station, again if the renderer was not ready: `tries` is how many times, and how long
+/// between them; `retry` says which failures are worth another try.
+async fn play(
+    renderer: &Renderer,
+    station: &Station,
+    options: &PcmOptions,
+    caps: &FormatCaps,
+    events: &UnboundedSender<Msg>,
+    tries: (u32, Duration),
+    retry: fn(&renderer::PlayError) -> bool,
+) -> Msg {
+    let started = retried(
+        tries.0,
+        tries.1,
+        retry,
+        |_, _| tell_retry(events, station),
+        || start_station(renderer, station, options, caps, None, events),
+    )
+    .await;
+    match started {
+        Ok(msg) => msg,
+        Err(e) => failed(Action::Play, &e),
+    }
+}
+
+/// Moves the running stream over to another station.
+async fn switch(
+    renderer: &Renderer,
+    station: &Station,
+    options: &PcmOptions,
+    caps: &FormatCaps,
+    session: Option<&Arc<PcmSession>>,
+    events: &UnboundedSender<Msg>,
+) -> Msg {
+    let asked = std::time::Instant::now();
+    tracing::debug!(station = %station.name, "player: switch asked");
+    let started = start_station(renderer, station, options, caps, session, events).await;
+    tracing::debug!(
+        station = %station.name,
+        ok = started.is_ok(),
+        took = ?asked.elapsed(),
+        "player: switch finished"
+    );
+    match started {
+        Ok(msg) => msg,
+        // the stream has not been touched when the station did not fill: what played goes on
+        Err(e @ renderer::PlayError::Stream(_)) => Msg::SwitchFailed {
+            station: station.name.clone(),
+            failure: SwitchFailure::Station(e.to_string()),
+        },
+        Err(e) => Msg::SwitchFailed {
+            station: station.name.clone(),
+            failure: SwitchFailure::Renderer(e.to_string()),
+        },
+    }
+}
+
+/// Goes on from the live point: the renderer is given a fresh address of the stream, so that
+/// what waited in its buffers is not played.
+async fn resume(
+    renderer: &Renderer,
+    stations: &[Station],
+    session: Option<&Arc<PcmSession>>,
+) -> Msg {
+    tracing::debug!(streamed = session.is_some(), "player: resume pressed");
+    let result = match session {
+        Some(session) => session.restart().await,
+        None => renderer::resume(&renderer.transport, stations).await,
+    };
+    tracing::debug!(ok = result.is_ok(), "player: resume done");
+    match result {
+        Ok(()) => Msg::Done(Done::Resumed),
+        Err(e) => failed(Action::Play, &e),
+    }
+}
+
+/// A failed action, for the person to read.
+fn failed(action: Action, e: &dyn std::fmt::Display) -> Msg {
+    Msg::Failed(Failure::Failed {
+        action,
+        error: e.to_string(),
+    })
+}
+
 async fn execute(
     command: Command,
     renderer: Renderer,
@@ -377,12 +461,6 @@ async fn execute(
     caps: &FormatCaps,
     events: &UnboundedSender<Msg>,
 ) -> Msg {
-    let failed = |action: Action, e: &dyn std::fmt::Display| {
-        Msg::Failed(Failure::Failed {
-            action,
-            error: e.to_string(),
-        })
-    };
     let transport = &renderer.transport;
     {
         let what = format!("{command:?}");
@@ -390,56 +468,24 @@ async fn execute(
     }
     match command {
         Command::Play(station) => {
-            let started = retried(
-                MANUAL_TRIES,
-                MANUAL_RETRY_AFTER,
+            let tries = (MANUAL_TRIES, MANUAL_RETRY_AFTER);
+            play(
+                &renderer,
+                &station,
+                &options,
+                caps,
+                events,
+                tries,
                 renderer_stayed_stopped,
-                |_, _| tell_retry(events, &station),
-                || start_station(&renderer, &station, &options, caps, None, events),
             )
-            .await;
-            match started {
-                Ok(msg) => msg,
-                Err(e) => failed(Action::Play, &e),
-            }
+            .await
         }
         Command::Switch(station) => {
-            let asked = std::time::Instant::now();
-            tracing::debug!(station = %station.name, "player: switch asked");
-            let started =
-                start_station(&renderer, &station, &options, caps, control.session, events).await;
-            tracing::debug!(
-                station = %station.name,
-                ok = started.is_ok(),
-                took = ?asked.elapsed(),
-                "player: switch finished"
-            );
-            match started {
-                Ok(msg) => msg,
-                // the stream has not been touched when the station did not fill: what played goes on
-                Err(e @ renderer::PlayError::Stream(_)) => Msg::SwitchFailed {
-                    station: station.name.clone(),
-                    failure: SwitchFailure::Station(e.to_string()),
-                },
-                Err(e) => Msg::SwitchFailed {
-                    station: station.name.clone(),
-                    failure: SwitchFailure::Renderer(e.to_string()),
-                },
-            }
+            switch(&renderer, &station, &options, caps, control.session, events).await
         }
         Command::AutoPlay(station) => {
-            let started = retried(
-                AUTOSTART_TRIES,
-                AUTOSTART_RETRY_AFTER,
-                |_| true,
-                |_, _| tell_retry(events, &station),
-                || start_station(&renderer, &station, &options, caps, None, events),
-            )
-            .await;
-            match started {
-                Ok(msg) => msg,
-                Err(e) => failed(Action::Play, &e),
-            }
+            let tries = (AUTOSTART_TRIES, AUTOSTART_RETRY_AFTER);
+            play(&renderer, &station, &options, caps, events, tries, |_| true).await
         }
         Command::Pause => match transport.pause().await {
             Ok(()) => {
@@ -448,23 +494,7 @@ async fn execute(
             }
             Err(e) => failed(Action::Pause, &e),
         },
-        Command::Resume => {
-            // the stream goes on from the live point: the renderer is given a fresh address of
-            // it, so that what waited in its buffers is not played
-            tracing::debug!(
-                streamed = control.session.is_some(),
-                "player: resume pressed"
-            );
-            let result = match control.session {
-                Some(session) => session.restart().await,
-                None => renderer::resume(transport, stations).await,
-            };
-            tracing::debug!(ok = result.is_ok(), "player: resume done");
-            match result {
-                Ok(()) => Msg::Done(Done::Resumed),
-                Err(e) => failed(Action::Play, &e),
-            }
-        }
+        Command::Resume => resume(&renderer, stations, control.session).await,
         Command::Stop => match transport.stop().await {
             Ok(()) => Msg::Stopped,
             Err(e) => failed(Action::Stop, &e),

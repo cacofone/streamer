@@ -333,6 +333,78 @@ impl Read for ChannelReader {
     }
 }
 
+/// The format of what is sent on: the one the station had before, when it comes back, else the
+/// one the policy gives for what the station sends.
+fn format_for(
+    known: Option<OutputFormat>,
+    policy: FormatPolicy,
+    source: SourceFormat,
+) -> OutputFormat {
+    known.unwrap_or_else(|| match policy {
+        FormatPolicy::Native { max } => OutputFormat::native(source.rate, source.bits, max),
+        FormatPolicy::Fixed(format) => format,
+    })
+}
+
+/// Decodes what comes over the channel and puts it in the buffer, until the stream or the buffer
+/// ends. Runs on a thread of its own. Says whether any audio came.
+fn decode_into(
+    reader: ChannelReader,
+    mime: Option<&str>,
+    extension: Option<&str>,
+    config: LiveConfig,
+    fifo: &Fifo,
+    shared: &Shared,
+    handle: &tokio::runtime::Handle,
+) -> bool {
+    // a station that comes back keeps the format it had: what the renderer was told stays true
+    let known = *lock(&shared.format);
+    let policy = config.policy;
+    let mut decoder = match PcmDecoder::new(reader, mime, extension, |source| {
+        format_for(known, policy, source).rate
+    }) {
+        Ok(decoder) => decoder,
+        Err(error) => {
+            tracing::debug!(%error, "live: the stream cannot be decoded");
+            return false;
+        }
+    };
+    *lock(&shared.source) = Some(decoder.source());
+    let format = format_for(known, policy, decoder.source());
+    *lock(&shared.format) = Some(format);
+    let mut got_audio = false;
+    loop {
+        let block = match decoder.next_block() {
+            Ok(Some(block)) => block,
+            Ok(None) => break,
+            Err(error) => {
+                tracing::debug!(%error, "live: decoding stopped");
+                break;
+            }
+        };
+        *lock(&shared.source) = Some(decoder.source());
+        let block_track = block.track.clone().filter(|t| !t.is_empty());
+        let frames = block.samples.len() / 2;
+        let mut bytes = Vec::with_capacity(frames * format.frame_bytes());
+        format.encode(&block.samples, &mut bytes);
+        let chunk = Chunk {
+            duration: Duration::from_secs_f64(frames as f64 / f64::from(format.rate)),
+            bytes,
+            track: block.track.map(Arc::new),
+        };
+        got_audio = true;
+        if let Some(track) = &block_track {
+            *lock(&shared.track) = Some(track.clone());
+        }
+        let millis = shared.since.elapsed().as_millis() as u64;
+        shared.last_audio.store(millis, Ordering::Relaxed);
+        if !handle.block_on(fifo.push(chunk, config.capacity)) {
+            break;
+        }
+    }
+    got_audio
+}
+
 /// One connection to the station, until it ends. Says whether any audio came from it.
 async fn connection(
     mut response: super::client::StreamResponse,
@@ -358,71 +430,15 @@ async fn connection(
             receiver: Mutex::new(receiver),
             current: Bytes::new(),
         };
-        // a station that comes back keeps the format it had: what the renderer was told stays true
-        let known = *lock(&shared.format);
-        let chosen = match (known, config.policy) {
-            (Some(format), _) | (None, FormatPolicy::Fixed(format)) => Some(format),
-            (None, FormatPolicy::Native { .. }) => None,
-        };
-        let policy = config.policy;
-        let mut decoder = match PcmDecoder::new(
+        decode_into(
             reader,
             mime.as_deref(),
             extension.as_deref(),
-            |source| match (chosen, policy) {
-                (Some(format), _) => format.rate,
-                (None, FormatPolicy::Native { max }) => {
-                    OutputFormat::native(source.rate, source.bits, max).rate
-                }
-                (None, FormatPolicy::Fixed(format)) => format.rate,
-            },
-        ) {
-            Ok(decoder) => decoder,
-            Err(error) => {
-                tracing::debug!(%error, "live: the stream cannot be decoded");
-                return false;
-            }
-        };
-        *lock(&shared.source) = Some(decoder.source());
-        let format = chosen.unwrap_or_else(|| match policy {
-            FormatPolicy::Native { max } => {
-                let source = decoder.source();
-                OutputFormat::native(source.rate, source.bits, max)
-            }
-            FormatPolicy::Fixed(format) => format,
-        });
-        *lock(&shared.format) = Some(format);
-        let mut got_audio = false;
-        loop {
-            let block = match decoder.next_block() {
-                Ok(Some(block)) => block,
-                Ok(None) => break,
-                Err(error) => {
-                    tracing::debug!(%error, "live: decoding stopped");
-                    break;
-                }
-            };
-            *lock(&shared.source) = Some(decoder.source());
-            let block_track = block.track.clone().filter(|t| !t.is_empty());
-            let frames = block.samples.len() / 2;
-            let mut bytes = Vec::with_capacity(frames * format.frame_bytes());
-            format.encode(&block.samples, &mut bytes);
-            let chunk = Chunk {
-                duration: Duration::from_secs_f64(frames as f64 / f64::from(format.rate)),
-                bytes,
-                track: block.track.map(Arc::new),
-            };
-            got_audio = true;
-            if let Some(track) = &block_track {
-                *lock(&shared.track) = Some(track.clone());
-            }
-            let millis = shared.since.elapsed().as_millis() as u64;
-            shared.last_audio.store(millis, Ordering::Relaxed);
-            if !handle.block_on(fifo.push(chunk, config.capacity)) {
-                break;
-            }
-        }
-        got_audio
+            config,
+            &fifo,
+            &shared,
+            &handle,
+        )
     });
     let got_audio = decode.await.unwrap_or(false);
     pump.abort();
