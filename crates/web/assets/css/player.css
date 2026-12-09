@@ -3,7 +3,7 @@
    controls sit in the middle of the bar. Details are plain text, not pills. */
 .player {
   position: relative;
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 1.1fr) minmax(0, 1fr); align-items: end; gap: var(--sp-6);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 380px) minmax(0, 1fr); align-items: end; gap: var(--sp-6);
   padding: var(--sp-2) var(--gutter); background: var(--surface); border-top: 1px solid var(--line);
 }
 /* The last line of each column (the signal path, the buffer, the volume) is as tall as the buttons of
@@ -16,7 +16,13 @@
 .np-title #title { overflow: hidden; text-overflow: ellipsis; }
 .np-sub, .np-meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.45em; }
 .np-meta { display: flex; align-items: center; min-height: 28px; font-size: 12px; }
-.meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.np-meta { --shift: 0px; --cycle: 12s; }
+.meta-text { min-width: 0; overflow: hidden; white-space: nowrap; }
+/* a quality line that does not fit rolls, as the track line does on a phone; the way it is sent stays still */
+.np-meta .roll { --gap: 48px; display: inline-flex; }
+.np-meta .roll > span + span { margin-left: var(--gap); }
+.np-meta.scrolls .roll { animation: marq var(--cycle) linear infinite; will-change: transform; }
+@keyframes marq { 0%, 20% { transform: translateX(0); } 100% { transform: translateX(var(--shift)); } }
 /* the arrow stands on the baseline and is as tall as a capital letter, so its point is at the middle of an H */
 .chev { display: inline-block; margin: 0 .5em; color: var(--accent); }
 .chev svg { display: inline-block; width: .42em; height: .72em; vertical-align: baseline; }

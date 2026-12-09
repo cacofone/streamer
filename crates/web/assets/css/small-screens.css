@@ -100,7 +100,6 @@
   .np-sub .roll { --gap: 48px; display: inline-flex; }
   .np-sub .roll > span + span { margin-left: var(--gap); }
   .np-sub.scrolls .roll { animation: marq var(--cycle) linear infinite; will-change: transform; }
-  @keyframes marq { 0%, 20% { transform: translateX(0); } 100% { transform: translateX(var(--shift)); } }
   .right { grid-row: 2; grid-column: 1 / -1; margin-top: calc(-1 * var(--slack)); }
   .np-art { width: 44px; }
   .toast { left: 0; right: 0; bottom: calc(100% + 10px); max-width: none; }

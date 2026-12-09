@@ -36,7 +36,9 @@ function drawPlayer() {
   if (now.phase === "loading") [word, kind] = ["Loading", "loading"];
   else if (now.phase === "resuming") [word, kind] = ["Resuming", "resuming"];
   else if (now.phase === "state") [word, kind] = [now.state || "", now.state || ""];
-  byId("state").textContent = word;
+  // the word is the label of the bar beside it: while it plays the bar is the buffer, and "Buffer" says what it shows;
+  // the other states (Loading, Paused, Stopped) say what is happening to it
+  byId("state").textContent = kind === "playing" ? "Buffer" : word;
   byId("state").className = `state ${kind}`;
   // on a phone the state has no row of its own: it is said under the title when it is not simply "playing"
   if (window.matchMedia("(max-width: 760px)").matches && kind && kind !== "playing" && !now.next) {
@@ -59,7 +61,8 @@ function drawPlayer() {
   const loading = now.buffer != null && now.buffer < 100;
   const shown = loading ? now.buffer : now.fullness;
   bar(byId("buffer-fill"), shown, shown == null ? null : bufferLevel(shown));
-  byId("buffer-val").textContent = now.buffer == null ? "" : `${now.buffer}%`;
+  // the number is what the bar shows: the start-up fill, then how full the buffer is
+  byId("buffer-val").textContent = shown == null ? "" : `${shown}%`;
 
   drawMeta(now);
   drawVolume(now);
@@ -87,7 +90,7 @@ function drawMeta(now) {
   const source = [format, now.container].filter(Boolean).join(" · ");
   const sent = now.sent ? (now.sent.same ? "PCM" : `${now.sent.resolution} PCM`) : "";
   const path = now.path ? pathLabel(now.path) : "";
-  const key = `${source}\n${sent}\n${path}\n${now.path ? now.path.kind : ""}`;
+  const key = `${source}\n${sent}\n${path}\n${now.path ? now.path.kind : ""}\n${window.innerWidth}`;
   const meta = byId("meta");
   const changed = now.path && now.path.detail ? `(${now.path.detail})` : "";
   meta.title = [source, sent && `→ ${sent}`, path, changed].filter(Boolean).join("  ");
@@ -96,8 +99,13 @@ function drawMeta(now) {
   meta.dataset.key = key;
   const line = document.createElement("span");
   line.className = "meta-text";
-  line.append(source);
-  if (sent) line.append(chevron(), sent);
+  const roll = document.createElement("span");
+  roll.className = "roll";
+  const one = document.createElement("span");
+  one.append(source);
+  if (sent) one.append(chevron(), sent);
+  roll.append(one);
+  line.append(roll);
   const nodes = [line];
   if (path) {
     const mark = document.createElement("span");
@@ -106,7 +114,27 @@ function drawMeta(now) {
     mark.append(path);
     nodes.push(mark);
   }
+  meta.classList.remove("scrolls");
   meta.replaceChildren(...nodes);
+  rollIfWider(meta, line, roll, one, key);
+}
+
+/** A text that does not fit its place moves from right to left and comes round again after a gap, with the rest of
+ * the line (the way the audio is sent) staying where it is. It stays still with reduced motion, as a cut-off line. */
+function rollIfWider(box, place, roll, one, key) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  requestAnimationFrame(() => {
+    if (box.dataset.key !== key || one.offsetWidth - place.clientWidth < 2) return;
+    const copy = one.cloneNode(true);
+    copy.setAttribute("aria-hidden", "true");
+    roll.append(copy);
+    const gap = parseFloat(getComputedStyle(roll).getPropertyValue("--gap")) || 48;
+    const distance = one.offsetWidth + gap;
+    // about 22 px a second while it moves; it holds a moment where it starts
+    box.style.setProperty("--shift", `${-distance}px`);
+    box.style.setProperty("--cycle", `${Math.max(8, distance / 22 / 0.8).toFixed(1)}s`);
+    box.classList.add("scrolls");
+  });
 }
 
 /** The line under the title. It is drawn again only when it changes, so that a long one can move
@@ -138,20 +166,7 @@ function drawSubtitle(text, path) {
   parts.push(tx);
   sub.replaceChildren(...parts);
   sub.title = path ? `${pathLabel(path)}${text ? ` · ${text}` : ""}` : text;
-  if (!phone || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  requestAnimationFrame(() => {
-    if (sub.dataset.key !== key || one.offsetWidth - tx.clientWidth < 2) return;
-    // a second copy follows after a gap, so the text comes round from the right
-    const copy = one.cloneNode(true);
-    copy.setAttribute("aria-hidden", "true");
-    roll.append(copy);
-    const gap = parseFloat(getComputedStyle(roll).getPropertyValue("--gap")) || 48;
-    const distance = one.offsetWidth + gap;
-    // about 22 px a second while it moves; it holds a moment where it starts
-    sub.style.setProperty("--shift", `${-distance}px`);
-    sub.style.setProperty("--cycle", `${Math.max(8, distance / 22 / 0.8).toFixed(1)}s`);
-    sub.classList.add("scrolls");
-  });
+  if (phone) rollIfWider(sub, tx, roll, one, key);
 }
 
 function pathLabel(path) {
