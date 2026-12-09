@@ -13,7 +13,11 @@
 /* the sheets open over the speaker list, which is itself an overlay on a phone */
 .scrim.over { z-index: var(--z-overlay); }
 .sheet-clear { color: var(--accent); font-weight: var(--fw-semibold); padding: var(--sp-2); }
-.chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.sheet-actions { display: flex; align-items: center; gap: var(--sp-2); }
+/* the choices stand in three columns of the same width, whatever they say */
+.chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.chips .chip { justify-content: center; flex-wrap: wrap; gap: 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); text-align: center; line-height: 1.25; }
+#ceiling-chips .chip { flex-direction: column; gap: 0; }
 .chip small { color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-sm); }
 .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .chip[aria-pressed="true"] small { color: inherit; }

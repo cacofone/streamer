@@ -69,10 +69,12 @@ function drawCeiling() {
   const formats = view.formats;
   // what was found may lie between the steps: it is offered as it is, so that it can be seen
   const found = renderer.limit && !formats.slice(1).includes(renderer.limit) ? [renderer.limit] : [];
+  // a format is two lines in its chip: the depth, and the rate under it
+  const two = (f) => f.split(" / ");
   const options = [
     ["auto", "Auto", formats[0]],
-    ...formats.slice(1).map((f, i) => [String(i + 1), f, ""]),
-    ...found.map((f) => [f, f, ""]),
+    ...formats.slice(1).map((f, i) => [String(i + 1), ...two(f)]),
+    ...found.map((f) => [f, ...two(f)]),
   ];
   byId("ceiling-title").textContent = `Ceiling · ${renderer.name}`;
   byId("ceiling-note").textContent =
@@ -80,7 +82,7 @@ function drawCeiling() {
   const current = renderer.limit || "auto";
   byId("ceiling-chips").replaceChildren(
     ...options.map(([value, label, extra]) =>
-      chip(label, value === "auto" ? current === "auto" : current === label, () => chooseCeiling(renderer, value), extra),
+      chip(label, value === "auto" ? current === "auto" : current === `${label} / ${extra}`, () => chooseCeiling(renderer, value), extra),
     ),
   );
 }

@@ -27,6 +27,7 @@ function wire() {
   byId("scrim").addEventListener("click", closeSide);
   byId("open-filter").addEventListener("click", openSheet);
   byId("sheet-done").addEventListener("click", closeSheet);
+  byId("sheet-close").addEventListener("click", closeSheet);
   byId("sheet-scrim").addEventListener("click", closeSheet);
   byId("ceiling-scrim").addEventListener("click", closeCeiling);
   byId("ceiling-close").addEventListener("click", closeCeiling);
