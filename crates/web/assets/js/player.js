@@ -180,6 +180,8 @@ function drawVolume(now) {
   const box = byId("volume");
   box.classList.toggle("muted-on", now.muted);
   bar(byId("volume-fill"), now.volume, null);
+  if (now.volume == null) byId("volume-hit").removeAttribute("aria-valuenow");
+  else byId("volume-hit").setAttribute("aria-valuenow", String(now.volume));
   byId("volume-val").textContent = now.volume == null ? "" : String(now.volume);
   byId("mute").firstElementChild.firstElementChild.setAttribute("href", now.muted ? "#i-mute" : "#i-vol");
   byId("mute").setAttribute("aria-label", now.muted ? "Unmute" : "Mute");

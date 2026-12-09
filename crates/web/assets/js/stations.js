@@ -115,7 +115,7 @@ function card(station) {
   const meta = el(
     "div",
     { className: "meta" },
-    el("h3", { className: "name", textContent: station.name }),
+    el("h2", { className: "name", textContent: station.name }),
     sub,
     cell("c-info", station.songs === "yes" ? "Yes" : ""),
     cell("c-format", station.container),

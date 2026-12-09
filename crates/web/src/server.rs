@@ -13,6 +13,7 @@ use axum::routing::{MethodRouter, get, post};
 use futures_util::Stream;
 use serde::Deserialize;
 use streamer_core::playlist::{self, Station};
+use tower_http::compression::CompressionLayer;
 use tokio::sync::{mpsc, watch};
 
 use crate::engine::Request;
@@ -131,6 +132,7 @@ pub(crate) fn router(shared: Shared) -> Router {
         .route("/api/renderers/{index}/limit/{step}", post(set_limit))
         .route("/api/renderers/{index}", post(choose))
         .with_state(shared)
+        .layer(CompressionLayer::new().gzip(true))
 }
 
 /// A file that is not text: an icon.
@@ -192,11 +194,18 @@ async fn logo(State(shared): State<Shared>, Path(name): Path<String>) -> Respons
     if !valid {
         return StatusCode::NOT_FOUND.into_response();
     }
-    match tokio::fs::read(shared.logos.join(&name)).await {
+    // the page shows a logo at about 52 px: the small copy (see scripts/fetch-logos.py) when there is
+    // one, else the full-size one. The name is a hash of the address, so a logo never changes under it.
+    let small = shared.logos.join("small").join(&name);
+    let read = match tokio::fs::read(&small).await {
+        Ok(bytes) => Ok(bytes),
+        Err(_) => tokio::fs::read(shared.logos.join(&name)).await,
+    };
+    match read {
         Ok(bytes) => (
             [
                 (header::CONTENT_TYPE, "image/jpeg"),
-                (header::CACHE_CONTROL, "public, max-age=86400"),
+                (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
             ],
             bytes,
         )
