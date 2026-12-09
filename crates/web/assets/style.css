@@ -89,8 +89,6 @@ button:disabled { opacity: .4; cursor: default; }
 }
 .side { grid-area: side; }
 .main { grid-area: main; min-width: 0; overflow-y: auto; scroll-padding-top: 80px; }
-/* the stations scroll under the player: their last row fades out above it instead of being cut off by its edge */
-.main { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
 .player { grid-area: player; }
 
 /* ---------- sidebar ---------- */
@@ -463,7 +461,14 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   /* below the card is the page, not the bar: it does not go on to the edge any more */
   html { background: var(--bg); }
   /* the card is as tall as what it holds; --player only says where the messages stand above it */
-  .shell { grid-template-columns: 1fr; grid-template-rows: 1fr auto; grid-template-areas: "main" "player"; }
+  /* the player is a card over the page, not a bar below it: the stations scroll on behind it, and show round it, so
+     nothing is cut off at its edge. They end above it when the list is scrolled to the end. */
+  .shell { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "main"; }
+  /* fixed to the bottom of the screen from the first frame: it does not move with the page or the scroll */
+  .player { position: fixed; left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); z-index: 5; box-shadow: var(--shadow-float); }
+  /* the page is as tall as what is visible: when the browser hides its address bar the screen grows, and 100% of the
+     page would keep the old height, leaving the card that far above the bottom edge with the list showing under it */
+  @supports (height: 100dvh) { .shell { height: 100dvh; } }
   .side {
     /* as tall as what is visible: on a phone the address bar takes some of the screen, and 100vh
        counts the part under it, so the bottom of the bar (the appearance switch) could not be reached */
@@ -480,7 +485,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   .eyebrow, .hero-sub { font-size: 13px; }
   .hide-small { display: none; }
   :root { --gutter: var(--sp-3); }
-  .content { padding: 0 var(--gutter) var(--sp-6); }
+  .content { padding: 0 var(--gutter) calc(var(--player) + var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
   .heading h1 { font-size: 22px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
   /* the layout switch stays next to the search; the keyboard hint does not */
@@ -500,7 +505,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
        two lines of title), so --slack, the part of it above and below the buttons, is taken off the padding and the gap */
     --slack: 6px;
     grid-template-columns: var(--cols); gap: var(--sp-4) var(--sp-3); align-items: center;
-    margin: 0 var(--sp-3) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); padding: calc(var(--sp-4) - var(--slack)) var(--sp-4) var(--sp-4);
+    margin: 0; padding: calc(var(--sp-4) - var(--slack)) var(--sp-4) var(--sp-4);
     border: 1px solid var(--line); border-radius: var(--radius);
   }
   .np { grid-row: 1; grid-column: 1 / 4; align-items: center; }

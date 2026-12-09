@@ -622,6 +622,38 @@ function markSort() {
   }
 }
 
+// ---- the player card on a phone: it gives a little with the scroll and springs back ----
+
+// ---- layout readout: open the page with ?debug to see where the player card is and why ----
+
+function layoutReadout() {
+  if (!/[?&]debug\b/.test(location.search)) return;
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;left:0;top:0;padding-bottom:env(safe-area-inset-bottom,0px);height:0";
+  document.body.append(probe);
+  const box = document.createElement("pre");
+  box.style.cssText = "position:fixed;z-index:99;left:8px;top:64px;margin:0;padding:6px 8px;font:11px/1.3 ui-monospace,monospace;color:#0f0;background:rgb(0 0 0/.8);border-radius:6px;pointer-events:none;white-space:pre";
+  document.body.append(box);
+  const px = (n) => Math.round(n * 10) / 10;
+  const draw = () => {
+    const card = byId("player").getBoundingClientRect();
+    const shell = document.querySelector(".shell").getBoundingClientRect();
+    const main = document.querySelector(".main").getBoundingClientRect();
+    const vv = window.visualViewport;
+    box.textContent = [
+      `inner ${innerWidth}x${innerHeight}  visual ${px(vv.width)}x${px(vv.height)} @${px(vv.offsetTop)}`,
+      `html ${document.documentElement.clientHeight}  body scroll ${scrollY}/${document.body.scrollTop}/${document.documentElement.scrollTop}`,
+      `shell ${px(shell.top)}..${px(shell.bottom)}  main ${px(main.top)}..${px(main.bottom)}`,
+      `card ${px(card.top)}..${px(card.bottom)}  below card ${px(innerHeight - card.bottom)}`,
+      `safe-bottom ${px(probe.getBoundingClientRect().height)}`,
+      `transform ${getComputedStyle(byId("player")).transform}`,
+      `margin-bottom ${getComputedStyle(byId("player")).marginBottom}`,
+    ].join("\n");
+  };
+  setInterval(draw, 400);
+  draw();
+}
+
 // ---- the filter and sort sheet ----
 
 const SORTS = [
@@ -750,6 +782,7 @@ function wire() {
   byId("search-again").addEventListener("click", () => send("/api/renderers/search"));
   byId("open-side").addEventListener("click", openSide);
   byId("close-side").addEventListener("click", closeSide);
+  layoutReadout();
   byId("scrim").addEventListener("click", closeSide);
   byId("open-filter").addEventListener("click", openSheet);
   byId("sheet-done").addEventListener("click", closeSheet);
