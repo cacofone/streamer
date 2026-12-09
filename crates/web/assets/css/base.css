@@ -33,13 +33,14 @@
   --radius-md: 10px;   /* artwork, rows, toast */
   --radius-sm: 8px;    /* small parts: the logo tile, the key hint, the focus outline */
   /* every pill (search, buttons, switches) has this height and this rounding */
-  --pill-h: 42px;
+  --pill-h: var(--ctl-lg);
   --pill-radius: 999px;
   --fade: .4s;         /* hover and fade effects; progress changes stay quicker */
   /* spacing scale: gaps, padding and margins take their values from here (2px is for hairlines) */
   --sp-0: 2px; --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px;
   --gutter: var(--sp-6);     /* the left and right edge of the head, the content and the player bar */
-  --row-inset: 13px;         /* a row's padding (12px) and its 1px border: the list header lines up with the rows */
+  --inset: var(--sp-4);      /* inside every card (rows, callout, player): the logo and the last control are this far from its edge */
+  --card-pad: calc(var(--inset) - 1px); /* the padding of a card with a 1px border, so the content is --inset from the edge */
   --pill-bg: color-mix(in srgb, var(--surface) 80%, transparent);
   --side: 250px;
   --player: 100px;
@@ -47,6 +48,8 @@
   --fs-xs: 11px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 28px; --fs-3xl: 40px;
   --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
   /* the sizes of round buttons: small (the ceiling), medium (the volume) and large (the play button); --pill-h is for pills */
+  --icon-sm: 14px; --icon: 16px; --icon-md: 18px; --icon-lg: 20px;   /* the sizes of an icon */
+  --player-room: 130px;      /* what the floating player covers at the foot of the list */
   --ctl-sm: 28px; --ctl: 36px; --ctl-lg: 44px;
   /* what is above what: the list header, the player, the menu button, the dark cover, the sheets, the message */
   --z-raised: 1; --z-sticky: 4; --z-player: 5; --z-menu: 6; --z-scrim: 7; --z-overlay: 8; --z-toast: 9;
@@ -88,7 +91,7 @@ html, body { height: 100%; }
    reach it) is the colour of the player bar, which ends the page, so that the bar seems to go on */
 html { -webkit-tap-highlight-color: transparent; background: var(--surface); }
 body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden; }
-svg { width: 20px; height: 20px; flex: none; }
+svg { width: var(--icon-lg); height: var(--icon-lg); flex: none; }
 h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 button:disabled { opacity: .4; cursor: default; }

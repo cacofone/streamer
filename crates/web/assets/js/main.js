@@ -103,6 +103,13 @@ new IntersectionObserver(
 
 fitBars();
 // a change of zoom or of screen changes the scale
+// the player is outside the scrolling page, so it needs to know how wide the page's scrollbar is to end where the list ends
+function fitScrollbar() {
+  const main = document.querySelector(".main");
+  document.documentElement.style.setProperty("--sbw", `${main.offsetWidth - main.clientWidth}px`);
+}
+window.addEventListener("resize", fitScrollbar);
+new ResizeObserver(fitScrollbar).observe(document.querySelector(".content"));
 window.addEventListener("resize", fitBars);
 wire();
 loadFeatured();

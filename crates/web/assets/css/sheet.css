@@ -1,5 +1,5 @@
 /* ---------- the filter button and its sheet ---------- */
-.filter-btn b { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 var(--sp-1); border-radius: var(--pill-radius); display: grid; place-items: center; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--brand-ink); background: var(--brand); }
+.filter-btn b { position: absolute; top: -4px; right: -4px; min-width: var(--icon-md); height: var(--icon-md); padding: 0 var(--sp-1); border-radius: var(--pill-radius); display: grid; place-items: center; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--brand-ink); background: var(--brand); }
 .sheet {
   position: fixed; z-index: var(--z-overlay); left: 50%; top: 14vh; transform: translateX(-50%); width: min(440px, calc(100vw - 2 * var(--sp-4)));
   display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4) var(--sp-4); max-height: 80vh; overflow-y: auto;

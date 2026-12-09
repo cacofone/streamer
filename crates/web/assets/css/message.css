@@ -1,8 +1,8 @@
 /* ---------- message ---------- */
 .toast {
-  position: absolute; right: var(--gutter); bottom: calc(100% + 16px); z-index: var(--z-toast); max-width: min(560px, 80vw);
+  position: absolute; right: var(--gutter); bottom: calc(100% + var(--sp-4)); z-index: var(--z-toast); max-width: min(560px, 80vw);
   padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); background: var(--surface-3); border: 1px solid var(--line);
-  box-shadow: var(--shadow-float); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity var(--fade), transform var(--fade);
+  box-shadow: var(--shadow-float); opacity: 0; transform: translateY(var(--sp-2)); pointer-events: none; transition: opacity var(--fade), transform var(--fade);
 }
 .toast.show { opacity: 1; transform: none; }
 .toast.error { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
@@ -12,5 +12,5 @@
 
 
 @media (max-width: 760px) {
-  .toast { left: 0; right: 0; bottom: calc(100% + 10px); max-width: none; }
+  .toast { left: 0; right: 0; bottom: calc(100% + var(--sp-3)); max-width: none; }
 }

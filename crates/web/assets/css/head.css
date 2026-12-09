@@ -33,7 +33,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .pill-btn.solid { align-self: flex-start; border-color: transparent; }
 /* the theme switch in the sidebar: three equal buttons, each with its icon and word */
 .seg.theme button { flex: 1; width: auto; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); font-size: var(--fs-sm); }
-.seg.theme svg { width: 14px; height: 14px; }
+.seg.theme svg { width: var(--icon-sm); height: var(--icon-sm); }
 .content { position: relative; padding: var(--sp-1) var(--gutter) var(--sp-8); }
 .heading { display: flex; align-items: baseline; gap: var(--sp-3); margin: var(--sp-4) 0; }
 .heading h1 { font-size: var(--fs-2xl); letter-spacing: -.02em; }
@@ -44,7 +44,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 
 .callout {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4);
-  margin: var(--sp-2) 0 var(--sp-4); padding: var(--sp-4); border-radius: var(--radius);
+  margin: var(--sp-2) 0 var(--sp-4); padding: var(--card-pad); border-radius: var(--radius);
   background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 22%, var(--surface)), var(--surface));
   border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
 }
