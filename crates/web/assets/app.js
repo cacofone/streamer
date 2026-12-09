@@ -328,9 +328,8 @@ function showNotice(notice) {
   // On a phone the player card says it too (Switching to ..., Starts in ..., the state), so the pills for a
   // switch (Loading, Playing, Paused, Stopped) would only repeat it, one after the other. The volume is the
   // exception: the phone card has no number for it, so its pill is the only feedback.
-  const phone = window.matchMedia("(max-width: 760px)").matches;
   const feedback = /^(Volume \d+|Muted|Unmuted)$/.test(notice.text);
-  if (notice.echo && !(phone && feedback)) return;
+  if (notice.echo && !feedback) return;
   const element = byId("notice");
   element.textContent = notice.text;
   element.className = `toast show${notice.error ? " error" : ""}`;
@@ -629,9 +628,9 @@ function markSort() {
 function fitBars() {
   const scale = window.devicePixelRatio || 1;
   const root = document.documentElement.style;
-  root.setProperty("--dp", `${(1 / scale).toFixed(5)}px`);
-  root.setProperty("--bw", String(Math.max(2, Math.round(3 * scale))));
-  root.setProperty("--bg", String(Math.max(2, Math.round(4 * scale))));
+  root.setProperty("--bar-dp", `${(1 / scale).toFixed(5)}px`);
+  root.setProperty("--bar-w", String(Math.max(2, Math.round(3 * scale))));
+  root.setProperty("--bar-gap", String(Math.max(2, Math.round(4 * scale))));
 }
 
 // ---- layout readout: open the page with ?debug to see where the player card is and why ----
