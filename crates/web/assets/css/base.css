@@ -49,6 +49,10 @@
   --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
   /* the sizes of round buttons: small (the ceiling), medium (the volume) and large (the play button); --pill-h is for pills */
   --icon-sm: 14px; --icon: 16px; --icon-md: 18px; --icon-lg: 20px;   /* the sizes of an icon */
+  --logo-sm: 48px; --logo-md: 64px; --logo-lg: 132px;   /* the sizes of a station logo: a row, the player, the head */
+  --quality-col: 108px;      /* the quality column of a list that has lost its other columns */
+  --controls-w: 460px;       /* the widest the transport and the buffer line of the player grow */
+  --roll-gap: 48px;          /* the space between the two copies of a line that rolls */
   --player-room: 130px;      /* what the floating player covers at the foot of the list */
   --ctl-sm: 28px; --ctl: 36px; --ctl-lg: 44px;
   /* what is above what: the list header, the player, the menu button, the dark cover, the sheets, the message */
@@ -60,7 +64,7 @@
   --shadow-float: 0 4px 14px rgb(0 0 0 / .35);
   /* the sheets that open over the page */
   --shadow-overlay: 0 20px 50px rgb(0 0 0 / .5);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font: var(--fs-md)/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 /* The widths where the layout changes. A media query cannot read a variable, so they are written out where they are used:

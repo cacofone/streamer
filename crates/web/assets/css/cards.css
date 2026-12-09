@@ -39,7 +39,7 @@
    light logo too, while the logo can still be recognised */
 .art::after {
   content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity var(--fade) ease; pointer-events: none;
-  background: radial-gradient(circle at calc(100% - 26px) calc(100% - 26px), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) 24px, transparent 80px), rgb(0 0 0 / .2);
+  background: radial-gradient(circle at calc(100% - var(--sp-2) - var(--ctl) / 2) calc(100% - var(--sp-2) - var(--ctl) / 2), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) var(--sp-6), transparent 80px), rgb(0 0 0 / .2);
 }
 .card.picked .art::after, .card.playing .art::after { opacity: 1; }
 @media (hover: hover) { .card:hover .art::after, .card:focus-within .art::after { opacity: 1; } }
@@ -80,7 +80,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 /* list layout: the same cards, as rows of aligned columns */
 .cell { display: none; }
 .list-head, .grid.list .card {
-  --cols: 48px minmax(0, 2fr) repeat(4, minmax(0, 1fr)) 44px;
+  --cols: var(--logo-sm) minmax(0, 2fr) repeat(4, minmax(0, 1fr)) var(--ctl-lg);
   display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--sp-4);
 }
 /* the header stays at the top while the list scrolls, as tall as a row so that it is not a thin strip */
@@ -100,7 +100,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 }
 .grid.list { grid-template-columns: 1fr; gap: var(--sp-1); }
 .grid.list .card { padding: var(--sp-2) var(--card-pad); }
-.grid.list .art { width: 48px; }
+.grid.list .art { width: var(--logo-sm); }
 .grid.list .art .initials { font-size: var(--fs-lg); }
 /* in the list the play button and the bars are not over the logo but at the right edge of the row */
 .grid.list .art .play, .grid.list .art .eq, .grid.list .art::after { display: none; }
@@ -118,7 +118,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 .grid.list .c-info { color: var(--text); }
 .grid.list .cell.hi { color: var(--accent); }
 @media (max-width: 1000px) {
-  .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 132px var(--ctl-lg); }
+  .list-head, .grid.list .card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); }
   .list-head > :nth-child(3), .list-head > :nth-child(4), .list-head > :nth-child(6),
   .grid.list .c-info, .grid.list .c-format, .grid.list .c-kbps { display: none; }
 }
@@ -126,7 +126,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 @media (max-width: 760px) {
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-3); }
   /* the list on a phone: the logo, the name, the quality and the play button */
-  .list-head, .grid.list .card { --cols: 48px minmax(0, 1fr) 108px 40px; column-gap: var(--sp-3); }
+  .list-head, .grid.list .card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3); }
   /* no header bar on a phone: the list is the rows; sorting comes back with the filter button */
   .list-head { display: none; }
   .grid.list .name { -webkit-line-clamp: 2; }
@@ -136,6 +136,6 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 @media (pointer: coarse) {
   .card .play, .row-play, .row-eq { width: var(--ctl-lg); height: var(--ctl-lg); }
   .eq { width: var(--ctl-lg); height: var(--ctl-lg); }
-  .bars { height: 22px; }
+  .bars { height: var(--icon-lg); }
   .card .play, .row-play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
 }
