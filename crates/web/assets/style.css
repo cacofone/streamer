@@ -260,15 +260,23 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 .card.playing .eq { display: grid; }
 /* the sign of the station that plays: four bars that rise and fall out of step, as on a level meter. Without motion
    (reduced motion) they stand still at different heights. */
-.bars { display: flex; align-items: center; justify-content: center; gap: 3px; width: 18px; height: 18px; color: var(--brand-ink); }
-.bars i { display: block; width: 3px; height: 100%; border-radius: 2px; background: currentColor; opacity: .85; transform: scaleY(.5); animation: bars 1.1s ease-in-out infinite; }
-.bars i:nth-child(1) { transform: scaleY(.45); animation-delay: -.5s; }
-.bars i:nth-child(2) { transform: scaleY(.9); animation-delay: -.15s; animation-duration: 1.25s; }
-.bars i:nth-child(3) { transform: scaleY(.6); animation-delay: -.8s; animation-duration: .95s; }
-.bars i:nth-child(4) { transform: scaleY(.35); animation-delay: -.3s; animation-duration: 1.4s; }
+/* four bars of 3 px with three gaps of 4 px are 24 px: the box is that wide and the bars cannot shrink, so they are
+   equal and sit on whole pixels (a narrower box made the browser squeeze them to different widths) */
+/* On a screen with a fractional scale (1.25, 1.33, 1.5 ...) the browser rounds the edges of each box to whole device
+   pixels one by one, so bars of equal CSS width can come out one device pixel apart. So the width of a bar and the gap
+   are whole device pixels: the script sets --dp (one device pixel in CSS px), --bw and --bg (how many of them). The
+   fallbacks are the same as 3 px and 4 px on a normal screen. */
+.bars { display: flex; align-items: center; justify-content: center; gap: calc(var(--bg, 4) * var(--dp, 1px)); height: 18px; color: var(--brand-ink); }
+/* the height is what moves, not a vertical scale: a scaled bar squashes its rounded ends too, and the short ones
+   looked thinner than the tall ones */
+.bars i { display: block; flex: none; width: calc(var(--bw, 3) * var(--dp, 1px)); height: 50%; border-radius: 2px; background: currentColor; opacity: .85; animation: bars 1.1s ease-in-out infinite; }
+.bars i:nth-child(1) { height: 45%; animation-delay: -.5s; }
+.bars i:nth-child(2) { height: 90%; animation-delay: -.15s; animation-duration: 1.25s; }
+.bars i:nth-child(3) { height: 60%; animation-delay: -.8s; animation-duration: .95s; }
+.bars i:nth-child(4) { height: 35%; animation-delay: -.3s; animation-duration: 1.4s; }
 /* the bars stand still while nothing is heard: paused, loading or stopped */
 body:not(.is-playing) .bars i { animation-play-state: paused; }
-@keyframes bars { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
+@keyframes bars { 0%, 100% { height: 25%; } 50% { height: 100%; } }
 
 /* list layout: the same cards, as rows of aligned columns */
 .cell { display: none; }
@@ -552,7 +560,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 @media (pointer: coarse) {
   .card .play, .row-play, .row-eq { width: 40px; height: 40px; }
   .eq { width: 40px; height: 40px; }
-  .bars { width: 22px; height: 22px; }
+  .bars { height: 22px; }
 }
 /* on a touch screen a pressed button flashes the accent colour and fades back, with no other movement */
 @media (pointer: coarse) {

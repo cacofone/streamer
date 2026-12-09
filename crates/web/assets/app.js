@@ -624,6 +624,16 @@ function markSort() {
 
 // ---- the player card on a phone: it gives a little with the scroll and springs back ----
 
+// ---- the equaliser bars in whole device pixels (see the .bars rule in the stylesheet) ----
+
+function fitBars() {
+  const scale = window.devicePixelRatio || 1;
+  const root = document.documentElement.style;
+  root.setProperty("--dp", `${(1 / scale).toFixed(5)}px`);
+  root.setProperty("--bw", String(Math.max(2, Math.round(3 * scale))));
+  root.setProperty("--bg", String(Math.max(2, Math.round(4 * scale))));
+}
+
 // ---- layout readout: open the page with ?debug to see where the player card is and why ----
 
 function layoutReadout() {
@@ -856,6 +866,9 @@ new IntersectionObserver(
   { root: document.querySelector(".main") },
 ).observe(byId("list-sentinel"));
 
+fitBars();
+// a change of zoom or of screen changes the scale
+window.addEventListener("resize", fitBars);
 wire();
 loadFeatured();
 loadTypes();
