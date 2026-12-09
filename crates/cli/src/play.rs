@@ -88,7 +88,7 @@ pub(crate) fn stations<O: Write>(args: &PlaylistArgs, out: &mut O) -> Result<(),
     let stations = load(args)?;
     let width = stations.len().to_string().len();
     for (i, station) in stations.iter().enumerate() {
-        let quality = station.description.as_deref().unwrap_or("");
+        let quality = station.quality();
         let container = match (&station.status, &station.container) {
             (Some(status), _) if status != "ok" => status.as_str(),
             (_, Some(container)) => container.as_str(),

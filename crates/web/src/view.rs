@@ -65,7 +65,7 @@ pub(crate) struct Now {
     pub title: Option<String>,
     pub position: Option<String>,
     pub duration: Option<String>,
-    /// The audio format and rate, from the playlist.
+    /// The audio format, from the playlist: `24-bit/192 kHz`.
     pub quality: Option<String>,
     /// What the stream is, from the playlist: `Ogg FLAC`, ...
     pub container: Option<String>,
@@ -240,7 +240,9 @@ fn now(player: &Player) -> Now {
         now.phase = "loading";
         now.title = Some(name.to_string());
         now.logo = station.and_then(|s| s.logo.as_deref()).map(local_logo);
-        now.quality = station.and_then(|s| s.description.clone());
+        now.quality = station
+            .map(|s| s.quality().format().to_string())
+            .filter(|q| !q.is_empty());
         now.container = station.and_then(|s| s.container.clone());
         return now;
     }
@@ -263,7 +265,11 @@ fn now(player: &Player) -> Now {
     now.title = playing.title.clone();
     now.position = playing.position.clone();
     now.duration = playing.duration.clone();
-    now.quality = playing.quality.clone();
+    now.quality = playing
+        .quality
+        .as_ref()
+        .map(|q| q.format().to_string())
+        .filter(|q| !q.is_empty());
     now.container = playing.container.clone();
     let station = playing
         .station_url
@@ -366,11 +372,7 @@ pub(crate) struct StationRow {
 impl StationRow {
     /// The row of the station with this index.
     pub(crate) fn of(index: usize, station: &Station) -> StationRow {
-        let description = station.description.as_deref().unwrap_or("");
-        let (format, rate) = match description.split_once('|') {
-            Some((format, rate)) => (format.trim(), rate.trim()),
-            None => (description.trim(), ""),
-        };
+        let quality = station.quality();
         let container = match (&station.status, &station.container) {
             (Some(status), _) if status != "ok" => {
                 status.split(" (").next().unwrap_or(status).to_string()
@@ -383,8 +385,8 @@ impl StationRow {
             name: station.name.clone(),
             url: station.url.clone(),
             logo: station.logo.as_deref().map(local_logo),
-            format: format.to_string(),
-            rate: rate.to_string(),
+            format: quality.format().to_string(),
+            rate: quality.bitrate().to_string(),
             container,
             songs: station.track_info.clone(),
             kbps: station.kbps(),
@@ -424,10 +426,7 @@ mod tests {
         let view = View::of(&player, &Extras::default());
         assert_eq!(view.now.phase, "loading");
         assert_eq!(view.now.title.as_deref(), Some("Jazz"));
-        assert_eq!(
-            view.now.quality.as_deref(),
-            Some("24-bit/192 kHz | ~5580 kbps")
-        );
+        assert_eq!(view.now.quality.as_deref(), Some("24-bit/192 kHz"));
     }
 
     #[test]

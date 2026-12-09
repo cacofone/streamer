@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
-use crate::playlist::Station;
+use crate::playlist::{Quality, Station};
 use crate::stream::pcm::khz;
 use crate::stream::probe::{Container, ProbeOptions, StreamInfo, probe};
 use crate::stream::{StreamClient, StreamError};
@@ -106,8 +106,7 @@ pub(crate) fn new_description(info: &StreamInfo, old: Option<&str>) -> Option<St
         return None;
     }
     let old_rate = old
-        .and_then(|d| d.split_once('|'))
-        .map(|(_, rate)| rate.trim().to_string())
+        .map(|d| Quality::parse(d).bitrate().to_string())
         .filter(|r| !r.is_empty());
     let rate = old_rate.or_else(|| info.bitrate_kbps.map(|kbps| format!("~{kbps} kbps")));
     Some(match rate {

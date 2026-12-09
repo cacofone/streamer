@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::check::Checked;
 use crate::config::SavedState;
+use crate::playlist::Quality;
 use crate::renderer::Renderer;
 use crate::session::PcmSession;
 use crate::stream::TrackInfo;
@@ -176,7 +177,7 @@ pub struct Playing {
     /// The address (in the playlist) of the station that is loaded, when it is one of them.
     pub station_url: Option<String>,
     /// The audio quality from the playlist, such as `24-bit/192 kHz | ~5580 kbps`.
-    pub quality: Option<String>,
+    pub quality: Option<Quality>,
     /// What the stream is, from the playlist: `Ogg FLAC`, `FLAC`, ...
     pub container: Option<String>,
     /// Time into the track.
@@ -400,7 +401,7 @@ impl Player {
                 .and_then(|url| self.stations.iter().find(|s| s.url == url))
         {
             playing.title = Some(station.name.clone());
-            playing.quality = station.description.clone();
+            playing.quality = Some(station.quality()).filter(|q| !q.is_empty());
             playing.container = station.container.clone();
             playing.station_url = Some(station.url.clone());
         }

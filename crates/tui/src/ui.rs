@@ -36,14 +36,6 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     }
 }
 
-/// `24-bit/192 kHz | ~5580 kbps` as (`24-bit/192 kHz`, `~5580 kbps`).
-fn split_quality(description: &str) -> (&str, &str) {
-    match description.split_once('|') {
-        Some((format, rate)) => (format.trim(), rate.trim()),
-        None => (description.trim(), ""),
-    }
-}
-
 /// What the container column of a station says: what the stream is, or why it could not be
 /// checked.
 fn container_text(station: &streamer_core::playlist::Station) -> String {
@@ -110,16 +102,16 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     }
 
     // the columns are as wide as their widest entry; the name takes what is left over
-    let rows: Vec<(usize, &str, &str, &str, String, &str)> = visible
+    let rows: Vec<(usize, &str, String, String, String, &str)> = visible
         .iter()
         .map(|&i| {
             let station = &app.player.stations()[i];
-            let (format, rate) = split_quality(station.description.as_deref().unwrap_or(""));
+            let quality = station.quality();
             (
                 i,
                 station.name.as_str(),
-                format,
-                rate,
+                quality.format().to_string(),
+                quality.bitrate().to_string(),
                 container_text(station),
                 songs_text(station),
             )
@@ -159,7 +151,7 @@ fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
         .iter()
         .enumerate()
         .map(|(row, (i, name, format, rate, container, songs))| {
-            let (i, name, format, rate) = (*i, *name, *format, *rate);
+            let (i, name, format, rate) = (*i, *name, format.as_str(), rate.as_str());
             let station = &app.player.stations()[i];
             let playing = current == Some(station.url.as_str());
             let highlighted = selected == Some(row);
@@ -321,7 +313,9 @@ fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'st
         ));
         first = line;
         let station = app.player.stations().iter().find(|s| s.name == name);
-        quality = station.and_then(|s| s.description.clone());
+        quality = station
+            .map(|s| s.quality().to_string())
+            .filter(|q| !q.is_empty());
         container = station.and_then(|s| s.container.clone());
         // The address of the station is not shown: a stream that has to be converted is not
         // played from there, the renderer is given the relay's address instead, and showing one
@@ -367,7 +361,7 @@ fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'st
             line.push(Span::styled(time, dim));
         }
         first = line;
-        quality = p.quality.clone();
+        quality = p.quality.as_ref().map(|q| q.to_string());
         container = p.container.clone();
         // the address of the stream the renderer gets never changes and says nothing: the
         // station's own address is what the Stream row shows
@@ -921,6 +915,7 @@ mod tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
     use streamer_core::player::Playing;
+    use streamer_core::playlist::Quality;
     use streamer_core::playlist::Station;
 
     fn render(app: &mut App, width: u16, height: u16) -> String {
@@ -977,7 +972,7 @@ mod tests {
             title: Some("Jazz FM".to_string()),
             uri: Some("http://example.org/jazz".to_string()),
             position: Some("0:05:58".to_string()),
-            quality: Some("24-bit/96 kHz | ~320 kbps".to_string()),
+            quality: Some(Quality::parse("24-bit/96 kHz | ~320 kbps")),
             volume: Some(35),
             muted: Some(false),
             ..Playing::default()
@@ -1219,12 +1214,7 @@ mod tests {
     }
 
     #[test]
-    fn quality_is_split_and_text_is_cut_with_an_ellipsis() {
-        assert_eq!(
-            split_quality("24-bit/192 kHz | ~5580 kbps"),
-            ("24-bit/192 kHz", "~5580 kbps")
-        );
-        assert_eq!(split_quality("FLAC"), ("FLAC", ""));
+    fn text_is_cut_with_an_ellipsis() {
         assert_eq!(truncate("abcdef", 4), "abc…");
         assert_eq!(truncate("abc", 4), "abc");
     }
@@ -1419,7 +1409,7 @@ mod tests {
     fn the_top_block_has_three_spaces_of_padding_on_the_left() {
         let mut app = app();
         let mut playing = playing_jazz();
-        playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
+        playing.quality = Some(Quality::parse("24-bit/96 kHz | ~320 kbps"));
         playing.container = Some("Ogg FLAC".to_string());
         *app.player.playing_mut() = Some(playing);
         let cells = render_cells(&mut app, 100, 14);
@@ -1438,7 +1428,7 @@ mod tests {
     fn the_top_block_is_six_rows_high_with_no_blank_row_at_the_end() {
         let mut app = app();
         let mut playing = playing_jazz();
-        playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
+        playing.quality = Some(Quality::parse("24-bit/96 kHz | ~320 kbps"));
         *app.player.playing_mut() = Some(playing);
         let cells = render_cells(&mut app, 100, 14);
         // rows 0 to 5: border, state, quality, stream, track, border; the list begins right below
@@ -1462,7 +1452,7 @@ mod tests {
         let mut app = app();
         *app.player.playing_mut() = Some(Playing {
             state: TransportState::Playing,
-            quality: Some("16-bit/44.1 kHz".to_string()),
+            quality: Some(Quality::parse("16-bit/44.1 kHz")),
             uri: Some(url.clone()),
             ..Playing::default()
         });
@@ -1501,7 +1491,7 @@ mod tests {
     fn the_container_is_shown_next_to_the_quality() {
         let mut app = app();
         let mut playing = playing_jazz();
-        playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
+        playing.quality = Some(Quality::parse("24-bit/96 kHz | ~320 kbps"));
         playing.container = Some("Ogg FLAC".to_string());
         *app.player.playing_mut() = Some(playing);
         let cells = render_cells(&mut app, 100, 14);
@@ -1567,7 +1557,7 @@ mod tests {
         let mut old = playing_jazz();
         old.state = TransportState::Paused;
         old.title = Some("Old Station".to_string());
-        old.quality = Some("16-bit/44.1 kHz".to_string());
+        old.quality = Some(Quality::parse("16-bit/44.1 kHz"));
         *app.player.playing_mut() = Some(old);
         let screen = render(&mut app, 100, 14);
         assert!(screen.contains("Loading  Jazz FM"));
@@ -1591,7 +1581,7 @@ mod tests {
         let mut app = app();
         let mut playing = playing_jazz();
         playing.state = state;
-        playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
+        playing.quality = Some(Quality::parse("24-bit/96 kHz | ~320 kbps"));
         playing.container = Some("Ogg FLAC".to_string());
         playing.position = Some("0:05:58".to_string());
         *app.player.playing_mut() = Some(playing);
@@ -2008,7 +1998,7 @@ mod tests {
         // only the quality known
         let mut app = app_with(Playing {
             state: TransportState::Playing,
-            quality: Some("24-bit/96 kHz | ~320 kbps".to_string()),
+            quality: Some(Quality::parse("24-bit/96 kHz | ~320 kbps")),
             ..Playing::default()
         });
         assert_eq!(
@@ -2388,7 +2378,7 @@ mod tests {
     async fn the_volume_stays_on_the_quality_row_and_the_text_gives_way() {
         let mut app = streamed().await;
         if let Some(p) = app.player.playing_mut().as_mut() {
-            p.quality = Some("24-bit/192 kHz | ~3790 kbps".to_string());
+            p.quality = Some(Quality::parse("24-bit/192 kHz | ~3790 kbps"));
             p.container = Some("Ogg FLAC".to_string());
             p.volume = Some(35);
             p.muted = Some(false);
@@ -2610,7 +2600,7 @@ mod tests {
         let mut app = App::new(stations, None);
         app.list.selected = 104;
         let mut playing = playing_jazz();
-        playing.quality = Some("24-bit/96 kHz | ~320 kbps".to_string());
+        playing.quality = Some(Quality::parse("24-bit/96 kHz | ~320 kbps"));
         playing.volume = Some(50);
         playing.muted = Some(false);
         *app.player.playing_mut() = Some(playing);

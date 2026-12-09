@@ -547,7 +547,7 @@ async fn read_state(renderer: &Renderer, stations: &[Station]) -> Result<Playing
         title: known
             .map(|s| s.name.clone())
             .or(status.title.as_deref().and_then(crate::stream::clean_value)),
-        quality: known.and_then(|s| s.description.clone()),
+        quality: known.map(Station::quality).filter(|q| !q.is_empty()),
         container: known.and_then(|s| s.container.clone()),
         station_url: known.map(|s| s.url.clone()),
         track: Some(reported).filter(|t| !t.is_empty()),
@@ -1355,7 +1355,7 @@ mod tests {
             Some("http://example.org/jazz")
         );
         assert_eq!(
-            playing.quality.as_deref(),
+            playing.quality.map(|q| q.to_string()).as_deref(),
             Some("16-bit/44.1 kHz | ~900 kbps")
         );
         assert_eq!(playing.container.as_deref(), Some("Ogg FLAC"));

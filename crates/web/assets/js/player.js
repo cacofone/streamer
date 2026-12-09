@@ -86,7 +86,7 @@ function chevron() {
 /** What the station sends, what is sent to the speaker, and what happens in between: the
  * resolution is said once when it is the same on both sides. */
 function drawMeta(now) {
-  const format = spaced(now.quality ? now.quality.split("|")[0].trim() : "");
+  const format = spaced(now.quality || "");
   const source = [format, now.container].filter(Boolean).join(" · ");
   const sent = now.sent ? (now.sent.same ? "PCM" : `${now.sent.resolution} PCM`) : "";
   const path = now.path ? pathLabel(now.path) : "";

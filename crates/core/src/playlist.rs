@@ -15,6 +15,99 @@ pub(crate) const MAX_PLAYLIST_BYTES: usize = 1024 * 1024;
 pub(crate) const MAX_STATIONS: usize = 2000;
 const MAX_FIELD_CHARS: usize = 300;
 
+/// What a station says about its audio, from its description: `24-bit/192 kHz | ~5580 kbps`.
+///
+/// The playlist keeps this as one piece of text. It is read here, once, and nowhere else: the
+/// format on the left of the bar and the bit rate on the right, each as text (to show) and as a
+/// number (to sort and compare), when it is there.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Quality {
+    format: String,
+    bitrate: String,
+    bits: Option<u32>,
+    rate: Option<u32>,
+    kbps: Option<u32>,
+}
+
+impl Quality {
+    /// Reads a description. Anything is accepted: what is not understood is kept as text and has
+    /// no number.
+    pub fn parse(description: &str) -> Quality {
+        let (format, bitrate) = match description.split_once('|') {
+            Some((format, bitrate)) => (format.trim(), bitrate.trim()),
+            None => (description.trim(), ""),
+        };
+        let (bits, rate) = format.split_once('/').unwrap_or((format, ""));
+        let bits = bits
+            .trim()
+            .strip_suffix("-bit")
+            .and_then(|n| n.trim().parse().ok());
+        let rate = rate
+            .trim()
+            .strip_suffix("kHz")
+            .and_then(|n| n.trim().parse::<f64>().ok())
+            .map(|khz| (khz * 1000.0).round() as u32);
+        let kbps = bitrate
+            .trim_start_matches('~')
+            .strip_suffix("kbps")
+            .and_then(|n| n.trim().parse().ok());
+        Quality {
+            format: format.to_string(),
+            bitrate: bitrate.to_string(),
+            bits,
+            rate,
+            kbps,
+        }
+    }
+
+    /// The format as it is written: `24-bit/192 kHz`.
+    pub fn format(&self) -> &str {
+        &self.format
+    }
+
+    /// The bit rate as it is written: `~5580 kbps`. Empty when the description has none.
+    pub fn bitrate(&self) -> &str {
+        &self.bitrate
+    }
+
+    /// The bit depth, when the format says it.
+    pub fn bits(&self) -> Option<u32> {
+        self.bits
+    }
+
+    /// The sample rate in Hz, when the format says it.
+    pub fn rate(&self) -> Option<u32> {
+        self.rate
+    }
+
+    /// The bit rate in kilobits per second (`~5580 kbps`), when the description says it.
+    pub fn kbps(&self) -> Option<u32> {
+        self.kbps
+    }
+
+    /// Whether there is nothing to show.
+    pub fn is_empty(&self) -> bool {
+        self.format.is_empty() && self.bitrate.is_empty()
+    }
+
+    /// Whether the stream is better than CD quality: more than 16 bits, or more than 48 kHz.
+    pub fn is_hi_res(&self) -> bool {
+        self.bits.is_some_and(|bits| bits > 16) || self.rate.is_some_and(|hz| hz > 48_000)
+    }
+}
+
+/// The description as it is written: `24-bit/192 kHz | ~5580 kbps`, or just the format when
+/// there is no bit rate.
+impl std::fmt::Display for Quality {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.bitrate.is_empty() {
+            f.write_str(&self.format)
+        } else {
+            write!(f, "{} | {}", self.format, self.bitrate)
+        }
+    }
+}
+
 /// One radio station.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct Station {
@@ -268,10 +361,10 @@ pub fn sorted(
             )),
             SortBy::Format => station.container.as_ref().map(|c| (0, c.to_lowercase())),
             SortBy::Quality => {
-                let (bits, rate) = station.format_parts();
-                bits.map(|bits| {
+                let quality = station.quality();
+                quality.bits().map(|bits| {
                     (
-                        u64::from(bits) * 1_000_000 + rate.map_or(0, |hz| hz as u64),
+                        u64::from(bits) * 1_000_000 + quality.rate().map_or(0, u64::from),
                         String::new(),
                     )
                 })
@@ -309,49 +402,29 @@ pub fn featured(stations: &[Station]) -> Option<usize> {
 }
 
 impl Station {
-    /// The audio format from the description (`24-bit/192 kHz | ~5580 kbps`): bits and rate in
-    /// Hz, each when it is there.
-    fn format_parts(&self) -> (Option<u32>, Option<f64>) {
-        let Some(description) = &self.description else {
-            return (None, None);
-        };
-        let format = description.split('|').next().unwrap_or("");
-        let (bits, rate) = format.split_once('/').unwrap_or((format, ""));
-        let bits = bits
-            .trim()
-            .strip_suffix("-bit")
-            .and_then(|n| n.trim().parse().ok());
-        let rate = rate
-            .trim()
-            .strip_suffix("kHz")
-            .and_then(|n| n.trim().parse::<f64>().ok())
-            .map(|khz| khz * 1000.0);
-        (bits, rate)
+    /// What the description says about the audio.
+    pub fn quality(&self) -> Quality {
+        Quality::parse(self.description.as_deref().unwrap_or(""))
     }
 
     /// The bit depth of the stream, from the description.
     pub fn bit_depth(&self) -> Option<u32> {
-        self.format_parts().0
+        self.quality().bits()
     }
 
     /// The sample rate in Hz, from the description.
     pub fn sample_rate(&self) -> Option<u32> {
-        self.format_parts().1.map(|hz| hz.round() as u32)
+        self.quality().rate()
     }
 
     /// The bit rate in kilobits per second, from the description (`~5580 kbps`).
     pub fn kbps(&self) -> Option<u32> {
-        let description = self.description.as_deref()?;
-        let rate = description.split('|').nth(1)?.trim();
-        rate.trim_start_matches('~')
-            .strip_suffix("kbps")
-            .and_then(|n| n.trim().parse().ok())
+        self.quality().kbps()
     }
 
     /// Whether the stream is better than CD quality: more than 16 bits, or more than 48 kHz.
     pub fn is_hi_res(&self) -> bool {
-        let (bits, rate) = self.format_parts();
-        bits.is_some_and(|bits| bits > 16) || rate.is_some_and(|hz| hz > 48_000.0)
+        self.quality().is_hi_res()
     }
 }
 
@@ -602,6 +675,29 @@ http://example.org/noinfo\n";
             description: Some(description.to_string()),
             ..Station::default()
         }
+    }
+
+    #[test]
+    fn a_description_is_read_into_its_format_and_bit_rate() {
+        let q = Quality::parse("24-bit/192 kHz | ~5580 kbps");
+        assert_eq!((q.format(), q.bitrate()), ("24-bit/192 kHz", "~5580 kbps"));
+        assert_eq!(
+            (q.bits(), q.rate(), q.kbps()),
+            (Some(24), Some(192_000), Some(5580))
+        );
+        assert_eq!(q.to_string(), "24-bit/192 kHz | ~5580 kbps");
+        // no bit rate: only the format
+        let bare = Quality::parse("16-bit/44.1 kHz");
+        assert_eq!(
+            (bare.rate(), bare.kbps(), bare.bitrate()),
+            (Some(44_100), None, "")
+        );
+        assert_eq!(bare.to_string(), "16-bit/44.1 kHz");
+        // what is not understood is kept as text, without a number
+        let odd = Quality::parse(" FLAC ");
+        assert_eq!((odd.format(), odd.bits(), odd.rate()), ("FLAC", None, None));
+        assert!(Quality::parse("").is_empty());
+        assert!(!odd.is_empty());
     }
 
     #[test]

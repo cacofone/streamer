@@ -62,11 +62,12 @@ When a new module is added, it goes in a layer in `tests/layers.rs`; the test fa
 - A test that needs a device uses `testkit`; no test needs a real one, and none touches the network outside the computer.
 - A test that names a product or a station says `Speaker` and `Example Radio`: the code does not know brands, and its tests do not either.
 
+## Errors
+
+Where the code decides something from a failure, the failure is a type (`PlayError`, `ControlError`, `StreamError`, ...). At the edge, where an error becomes something a person reads (`Msg`, `Event`), it is text. That is on purpose: if a front end ever needs to react to the kind, the kind goes into the message then, not before.
+
 ## Known weak spots
 
-These are decided and not yet done, in the order they matter:
+None are open. When one is found, it goes here in the order it matters.
 
-1. Some errors are plain strings; they should be types.
-2. A station's quality is kept as text (`24-bit/96 kHz | ~900 kbps`) and read back with string splitting in `playlist.rs`, the TUI and the page; it should be parsed once, into a type.
-
-Done: what a renderer is learned to take is `formats::FormatCaps`, owned by the player. The text of a resolution is `OutputFormat::resolution` (the playlist's form), its `Display` (the screen's form) and `khz`; no front end builds its own.
+Done: what a renderer is learned to take is `formats::FormatCaps`, owned by the player. The text of a resolution is `OutputFormat::resolution` (the playlist's form), its `Display` (the screen's form) and `khz`; no front end builds its own. What a station says about its audio is `playlist::Quality`, read once from the description (`Station::quality`); front ends take its parts and parse nothing.

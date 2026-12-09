@@ -181,13 +181,8 @@ fn table<O: Write>(checked: &[Checked], out: &mut O) -> Result<(), CliError> {
         let row = match &c.result {
             Ok(info) => {
                 let quality = quality(info);
-                let old = c
-                    .station
-                    .description
-                    .as_deref()
-                    .and_then(|d| d.split('|').next())
-                    .map(str::trim)
-                    .unwrap_or("");
+                let old_quality = c.station.quality();
+                let old = old_quality.format();
                 let result = if old.is_empty() || quality.is_empty() || old == quality {
                     "ok".to_string()
                 } else {

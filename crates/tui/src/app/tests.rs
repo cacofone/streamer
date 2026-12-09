@@ -7,6 +7,7 @@ use streamer_core::config::SavedState;
 use streamer_core::player::{
     Action, Done, Failure, PauseAction, Playback, Playing, Search, SwitchFailure,
 };
+use streamer_core::playlist::Quality;
 use streamer_core::renderer::Renderer;
 use streamer_core::session::PcmSession;
 use streamer_core::stream::TrackInfo;
@@ -1448,7 +1449,7 @@ fn status_of(state: TransportState, uri: &str, volume: u8) -> Msg {
 #[test]
 fn what_the_renderer_reports_does_not_change_the_top_block_while_a_station_loads_behind() {
     let mut app = playing_station("Jazz");
-    app.player.playing_mut().as_mut().unwrap().quality = Some("16-bit/44.1 kHz".to_string());
+    app.player.playing_mut().as_mut().unwrap().quality = Some(Quality::parse("16-bit/44.1 kHz"));
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     // the renderer already reports the new address, which is not known yet, and a state
@@ -1460,7 +1461,10 @@ fn what_the_renderer_reports_does_not_change_the_top_block_while_a_station_loads
     ));
     let shown = app.player.playing().unwrap();
     assert_eq!(shown.state, TransportState::Playing);
-    assert_eq!(shown.quality.as_deref(), Some("16-bit/44.1 kHz"));
+    assert_eq!(
+        shown.quality.as_ref().map(|q| q.to_string()).as_deref(),
+        Some("16-bit/44.1 kHz")
+    );
     assert!(
         shown.station_url.is_some(),
         "the station that plays is still marked"
