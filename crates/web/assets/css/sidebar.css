@@ -1,0 +1,36 @@
+/* ---------- sidebar ---------- */
+.side {
+  display: flex; flex-direction: column; gap: var(--sp-6); overflow-y: auto;
+  padding: var(--sp-4) var(--sp-3); background: var(--surface); border-right: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); font-size: 1.15rem; font-weight: 700; letter-spacing: .01em; }
+.brand .icon-btn { margin-left: auto; }
+/* the wordmark: lowercase, as in the logo, in the font that matches the mark's round shapes */
+.brand-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: 600; letter-spacing: .02em; text-transform: lowercase; }
+.brand .logo { width: 34px; height: 34px; flex: none; color: var(--accent); }
+.group { display: flex; flex-direction: column; gap: var(--sp-1); }
+.group.grow { flex: 1; min-height: 0; }
+.group h2 { font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); padding: 0 var(--sp-3) var(--sp-1); }
+.group-head { display: flex; align-items: center; justify-content: space-between; }
+.group-head .icon-btn { width: 28px; height: 28px; }
+/* one line of a fixed height, so a message that comes and goes does not move what is below it */
+.hint { font-size: 12px; line-height: 16px; height: 20px; color: var(--muted); padding: 0 var(--sp-3) var(--sp-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav {
+  display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md);
+  color: var(--muted); font-weight: 600; text-align: left;
+}
+.nav span:nth-child(2) { flex: 1; }
+.nav:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.nav.active { background: var(--surface-3); color: var(--text); }
+.nav .count { font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.speakers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.speaker {
+  display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md); text-align: left;
+}
+.speaker:hover { background: var(--surface-2); }
+.speaker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+.speaker.active { background: var(--surface-3); }
+.speaker.active .dot { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+.speaker .names { min-width: 0; display: flex; flex-direction: column; }
+.speaker .names b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.speaker .names small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

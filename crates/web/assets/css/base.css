@@ -1,0 +1,82 @@
+/* Plus Jakarta Sans SemiBold (SIL Open Font License 1.1, see OFL-plus-jakarta-sans.txt), served by this app: the page loads
+   nothing from another site. Only the wordmark uses it. */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("../plus-jakarta-sans-600.woff2") format("woff2");
+}
+/* A small design system of its own: tokens, then the layout (sidebar, content, the player bar that
+   stays at the bottom), then the parts. No external library, so the page works with no internet.
+   The colours, the border, the radius and the font are the ones of cacofone.com. */
+
+:root {
+  color-scheme: dark;
+  --bg: #17130f;
+  --surface: #211b16;
+  --surface-2: #2a231d;
+  --surface-3: #352c25;
+  --line: #3a3029;
+  --text: #f1e9e1;
+  --muted: #a99d92;
+  --accent: #e48a5c;
+  --accent-soft: #3a2619;
+  --accent-ink: #17130f;
+  /* the colour of the play buttons: the brown of the site's light theme */
+  --brand: #b4532a;
+  --brand-glow: #e48a5c;
+  --brand-ink: #fff4ec;
+  --inner-glow: inset 0 0 14px 2px color-mix(in srgb, var(--brand-glow) 80%, transparent);
+  --warn: #e6b94f;
+  --bad: #ef7b72;
+  --radius: 14px;      /* cards, callouts, list header */
+  --radius-md: 10px;   /* artwork, rows, toast */
+  --radius-sm: 8px;    /* small parts: the logo tile, the key hint, the focus outline */
+  /* every pill (search, buttons, switches) has this height and this rounding */
+  --pill-h: 42px;
+  --pill-radius: 999px;
+  --fade: .4s;         /* hover and fade effects; progress changes stay quicker */
+  /* spacing scale: gaps, padding and margins take their values from here (2px is for hairlines) */
+  --sp-0: 2px; --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px;
+  --gutter: var(--sp-6);     /* the left and right edge of the head, the content and the player bar */
+  --row-inset: 13px;         /* a row's padding (12px) and its 1px border: the list header lines up with the rows */
+  --pill-bg: color-mix(in srgb, var(--surface) 80%, transparent);
+  --side: 250px;
+  --player: 100px;
+  --bar-dp: 1px; --bar-w: 3; --bar-gap: 4;  /* the equaliser bars, in device pixels; app.js sets them for the screen */
+  /* the shadow of what floats above the page: the menu button and the message pill */
+  --shadow-float: 0 4px 14px rgb(0 0 0 / .35);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* the page sets data-theme to light or dark: from the choice, or from the system when it is on System */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fbf7f2;
+  --surface: #ffffff;
+  --surface-2: #f6efe8;
+  --surface-3: #ece2d8;
+  --line: #e7ddd3;
+  --text: #2a2420;
+  --muted: #6b625b;
+  --accent: #b4532a;
+  --accent-soft: #f3e4da;
+  --accent-ink: #ffffff;
+  --warn: #8f6200;
+  --bad: #b3372f;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+/* what shows below the page (the strip above the system navigation bar of a phone, when the page does not
+   reach it) is the colour of the player bar, which ends the page, so that the bar seems to go on */
+html { -webkit-tap-highlight-color: transparent; background: var(--surface); }
+body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden; }
+svg { width: 20px; height: 20px; flex: none; }
+h1, h2, h3, p { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+.muted { color: var(--muted); }

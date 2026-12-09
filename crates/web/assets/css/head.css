@@ -1,0 +1,59 @@
+/* ---------- head: the featured station and the search ---------- */
+.main { position: relative; }
+.glow {
+  --hue: 220; position: absolute; inset: 0 0 auto 0; height: 380px; pointer-events: none;
+  background:
+    radial-gradient(60% 100% at 18% 0%, hsl(var(--hue) 55% 30% / .55), transparent 70%),
+    radial-gradient(50% 90% at 85% 0%, hsl(calc(var(--hue) + 70) 50% 28% / .35), transparent 70%);
+}
+.head { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-6); padding: var(--sp-4) var(--gutter) 0; }
+.hero { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+.hero-art { width: 132px; flex: none; border-radius: var(--radius-md); }
+.hero-art .initials { font-size: 40px; }
+.hero-text { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.eyebrow { color: var(--muted); font-size: 14px; }
+.hero h2 { font-size: 26px; letter-spacing: -.02em; line-height: 1.15; }
+.hero-sub { color: var(--muted); margin-bottom: var(--sp-2); }
+.tools { flex: 1; min-width: 0; max-width: 640px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-4); }
+.tools-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; }
+.search {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4); height: var(--pill-h);
+  background: var(--pill-bg); border: 1px solid var(--line); border-radius: var(--pill-radius); color: var(--muted);
+}
+.search:focus-within { border-color: var(--accent); color: var(--text); }
+.search input { flex: 1; min-width: 0; height: 100%; font: inherit; color: var(--text); background: none; border: 0; outline: 0; }
+.search input::-webkit-search-cancel-button { display: none; }
+kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--sp-0) var(--sp-2); }
+.search:focus-within kbd { display: none; }
+.pill-btn {
+  display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--pill-h); padding: 0 var(--sp-4); border-radius: var(--pill-radius); white-space: nowrap; font-weight: 600;
+  background: var(--pill-bg); border: 1px solid var(--line);
+}
+.pill-btn:hover:not(:disabled) { border-color: var(--muted); }
+.pill-btn.solid { align-self: flex-start; color: var(--brand-ink); border-color: transparent; background: var(--brand); transition: box-shadow .25s ease; }
+.pill-btn.solid:hover:not(:disabled) { box-shadow: var(--inner-glow); }
+.pill-btn svg { width: 16px; height: 16px; }
+/* the theme switch in the sidebar: three equal buttons, each with its icon and word */
+.seg.theme button { flex: 1; width: auto; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); font-size: 12px; }
+.seg.theme svg { width: 14px; height: 14px; }
+.seg { display: flex; padding: var(--sp-1); border-radius: var(--pill-radius); background: var(--pill-bg); border: 1px solid var(--line); }
+.seg button { display: grid; place-items: center; width: 38px; height: calc(var(--pill-h) - 10px); border-radius: var(--pill-radius); color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.content { position: relative; padding: var(--sp-1) var(--gutter) var(--sp-8); }
+.heading { display: flex; align-items: baseline; gap: var(--sp-3); margin: var(--sp-4) 0; }
+.heading h1 { font-size: 28px; letter-spacing: -.02em; }
+.no-results { color: var(--muted); padding: var(--sp-8) 0; text-align: center; }
+
+.callout {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4);
+  margin: var(--sp-2) 0 var(--sp-4); padding: var(--sp-4); border-radius: var(--radius);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 22%, var(--surface)), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.callout p { color: var(--muted); margin-top: var(--sp-0); }
+.pick-list { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.pick-list button {
+  display: flex; align-items: center; gap: var(--sp-2); min-height: var(--pill-h); padding: 0 var(--sp-4); border-radius: var(--pill-radius); font-weight: 600;
+  background: var(--pill-bg); border: 1px solid var(--line);
+}
+.pick-list button:hover { border-color: var(--muted); }

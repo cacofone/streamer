@@ -1,0 +1,35 @@
+/* ---------- layout ---------- */
+.shell {
+  display: grid; height: 100%;
+  grid-template-columns: var(--side) 1fr;
+  grid-template-rows: 1fr var(--player);
+  grid-template-areas: "side main" "player player";
+}
+.side { grid-area: side; }
+.main { grid-area: main; min-width: 0; overflow-y: auto; scroll-padding-top: 80px; }
+.player { grid-area: player; }
+/* on a wide screen the sidebar and the player are cards over the page, as the player is on a phone: inset from the
+   edges, rounded, with the thin border and no shadow (flat), so they stand apart from the page */
+@media (min-width: 761px) {
+  .shell { grid-template-rows: 1fr auto; }
+  /* test: the sidebar is a full-height column again, with only its right border; the player is a card beside it */
+  .side { grid-row: 1 / -1; margin: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0; }
+  .player { grid-column: 2; margin: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius); }
+  .main { grid-row: 1 / -1; }
+  /* the player floats over the bottom of the list, as on a phone: no strip of its own under the list, so the rows
+     scroll behind it and the page shows round it. The list ends with room, so the last row can scroll clear. */
+  .player { z-index: 5; }
+  .main .content { padding-bottom: calc(var(--sp-8) + 130px); }
+  /* the logo stands at the top, level with the top of the play button; the lines of text stay at the bottom, in line
+     with the buffer and the volume */
+  .player .np { align-self: stretch; align-items: flex-start; }
+  .player .np-text { align-self: flex-end; }
+  /* the controls take the full height too, with the buttons at the top and the buffer at the bottom, so the top of the
+     play button and the top of the logo are the same line whatever the text beside the logo needs */
+  .player .center { align-self: stretch; justify-content: space-between; }
+  /* the same space, 16 px, on every side of what the bar holds, and the logo is as tall as the bar's content: a square
+     with that space above, below and to the left of it */
+  .shell .player { padding: var(--sp-4); }
+  .player .np-art { align-self: stretch; width: auto; height: auto; aspect-ratio: 1 / 1; }
+  .player .np-art .initials { font-size: 26px; }
+}

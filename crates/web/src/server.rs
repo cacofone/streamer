@@ -19,8 +19,36 @@ use crate::engine::Request;
 use crate::view::{StationRow, View};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
-const APP_JS: &str = include_str!("../assets/app.js");
-const STYLE_CSS: &str = include_str!("../assets/style.css");
+
+/// The stylesheet, in parts. The page links them in this order, which is the order of the cascade.
+const STYLES: &[(&str, &str)] = &[
+    ("base", include_str!("../assets/css/base.css")),
+    ("layout", include_str!("../assets/css/layout.css")),
+    ("sidebar", include_str!("../assets/css/sidebar.css")),
+    ("head", include_str!("../assets/css/head.css")),
+    ("cards", include_str!("../assets/css/cards.css")),
+    ("player", include_str!("../assets/css/player.css")),
+    ("message", include_str!("../assets/css/message.css")),
+    (
+        "small-screens",
+        include_str!("../assets/css/small-screens.css"),
+    ),
+    ("sheet", include_str!("../assets/css/sheet.css")),
+];
+/// The script, in parts. The page loads them in this order, and they share one scope.
+const SCRIPTS: &[(&str, &str)] = &[
+    ("state", include_str!("../assets/js/state.js")),
+    ("connect", include_str!("../assets/js/connect.js")),
+    ("speakers", include_str!("../assets/js/speakers.js")),
+    ("player", include_str!("../assets/js/player.js")),
+    ("stations", include_str!("../assets/js/stations.js")),
+    ("side", include_str!("../assets/js/side.js")),
+    ("volume", include_str!("../assets/js/volume.js")),
+    ("sheet", include_str!("../assets/js/sheet.js")),
+    ("bars", include_str!("../assets/js/bars.js")),
+    ("theme", include_str!("../assets/js/theme.js")),
+    ("main", include_str!("../assets/js/main.js")),
+];
 const LOGO_SVG: &str = include_str!("../assets/logo.svg");
 const FAVICON_SVG: &str = include_str!("../assets/favicon.svg");
 const FAVICON_ICO: &[u8] = include_bytes!("../assets/favicon.ico");
@@ -52,14 +80,8 @@ pub fn router(shared: Shared) -> Router {
             "/",
             get(|| async { page(INDEX_HTML, "text/html; charset=utf-8") }),
         )
-        .route(
-            "/app.js",
-            get(|| async { page(APP_JS, "text/javascript; charset=utf-8") }),
-        )
-        .route(
-            "/style.css",
-            get(|| async { page(STYLE_CSS, "text/css; charset=utf-8") }),
-        )
+        .route("/css/{name}", get(style))
+        .route("/js/{name}", get(script))
         .route(
             "/logo.svg",
             get(|| async { page(LOGO_SVG, "image/svg+xml") }),
@@ -134,6 +156,31 @@ fn page(body: &'static str, kind: &'static str) -> Response {
         body,
     )
         .into_response()
+}
+
+/// A part of the stylesheet, by name.
+async fn style(Path(name): Path<String>) -> Response {
+    part(STYLES, &name, ".css", "text/css; charset=utf-8")
+}
+
+/// A part of the script, by name.
+async fn script(Path(name): Path<String>) -> Response {
+    part(SCRIPTS, &name, ".js", "text/javascript; charset=utf-8")
+}
+
+fn part(
+    parts: &'static [(&'static str, &'static str)],
+    name: &str,
+    extension: &str,
+    kind: &'static str,
+) -> Response {
+    match name
+        .strip_suffix(extension)
+        .and_then(|stem| parts.iter().find(|(known, _)| *known == stem))
+    {
+        Some((_, body)) => page(body, kind),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// A logo from the folder of logos. Only the names that `streamer_core::logos::file_name` makes are served.
@@ -280,6 +327,47 @@ mod tests {
             url: format!("http://example.org/{name}"),
             ..Station::default()
         }
+    }
+
+    /// The page and its parts agree: every file it links is served, and every part that is served is linked, in
+    /// the order of the tables (the order of the cascade, and of the scripts).
+    #[tokio::test]
+    async fn the_page_links_every_part_and_each_is_served() {
+        let links = |attribute: &str, folder: &str, extension: &str| -> Vec<String> {
+            INDEX_HTML
+                .split(&format!("{attribute}=\"{folder}/"))
+                .skip(1)
+                .map(|rest| rest.split(extension).next().unwrap().to_string())
+                .collect()
+        };
+        let styles: Vec<&str> = STYLES.iter().map(|(name, _)| *name).collect();
+        let scripts: Vec<&str> = SCRIPTS.iter().map(|(name, _)| *name).collect();
+        assert_eq!(links("href", "css", ".css"), styles);
+        assert_eq!(links("src", "js", ".js"), scripts);
+        let (app, _requests) = app();
+        for (folder, extension, names) in [("css", "css", styles), ("js", "js", scripts)] {
+            for name in names {
+                let response = app
+                    .clone()
+                    .oneshot(
+                        HttpRequest::get(format!("/{folder}/{name}.{extension}"))
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), StatusCode::OK, "{folder}/{name}");
+            }
+        }
+        let missing = app
+            .oneshot(
+                HttpRequest::get("/js/nothing.js")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
     }
 
     fn app() -> (Router, mpsc::Receiver<Request>) {
