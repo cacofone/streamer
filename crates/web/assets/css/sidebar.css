@@ -30,10 +30,10 @@
 .speaker:hover { background: var(--surface-2); }
 .speaker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .speaker.active { background: var(--surface-3); }
-/* what a speaker was found to take at most, under its name, with the button that forgets it */
-.limit { white-space: nowrap; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-2) var(--sp-8); font-size: var(--fs-sm); color: var(--warn); }
-.limit button { color: var(--accent); font-size: var(--fs-sm); font-weight: var(--fw-semibold); padding: var(--sp-0) var(--sp-2); border-radius: var(--radius-sm); }
-.limit button:hover { background: var(--surface-2); }
+/* the best format a speaker is sent, under its name: the colour is the warning colour when a limit is set */
+.limit { white-space: nowrap; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-2) var(--sp-8); font-size: var(--fs-sm); color: var(--muted); }
+.limit.set { color: var(--warn); }
+.limit select { color: inherit; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; padding: var(--sp-0) var(--sp-2); }
 .speaker.active .dot { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
 .speaker .names { min-width: 0; display: flex; flex-direction: column; }
 .speaker .names b { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

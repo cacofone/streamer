@@ -94,16 +94,16 @@ impl FormatCaps {
         self.known().by_uuid.get(uuid).and_then(|l| l.cap)
     }
 
-    /// Forgets the limit that was found for a renderer: the next start tries the best format
-    /// again. It is part of what [`FormatCaps::take_changed`] reports.
-    pub(crate) fn forget(&self, uuid: &str) {
+    /// Sets the limit of a renderer to what a person chose, whatever was found before: `None`
+    /// goes back to trying the best format (and finding the limit out again). It is part of what
+    /// [`FormatCaps::take_changed`] reports, when it is a change.
+    pub(crate) fn set_limit(&self, uuid: &str, cap: Option<OutputFormat>) {
         let mut known = self.known();
-        if let Some(old) = known.by_uuid.get(uuid).copied()
-            && old.cap.is_some()
-        {
+        let old = known.by_uuid.get(uuid).copied().unwrap_or_default();
+        if old.cap != cap {
             known
                 .by_uuid
-                .insert(uuid.to_string(), Learned { cap: None, ..old });
+                .insert(uuid.to_string(), Learned { cap, ..old });
             known.mark_changed(uuid);
         }
     }
@@ -189,7 +189,7 @@ mod tests {
     const UUID: &str = "renderer-1";
 
     #[test]
-    fn a_limit_that_was_found_can_be_forgotten_and_the_file_is_told() {
+    fn a_limit_can_be_cleared_and_the_file_is_told() {
         let caps = FormatCaps::new();
         let limit = OutputFormat {
             rate: 48_000,
@@ -198,13 +198,33 @@ mod tests {
         caps.learn_cap(UUID, limit);
         assert_eq!(caps.limit(UUID), Some(limit));
         caps.take_changed();
-        caps.forget(UUID);
+        caps.set_limit(UUID, None);
         assert_eq!(caps.limit(UUID), None);
         assert_eq!(step_for(caps.limit(UUID)), 0);
         assert_eq!(caps.take_changed(), vec![(UUID.to_string(), None, true)]);
         // nothing is written when there was no limit
-        caps.forget(UUID);
+        caps.set_limit(UUID, None);
         assert!(caps.take_changed().is_empty());
+    }
+
+    #[test]
+    fn a_limit_that_is_chosen_replaces_what_was_found_and_is_learned_down_from_there() {
+        let caps = FormatCaps::new();
+        let at = |rate, bits| OutputFormat { rate, bits };
+        caps.learn_cap(UUID, at(48_000, 24));
+        caps.take_changed();
+        // a person can raise it as well as lower it
+        caps.set_limit(UUID, Some(at(96_000, 24)));
+        assert_eq!(caps.limit(UUID), Some(at(96_000, 24)));
+        assert_eq!(
+            caps.take_changed(),
+            vec![(UUID.to_string(), Some(at(96_000, 24)), true)]
+        );
+        // the same choice again changes nothing
+        caps.set_limit(UUID, Some(at(96_000, 24)));
+        assert!(caps.take_changed().is_empty());
+        // a renderer that then refuses more is found out as before
+        assert_eq!(caps.learn_cap(UUID, at(48_000, 24)), at(48_000, 24));
     }
 
     #[test]

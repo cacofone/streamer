@@ -5,6 +5,7 @@ use serde::Serialize;
 use streamer_core::player::{Incoming, PauseAction, Player, Search, SignalPath};
 use streamer_core::playlist::Station;
 use streamer_core::stream::live::LiveStatus;
+use streamer_core::stream::pcm::OutputFormat;
 use streamer_core::upnp::TransportState;
 
 /// Where the page asks for a logo: this server, never the site the playlist names.
@@ -18,6 +19,9 @@ fn local_logo(url: &str) -> String {
 pub(crate) struct View {
     /// The renderers that were found.
     pub renderers: Vec<RendererRow>,
+    /// The formats a speaker can be limited to, best first, such as `24-bit / 192 kHz`. The page
+    /// sends the place in this list.
+    pub formats: Vec<String>,
     /// Where the search for renderers is: `connecting`, `scanning`, `merging` or `idle`.
     pub search: &'static str,
     /// The renderer that is waited for at its saved address, while `search` is `connecting`.
@@ -190,6 +194,10 @@ impl View {
             Search::Idle => ("idle", None),
         };
         View {
+            formats: OutputFormat::ladder()
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             renderers: player
                 .renderers()
                 .iter()

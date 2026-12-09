@@ -238,11 +238,16 @@ impl Player {
             .and_then(|r| self.format_caps.limit(&r.uuid))
     }
 
-    /// Forgets the limit that was found for the renderer with this index: the next station that is
-    /// started is sent in the best format again, and the file is told when the player saves.
-    pub fn reset_format_limit(&mut self, index: usize) {
+    /// Sets the best format that is sent to the renderer with this index, from the next station
+    /// that is started on: `None` is the best there is (a renderer that does not take it is
+    /// found out as before). The file is told when the player saves.
+    pub fn set_format_limit(
+        &mut self,
+        index: usize,
+        limit: Option<crate::stream::pcm::OutputFormat>,
+    ) {
         if let Some(renderer) = self.renderers.get(index) {
-            self.format_caps.forget(&renderer.uuid);
+            self.format_caps.set_limit(&renderer.uuid, limit);
         }
     }
 

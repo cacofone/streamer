@@ -128,7 +128,7 @@ pub(crate) fn router(shared: Shared) -> Router {
         .route("/api/check/{index}", post(check))
         .route("/api/renderers/search", simple(Request::SearchAgain))
         .route("/api/renderers/list", simple(Request::ListRenderers))
-        .route("/api/renderers/{index}/limit/reset", post(reset_limit))
+        .route("/api/renderers/{index}/limit/{step}", post(set_limit))
         .route("/api/renderers/{index}", post(choose))
         .with_state(shared)
 }
@@ -300,12 +300,20 @@ async fn choose(
     send(shared, headers, Request::ChooseRenderer(index)).await
 }
 
-async fn reset_limit(
+/// `step` is a place on the ladder of formats, or `auto` for the best there is.
+async fn set_limit(
     State(shared): State<Shared>,
     headers: HeaderMap,
-    Path(index): Path<usize>,
+    Path((index, step)): Path<(usize, String)>,
 ) -> StatusCode {
-    send(shared, headers, Request::ResetFormatLimit(index)).await
+    let step = match step.as_str() {
+        "auto" => None,
+        number => match number.parse() {
+            Ok(step) => Some(step),
+            Err(_) => return StatusCode::BAD_REQUEST,
+        },
+    };
+    send(shared, headers, Request::SetFormatLimit(index, step)).await
 }
 
 /// Hands a request to the player's loop. What comes of it shows in the state.
@@ -575,6 +583,43 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(received.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn the_format_a_speaker_is_limited_to_is_a_step_or_auto() {
+        let (app, mut received) = app();
+        let post = |path: &'static str| {
+            HttpRequest::post(path)
+                .header(REQUEST_HEADER, "1")
+                .body(Body::empty())
+                .unwrap()
+        };
+        let reply = app
+            .clone()
+            .oneshot(post("/api/renderers/2/limit/3"))
+            .await
+            .unwrap();
+        assert_eq!(reply.status(), StatusCode::ACCEPTED);
+        assert_eq!(
+            received.recv().await,
+            Some(Request::SetFormatLimit(2, Some(3)))
+        );
+        let reply = app
+            .clone()
+            .oneshot(post("/api/renderers/0/limit/auto"))
+            .await
+            .unwrap();
+        assert_eq!(reply.status(), StatusCode::ACCEPTED);
+        assert_eq!(
+            received.recv().await,
+            Some(Request::SetFormatLimit(0, None))
+        );
+        let reply = app
+            .oneshot(post("/api/renderers/0/limit/loud"))
+            .await
+            .unwrap();
+        assert_eq!(reply.status(), StatusCode::BAD_REQUEST);
         assert!(received.try_recv().is_err());
     }
 }

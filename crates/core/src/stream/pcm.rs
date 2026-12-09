@@ -38,6 +38,11 @@ impl OutputFormat {
         bits: 24,
     };
 
+    /// The formats a renderer can be limited to, best first. The best is no limit at all.
+    pub fn ladder() -> &'static [OutputFormat] {
+        &OutputFormat::LADDER
+    }
+
     /// The formats to step down through, best first, for a renderer that cannot take the one
     /// before.
     pub(crate) const LADDER: [OutputFormat; 5] = [

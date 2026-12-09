@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use streamer_core::player::{Command, Effects, Event, Player};
+use streamer_core::stream::pcm::OutputFormat;
 use tokio::sync::{mpsc, watch};
 
 use crate::notice::{event_text, is_echo};
@@ -34,8 +35,9 @@ pub(crate) enum Request {
     ListRenderers,
     /// Control the renderer with this index.
     ChooseRenderer(usize),
-    /// Forget the limit that was found for the renderer with this index.
-    ResetFormatLimit(usize),
+    /// Send the renderer with this index at most the format at this step of the ladder
+    /// ([`OutputFormat::ladder`]); `None` is the best there is.
+    SetFormatLimit(usize, Option<usize>),
 }
 
 impl Request {
@@ -54,8 +56,11 @@ impl Request {
             Request::SearchAgain => player.search_again(),
             Request::ListRenderers => player.list_renderers(),
             Request::ChooseRenderer(index) => player.choose_renderer(index),
-            Request::ResetFormatLimit(index) => {
-                player.reset_format_limit(index);
+            Request::SetFormatLimit(index, step) => {
+                let ladder = OutputFormat::ladder();
+                // the best step is no limit: a renderer that cannot take it is found out as before
+                let limit = step.filter(|&s| s > 0).and_then(|s| ladder.get(s).copied());
+                player.set_format_limit(index, limit);
                 Vec::new()
             }
         }
