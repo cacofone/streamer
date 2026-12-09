@@ -161,6 +161,13 @@ function drawPlayer() {
   else if (now.phase === "state") [word, kind] = [now.state || "", now.state || ""];
   byId("state").textContent = word;
   byId("state").className = `state ${kind}`;
+  // on a phone the state has no row of its own: it is said under the title when it is not simply "playing"
+  if (window.matchMedia("(max-width: 760px)").matches && kind && kind !== "playing" && !now.next) {
+    const sub = byId("subtitle");
+    const said = word.charAt(0).toUpperCase() + word.slice(1);
+    const filling = (kind === "loading" || kind === "resuming") && now.buffer != null ? `${now.buffer}%` : "";
+    sub.textContent = [said, filling, sub.textContent].filter(Boolean).join(" · ");
+  }
   byId("pause").firstElementChild.firstElementChild.setAttribute(
     "href",
     now.pause_action === "pause" ? "#i-pause" : "#i-play",
@@ -588,6 +595,14 @@ function wire() {
   byId("hero-play").addEventListener("click", () => featured && send(`/api/play/${featured.index}`));
   byId("search-again").addEventListener("click", () => send("/api/renderers/search"));
   byId("open-side").addEventListener("click", openSide);
+  // the messages stand just above the player, however tall it is (on a phone it grows with what it says)
+  const standAbovePlayer = () => {
+    const top = byId("player").getBoundingClientRect().top;
+    document.documentElement.style.setProperty("--player-h", `${Math.round(window.innerHeight - top)}px`);
+  };
+  new ResizeObserver(standAbovePlayer).observe(byId("player"));
+  window.addEventListener("resize", standAbovePlayer);
+  standAbovePlayer();
   byId("close-side").addEventListener("click", closeSide);
   byId("scrim").addEventListener("click", closeSide);
   byId("view-grid").addEventListener("click", () => setLayout("grid"));
