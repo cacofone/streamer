@@ -137,7 +137,7 @@
   .line .state, .line-val { display: none; }
   .line .bar { height: 4px; }
   .np-text { flex: 1; max-width: none; }
-  /* a long name (Switching to Radio Club 80 | Classics) takes two lines instead of being cut off */
+  /* a long name (Switching to Example Radio | Classics) takes two lines instead of being cut off */
   .np-title { align-items: flex-start; white-space: normal; }
   /* two title lines are always reserved (15px x 1.25 each), so the card keeps its height when a name wraps */
   .np-text { justify-content: center; height: calc(44px + 2 * var(--slack)); }

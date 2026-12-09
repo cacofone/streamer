@@ -2,6 +2,8 @@
 
 Thanks for your interest in Cacofone Streamer. Bug reports, ideas and pull requests are welcome.
 
+Before a bigger change, read [ARCHITECTURE.md](ARCHITECTURE.md): it says where a new thing goes and which way the modules may depend on each other.
+
 ## Before you start
 
 - For anything bigger than a small fix, open an issue first so we can agree on the approach.

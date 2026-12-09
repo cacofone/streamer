@@ -46,7 +46,7 @@ fn status(state: TransportState) -> Msg {
 
 fn player_with_renderer() -> Player {
     let mut player = Player::new(vec![station("Jazz"), station("Rock")], None);
-    player.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     player.take_events();
     player
 }
@@ -106,7 +106,7 @@ fn the_station_started_last_starts_when_the_renderer_is_first_heard_and_is_selec
     };
     let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(saved), true);
-    player.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     assert_eq!(
         player.on_msg(status(TransportState::Stopped)),
         [Command::AutoPlay(station("Rock"))]
@@ -225,7 +225,7 @@ fn saved_rock(state: SavedState) -> SavedStation {
 fn a_stream_of_an_earlier_run_does_not_stop_the_saved_station_from_starting() {
     let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(saved_rock(SavedState::Playing)), true);
-    player.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     assert_eq!(
         player.on_msg(stale_relay()),
         [Command::AutoPlay(station("Rock"))]
@@ -242,7 +242,7 @@ fn a_stream_of_an_earlier_run_does_not_stop_the_saved_station_from_starting() {
 fn after_a_restart_play_starts_the_saved_station_instead_of_resuming_a_stream_that_is_gone() {
     let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(saved_rock(SavedState::Playing)), false);
-    player.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     player.on_msg(stale_relay());
     // the speaker says it plays, but nothing serves what it holds
     assert!(!player.is_playing());
@@ -254,7 +254,7 @@ fn after_a_restart_play_starts_the_saved_station_instead_of_resuming_a_stream_th
 fn a_stream_of_another_computer_is_left_alone() {
     let mut player = Player::new(vec![station("Rock")], None)
         .with_saved_station(Some(saved_rock(SavedState::Playing)), true);
-    player.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     let other = Msg::Status {
         uuid: "u1".to_string(),
         result: Ok(Playing {

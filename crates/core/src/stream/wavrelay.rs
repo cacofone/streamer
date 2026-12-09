@@ -46,7 +46,7 @@ pub struct RelayOptions {
     /// How long a new connection waits for the buffer to fill before it starts anyway.
     pub ready_limit: Duration,
     /// The MIME type the stream is served as: `audio/wav`, or `audio/x-wav` for a renderer that
-    /// lists only that one (Samsung TVs).
+    /// lists only that one (some televisions).
     pub mime: &'static str,
 }
 
@@ -286,7 +286,7 @@ impl PcmRelay {
     /// stream, which is the first one that comes while this is pending, is held back until it
     /// has. Only one hand-off is pending: a newer one replaces it.
     ///
-    /// The address is the one of the stream itself, not a new one: a Marantz works out the
+    /// The address is the one of the stream itself, not a new one: one kind of renderer works out the
     /// format of a stream it starts, and keeps it for a next stream only when that has the very
     /// same address (a query makes it another stream, whose format it does not look at).
     pub fn prepare_handoff(&self, cut: Cut) -> String {

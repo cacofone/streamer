@@ -1,6 +1,6 @@
 //! `fake-upnp`: a simulated UPnP/DLNA device on the real network.
 //!
-//! Any control point on the LAN can find it: `streamer devices`, a phone app, VLC. It serves a
+//! Any control point on the LAN can find it: `streamer devices`, a phone app, a media player. It serves a
 //! synthetic description (see `--list`), answers `M-SEARCH`, announces itself with `NOTIFY`
 //! and says goodbye on Ctrl-C. Synthetic identities only; nothing here belongs to a real
 //! product.

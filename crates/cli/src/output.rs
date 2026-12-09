@@ -180,7 +180,7 @@ mod tests {
                     Some("Linux UPnP/1.0"),
                 ),
                 Some("Living Room"),
-                Some("HEOS 1"),
+                Some("Speaker 1"),
             ),
             named(
                 device(
@@ -189,7 +189,7 @@ mod tests {
                     "longer-uuid",
                     None,
                 ),
-                Some("WiiM Mini-381A"),
+                Some("Speaker Mini-381A"),
                 None,
             ),
         ];
@@ -200,7 +200,7 @@ mod tests {
         assert!(lines[0].contains("KIND") && lines[0].contains("MODEL"));
         assert!(!lines[0].contains("LOCATION") && !lines[0].contains("SERVER"));
         assert!(lines[1].starts_with("Living Room"));
-        assert!(lines[2].starts_with("WiiM Mini-381A"));
+        assert!(lines[2].starts_with("Speaker Mini-381A"));
         // columns start at the same position in every row
         let column = |line: &str, text: &str| line.find(text).unwrap();
         assert_eq!(
@@ -236,7 +236,7 @@ mod tests {
     fn a_device_is_one_json_object() {
         let json = device_json(&named(
             device(DeviceKind::MediaRenderer, "192.0.2.5", "u1", Some("S/1")),
-            Some("WiiM"),
+            Some("Speaker"),
             Some("Mini"),
         ));
         assert!(!json.contains('\n'));
@@ -245,7 +245,7 @@ mod tests {
         assert_eq!(value["kind"], "MediaRenderer");
         assert_eq!(value["address"], "192.0.2.5");
         assert_eq!(value["server"], "S/1");
-        assert_eq!(value["name"], "WiiM");
+        assert_eq!(value["name"], "Speaker");
         assert_eq!(value["model"], "Mini");
         assert_eq!(value["expires_in_secs"], 1800);
         assert!(

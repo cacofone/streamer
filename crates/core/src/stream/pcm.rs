@@ -18,7 +18,7 @@ pub struct OutputFormat {
 }
 
 impl OutputFormat {
-    /// 24-bit/192 kHz: what the Marantz was tested with, and where every renderer starts.
+    /// 24-bit/192 kHz: what hi-res renderers take, and where every renderer starts.
     pub const HI_RES: OutputFormat = OutputFormat {
         rate: 192_000,
         bits: 24,

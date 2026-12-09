@@ -19,8 +19,8 @@
 //! location = "http://192.168.0.9:60006/upnp/desc/aios_device/aios_device.xml"
 //!
 //! [station]
-//! name = "Radio Paradise Main Mix"
-//! url = "https://stream.radioparadise.com/flacm"
+//! name = "Example Radio Main Mix"
+//! url = "https://stream.example.com/flac"
 //! ```
 //!
 //! The program also writes what it finds out about a renderer, so that the next start does not

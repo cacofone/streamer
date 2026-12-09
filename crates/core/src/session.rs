@@ -10,7 +10,7 @@
 //! - **Gapless** (the default): the renderer is given the stream again as its next stream, with
 //!   the new details, and the relay ends the connection exactly where the new station or song
 //!   begins. The renderer asks for it at once and is kept waiting until then, so the audio goes
-//!   on from the same buffer. The next address is the very same address: a Marantz works out
+//!   on from the same buffer. The next address is the very same address: one kind of renderer works out
 //!   the format of a stream it starts, and keeps it only for a next stream that has the same
 //!   address as the one that plays.
 //! - **Fresh start**: the new station is started on the renderer as a stream of its own, with a
@@ -202,7 +202,7 @@ pub struct PcmSession {
 }
 
 /// The MIME type to send WAV as to a renderer: `audio/wav`, unless the renderer lists only
-/// `audio/x-wav`, which it then does not recognise otherwise (a Samsung TV never asks for the
+/// `audio/x-wav`, which it then does not recognise otherwise (a television never asks for the
 /// stream).
 pub fn wav_mime(sink: &[String]) -> &'static str {
     let lists = |wanted: &str| sink.iter().any(|m| m == wanted);
@@ -464,7 +464,7 @@ impl Renderer {
         Ok(())
     }
 
-    /// What is sent to this renderer. Every renderer starts at 24-bit/192 kHz, which the Marantz
+    /// What is sent to this renderer. Every renderer starts at 24-bit/192 kHz, which a hi-res renderer
     /// takes; there is no probing for lower rates yet.
     pub fn output_format(&self) -> OutputFormat {
         OutputFormat::HI_RES
@@ -822,7 +822,7 @@ impl PcmSession {
     }
 
     /// Starts the new station on the renderer as a stream of its own, which is what makes a
-    /// Marantz show its format. The connection that plays ends where the new station begins,
+    /// renderer show its format. The connection that plays ends where the new station begins,
     /// and the renderer is given the next address of the stream as a new start: what it still
     /// held of the old station is dropped, so there is a short silence.
     async fn start_afresh(
@@ -970,7 +970,7 @@ mod tests {
 
     #[test]
     fn a_renderer_that_lists_only_x_wav_is_sent_x_wav() {
-        // the Samsung TV
+        // a television
         let tv = sink(&["audio/l16", "audio/mpeg", "audio/x-wav", "audio/x-flac"]);
         assert_eq!(wav_mime(&tv), "audio/x-wav");
         assert!(takes_wav(&tv));
@@ -978,7 +978,7 @@ mod tests {
 
     #[test]
     fn a_renderer_that_lists_wav_or_nothing_is_sent_audio_wav() {
-        // the Marantz and the WiiM list both; one that says nothing is not guessed about
+        // two common renderers list both; one that says nothing is not guessed about
         for types in [&["audio/wav", "audio/x-wav"][..], &["audio/wav"], &[]] {
             assert_eq!(wav_mime(&sink(types)), "audio/wav", "{types:?}");
         }

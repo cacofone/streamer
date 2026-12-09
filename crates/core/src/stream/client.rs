@@ -1,6 +1,6 @@
 //! Fetching a stream over `http` or `https`.
 //!
-//! Unlike [`crate::upnp::http`], which only talks to devices on the local network, this client
+//! Unlike `upnp::http`, which only talks to devices on the local network, this client
 //! connects to servers on the internet, with TLS, and follows a few redirects (radio station
 //! URLs very often redirect). The caller reads the body piece by piece, because a radio stream
 //! never ends.

@@ -82,14 +82,14 @@ fn app_with_renderer() -> App {
         vec![station("Jazz"), station("Rock"), station("Jazz Live")],
         None,
     );
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     app
 }
 
 #[test]
 fn the_only_renderer_is_chosen_and_refreshed() {
     let mut app = App::new(vec![station("A")], None);
-    let next = app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    let next = app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     assert_eq!(app.player.active(), Some(0));
     assert_eq!(next, [Command::Refresh]);
     assert_eq!(*app.player.search(), Search::Idle);
@@ -126,7 +126,7 @@ fn app_that_starts(name: &str) -> App {
         None,
     )
     .with_saved_station(Some(last_station(name)), true);
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     app
 }
 
@@ -207,7 +207,7 @@ fn nothing_is_started_when_the_renderer_is_playing_something() {
 fn a_station_that_is_not_in_the_playlist_any_more_is_not_started() {
     let mut app =
         App::new(vec![station("Jazz")], None).with_saved_station(Some(last_station("Gone")), true);
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     assert!(app.on_msg(status(TransportState::Stopped)).is_empty());
     assert!(app.player.starting_name().is_none());
 }
@@ -216,7 +216,7 @@ fn a_station_that_is_not_in_the_playlist_any_more_is_not_started() {
 fn without_autoplay_the_last_station_is_not_started() {
     let mut app = App::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(last_station("Rock")), false);
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     assert!(app.on_msg(status(TransportState::Stopped)).is_empty());
 }
 
@@ -225,7 +225,7 @@ fn the_filter_does_not_hide_the_station_that_starts() {
     let mut app = App::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(last_station("Rock")), true);
     app.list.filter = "jazz".to_string();
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     app.on_msg(status(TransportState::Stopped));
     assert_eq!(app.list.filter, "");
     assert_eq!(
@@ -307,7 +307,7 @@ fn a_saved_renderer_is_looked_for_at_its_address_before_any_search() {
 
 #[test]
 fn a_renderer_asked_for_on_the_command_line_wins_over_the_saved_one() {
-    let app = App::new(vec![station("A")], Some("wiim".to_string()))
+    let app = App::new(vec![station("A")], Some("speaker".to_string()))
         .with_saved_renderer(Some(saved("Living Room", "u1")));
     assert_eq!(*app.player.search(), Search::Scanning);
     assert_eq!(app.player.first_command(), Command::Scan);
@@ -383,10 +383,10 @@ fn what_the_file_already_says_is_not_written_again() {
 
 #[test]
 fn the_device_hint_picks_a_renderer() {
-    let mut app = App::new(vec![station("A")], Some("wiim".to_string()));
+    let mut app = App::new(vec![station("A")], Some("speaker".to_string()));
     app.on_msg(Msg::Scanned(Ok(vec![
         renderer("Living Room", "u1"),
-        renderer("WiiM Mini", "u2"),
+        renderer("Speaker Mini", "u2"),
     ])));
     assert_eq!(app.player.active(), Some(1));
     assert_eq!(app.overlay, Overlay::None);
@@ -1222,14 +1222,14 @@ fn renderers_found_after_a_direct_connection_are_added_and_the_active_one_stays(
     app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
     assert_eq!(app.player.renderers().len(), 1);
     let next = app.on_msg(Msg::Scanned(Ok(vec![
-        renderer("WiiM", "u2"),
+        renderer("Speaker", "u2"),
         renderer("Living Room", "u1"),
     ])));
     assert!(next.is_empty());
     assert_eq!(
         app.player.renderers().len(),
         2,
-        "the Marantz is not listed twice"
+        "the speaker is not listed twice"
     );
     assert_eq!(app.player.active(), Some(0));
     assert_eq!(app.player.active_renderer().unwrap().uuid, "u1");
@@ -1244,7 +1244,7 @@ fn renderers_found_after_a_direct_connection_are_added_and_the_active_one_stays(
 fn d_opens_the_list_and_searches_again_in_the_background() {
     let mut app = App::new(vec![station("A")], None);
     app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u2")])));
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u2")])));
     assert!(!app.player.is_searching());
     let commands = app.on_key(key(KeyCode::Char('d')));
     assert!(
@@ -1266,12 +1266,12 @@ fn d_opens_the_list_and_searches_again_in_the_background() {
 fn the_renderers_are_looked_for_again_now_and_then_without_losing_any() {
     let mut app = App::new(vec![station("A")], None);
     app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u2")])));
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u2")])));
     assert!(!app.player.background_scan_due(), "not yet: one just ran");
     *app.player.last_scan_mut() -= std::time::Duration::from_secs(61);
     assert!(app.player.background_scan_due());
     assert!(!app.player.background_scan_due(), "one runs: not another");
-    // this time the WiiM does not answer: it stays known
+    // this time the speaker does not answer: it stays known
     app.on_msg(Msg::Scanned(Ok(vec![])));
     assert_eq!(app.player.renderers().len(), 2);
 }
@@ -1280,8 +1280,8 @@ fn the_renderers_are_looked_for_again_now_and_then_without_losing_any() {
 fn a_renderer_found_at_another_address_is_known_by_the_new_one() {
     let mut app = App::new(vec![station("A")], None);
     app.on_msg(Msg::Connected(Ok(Box::new(renderer("Living Room", "u1")))));
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u2")])));
-    let mut moved = renderer("WiiM", "u2");
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u2")])));
+    let mut moved = renderer("Speaker", "u2");
     moved.address = "192.168.0.99".to_string();
     *app.player.search_mut() = Search::Merging;
     app.on_msg(Msg::Scanned(Ok(vec![moved])));
@@ -1663,7 +1663,7 @@ fn paused_station(name: &str) -> SavedStation {
 fn a_station_left_paused_is_shown_paused_and_not_started() {
     let mut app = App::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(paused_station("Rock")), true);
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     assert!(app.on_msg(status(TransportState::Stopped)).is_empty());
     assert_eq!(app.selected_station().unwrap().name, "Rock");
     let playing = app.player.playing().unwrap();
@@ -1681,7 +1681,7 @@ fn a_station_left_paused_is_shown_paused_and_not_started() {
 fn the_resume_key_starts_a_station_that_was_left_paused() {
     let mut app = App::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(paused_station("Rock")), true);
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     app.on_msg(status(TransportState::Stopped));
     assert_eq!(
         app.on_key(key(KeyCode::Char('p'))),
@@ -1698,7 +1698,7 @@ fn a_station_left_stopped_is_selected_and_not_started() {
     };
     let mut app = App::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(saved), true);
-    app.on_msg(Msg::Scanned(Ok(vec![renderer("WiiM", "u1")])));
+    app.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     assert!(app.on_msg(status(TransportState::Stopped)).is_empty());
     assert_eq!(app.selected_station().unwrap().name, "Rock");
     assert!(!matches!(app.player.playback(), Playback::Held(_)));

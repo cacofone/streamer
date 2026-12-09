@@ -388,7 +388,7 @@ impl AvTransport {
     }
 
     /// Takes the renderer out of a state it is stuck in: a renderer that was given a stream it
-    /// cannot play (a Samsung TV, say) stays in `TRANSITIONING`, and refuses the next `Play` as
+    /// cannot play (a television, say) stays in `TRANSITIONING`, and refuses the next `Play` as
     /// busy. This sends `Stop`, which ends it, and waits a little for the renderer to leave the
     /// state. Nothing here is an error: a renderer that does not answer is tried anyway.
     pub async fn release(&self) {
@@ -765,7 +765,7 @@ pub struct StreamMeta<'a> {
     /// title and artist; the album falls back to the name of the station, so that this still
     /// says where the song is from.
     pub track: Option<&'a TrackInfo>,
-    /// The format of the audio, for a renderer that shows it (HEOS does).
+    /// The format of the audio, for a renderer that shows it (some do).
     pub audio: Option<AudioInfo>,
 }
 
@@ -797,7 +797,7 @@ impl AudioInfo {
 pub fn didl_for_stream(stream_url: &str, meta: &StreamMeta<'_>) -> String {
     let mime = meta.mime.map_or_else(|| "*".to_string(), escape);
     let audio = meta.audio.map(AudioInfo::attributes).unwrap_or_default();
-    // Denon and Marantz renderers (HEOS) show "PCM 24-bit 192 kHz" from this entry, which they
+    // Some renderers show "PCM 24-bit 192 kHz" from this entry, which they
     // add themselves to a stream they start but not to one they are given as the next stream
     let denon = meta.audio.map_or(String::new(), |_| {
         "<desc id=\"audioFormat\" nameSpace=\"urn:schemas-denon-com:metadata/\" \
@@ -977,7 +977,7 @@ http-get:*:audio/FLAC:*,http-get:*:audio/flac:*,junk";
     #[test]
     fn the_format_of_the_audio_is_told_in_the_res_when_it_is_known() {
         let meta = StreamMeta {
-            station: "Radio Calico",
+            station: "Example Radio",
             logo: None,
             mime: Some("audio/wav"),
             track: None,
@@ -1012,7 +1012,7 @@ http-get:*:audio/FLAC:*,http-get:*:audio/flac:*,junk";
         );
         assert!(!plain.contains("sampleFrequency"));
         assert!(!plain.contains("audioFormat"));
-        // the Denon entry that HEOS shows the format from
+        // the entry that some renderers show the format from
         assert!(didl.contains(r#"<desc id="audioFormat""#));
         assert!(didl.contains(">PCM</desc>"));
     }
@@ -1021,7 +1021,7 @@ http-get:*:audio/FLAC:*,http-get:*:audio/flac:*,junk";
     fn the_song_is_told_to_the_renderer_with_the_station() {
         let track = song();
         let meta = StreamMeta {
-            station: "Radio Calico",
+            station: "Example Radio",
             logo: Some("http://example.org/logo.png"),
             mime: Some("audio/flac"),
             track: Some(&track),
@@ -1049,18 +1049,18 @@ http-get:*:audio/FLAC:*,http-get:*:audio/flac:*,junk";
     #[test]
     fn without_a_song_the_station_is_what_is_told() {
         let meta = StreamMeta {
-            station: "Radio Calico",
+            station: "Example Radio",
             ..StreamMeta::default()
         };
         let didl = didl_for_stream("http://x/s", &meta);
         let doc = Document::parse(&didl).unwrap();
-        assert_eq!(element(&doc, "title"), Some("Radio Calico"));
+        assert_eq!(element(&doc, "title"), Some("Example Radio"));
         assert_eq!(element(&doc, "artist"), None);
         assert_eq!(element(&doc, "album"), None);
         // an empty song is no song
         let empty = TrackInfo::default();
         let meta = StreamMeta {
-            station: "Radio Calico",
+            station: "Example Radio",
             track: Some(&empty),
             ..StreamMeta::default()
         };
@@ -1125,7 +1125,7 @@ http-get:*:audio/FLAC:*,http-get:*:audio/flac:*,junk";
         let info = br#"<s:Envelope xmlns:s="x"><s:Body><u:R xmlns:u="y"><CurrentTransportState>PLAYING</CurrentTransportState></u:R></s:Body></s:Envelope>"#;
         let track = song();
         let meta = StreamMeta {
-            station: "Radio Calico",
+            station: "Example Radio",
             track: Some(&track),
             ..StreamMeta::default()
         };

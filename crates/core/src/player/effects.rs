@@ -592,7 +592,7 @@ mod tests {
         format!("http://127.0.0.1:{port}/live")
     }
 
-    /// A renderer whose transport answers like a Marantz that plays a relayed stream: the address
+    /// A renderer whose transport answers like a renderer that plays a relayed stream: the address
     /// it reports as playing is the relay's, not the station's.
     async fn renderer_playing(reported: &'static str) -> Renderer {
         fake_renderer(reported).await.0
@@ -674,7 +674,7 @@ mod tests {
                         }
                     }
                     let inner = if request.contains("GetProtocolInfo") {
-                        // like the Marantz: plain FLAC and WAV, no Ogg
+                        // like a hi-res renderer: plain FLAC and WAV, no Ogg
                         "<Source></Source><Sink>http-get:*:audio/flac:*,http-get:*:audio/mpeg:*,http-get:*:audio/wav:*</Sink>".to_string()
                     } else if request.contains("GetTransportInfo") {
                         "<CurrentTransportState>PLAYING</CurrentTransportState>".to_string()

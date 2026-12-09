@@ -65,7 +65,7 @@ struct Args {
 
     /// How the renderer is told the station, its logo and the song: `gapless` gives it the
     /// stream again as its next stream at each switch and each new song (no silence, and a
-    /// Marantz keeps showing the format), `fresh` starts the new station on the renderer at a
+    /// renderer keeps showing the format), `fresh` starts the new station on the renderer at a
     /// switch (a short silence; songs only in this program), `off` tells it "Cacofone" once and
     /// nothing else
     #[arg(long, value_enum, default_value_t = HandoffArg::Gapless)]

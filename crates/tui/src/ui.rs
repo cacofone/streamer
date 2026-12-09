@@ -2621,7 +2621,7 @@ mod tests {
         });
         *app.player.buffer_mut() = Some(status(2500, 0));
         app.player.set_incoming(streamer_core::player::Incoming {
-            name: "Radio Club 80 | Retro".to_string(),
+            name: "Example Radio | Retro".to_string(),
             live: None,
             buffer: Some(status(2500, 0)),
         });
@@ -2648,7 +2648,7 @@ mod tests {
 
         // the station behind the playing one is a meter on the Track row; the border is plain
         assert!(
-            line(4).contains("Next Radio Club 80 | Retro"),
+            line(4).contains("Next Example Radio | Retro"),
             "{}",
             line(4)
         );
