@@ -321,6 +321,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 /* Three columns: what plays, the controls, the volume. The outer two are the same width, so the
    controls sit in the middle of the bar. Details are plain text, not pills. */
 .player {
+  position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 1.1fr) minmax(0, 1fr); align-items: end; gap: var(--sp-6);
   padding: var(--sp-2) var(--gutter); background: var(--surface); border-top: 1px solid var(--line);
 }
@@ -341,7 +342,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 .path { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-3); font-weight: 600; }
 .path svg { width: 13px; height: 13px; }
 .path.direct, .path.bit-perfect { color: var(--accent); }
-.path.converted { color: var(--warn); }
+.path.converted { color: var(--muted); }  /* resampled is not a warning */
 .spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--warn); border-right-color: transparent; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -418,7 +419,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 
 /* ---------- message ---------- */
 .toast {
-  position: fixed; right: 24px; bottom: calc(var(--player-h, var(--player)) + 16px); z-index: 9; max-width: min(560px, 80vw);
+  position: absolute; right: var(--gutter); bottom: calc(100% + 16px); z-index: 9; max-width: min(560px, 80vw);
   padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); background: var(--surface-3); border: 1px solid var(--line);
   box-shadow: 0 10px 30px rgb(0 0 0 / .4); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity var(--fade), transform var(--fade);
 }
@@ -506,9 +507,10 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   .np-text { justify-content: center; min-height: calc(2 * 15px * 1.25 + 1.45em + var(--sp-0)); }
   .np-title #title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; line-height: 1.25; }
   .np-meta, .next { display: none; }
+  .np-sub .path { margin-left: 0; }
   .right { grid-row: 2; grid-column: 1 / -1; }
   .np-art { width: 44px; }
-  .toast { left: 14px; right: 14px; bottom: calc(var(--player-h, var(--player)) + 10px); max-width: none; }
+  .toast { left: 0; right: 0; bottom: calc(100% + 10px); max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }

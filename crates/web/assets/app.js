@@ -168,6 +168,14 @@ function drawPlayer() {
     const filling = (kind === "loading" || kind === "resuming") && now.buffer != null ? `${now.buffer}%` : "";
     sub.textContent = [said, filling, sub.textContent].filter(Boolean).join(" · ");
   }
+  // on a phone the line with the signal path is not there: it leads the line under the title
+  if (window.matchMedia("(max-width: 760px)").matches && now.path && !now.next) {
+    const sub = byId("subtitle");
+    const mark = document.createElement("span");
+    mark.className = `path ${now.path.kind}`;
+    mark.textContent = pathLabel(now.path);
+    sub.replaceChildren(mark, sub.textContent ? ` · ${sub.textContent}` : "");
+  }
   byId("pause").firstElementChild.firstElementChild.setAttribute(
     "href",
     now.pause_action === "pause" ? "#i-pause" : "#i-play",
@@ -208,7 +216,8 @@ function drawMeta(now) {
   const path = now.path ? pathLabel(now.path) : "";
   const key = `${source}\n${sent}\n${path}\n${now.path ? now.path.kind : ""}`;
   const meta = byId("meta");
-  meta.title = [source, sent && `→ ${sent}`, path].filter(Boolean).join("  ");
+  const changed = now.path && now.path.detail ? `(${now.path.detail})` : "";
+  meta.title = [source, sent && `→ ${sent}`, path, changed].filter(Boolean).join("  ");
   // only a change is drawn: the line is read on every update
   if (meta.dataset.key === key) return;
   meta.dataset.key = key;
@@ -230,8 +239,8 @@ function drawMeta(now) {
 function pathLabel(path) {
   if (path.kind === "direct") return "Direct";
   if (path.kind === "bit-perfect") return "Bit-perfect";
-  const what = `${path.detail || "format"} converted`;
-  return what.charAt(0).toUpperCase() + what.slice(1);
+  // what changed (rate, depth) is in the tooltip of the line; the word is a plain "Resampled"
+  return "Resampled";
 }
 
 function drawVolume(now) {
@@ -598,14 +607,6 @@ function wire() {
   byId("hero-play").addEventListener("click", () => featured && send(`/api/play/${featured.index}`));
   byId("search-again").addEventListener("click", () => send("/api/renderers/search"));
   byId("open-side").addEventListener("click", openSide);
-  // the messages stand just above the player, however tall it is (on a phone it grows with what it says)
-  const standAbovePlayer = () => {
-    const top = byId("player").getBoundingClientRect().top;
-    document.documentElement.style.setProperty("--player-h", `${Math.round(window.innerHeight - top)}px`);
-  };
-  new ResizeObserver(standAbovePlayer).observe(byId("player"));
-  window.addEventListener("resize", standAbovePlayer);
-  standAbovePlayer();
   byId("close-side").addEventListener("click", closeSide);
   byId("scrim").addEventListener("click", closeSide);
   byId("view-grid").addEventListener("click", () => setLayout("grid"));
