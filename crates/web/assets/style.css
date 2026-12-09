@@ -95,10 +95,10 @@ button:disabled { opacity: .4; cursor: default; }
    edges, rounded, with the thin border and no shadow (flat), so they stand apart from the page */
 @media (min-width: 761px) {
   .shell { grid-template-rows: 1fr auto; }
-  .side { margin: var(--sp-3) 0 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius); }
-  .player { margin: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius); }
-  /* the list, with its header band, does not touch the sidebar card */
-  .main { margin-left: var(--sp-3); grid-row: 1 / -1; }
+  /* test: the sidebar is a full-height column again, with only its right border; the player is a card beside it */
+  .side { grid-row: 1 / -1; margin: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0; }
+  .player { grid-column: 2; margin: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius); }
+  .main { grid-row: 1 / -1; }
   /* the player floats over the bottom of the list, as on a phone: no strip of its own under the list, so the rows
      scroll behind it and the page shows round it. The list ends with room, so the last row can scroll clear. */
   .player { z-index: 5; }
