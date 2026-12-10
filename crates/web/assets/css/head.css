@@ -8,6 +8,8 @@
 }
 .head { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-6); padding: var(--sp-4) var(--gutter) 0; }
 .hero { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+/* until the featured station is known the hero holds its room, unseen, so the page below does not jump */
+.hero.pending { visibility: hidden; }
 .hero-art { width: var(--logo-lg); flex: none; border-radius: var(--radius-md); }
 .hero-art .initials { font-size: var(--fs-3xl); }
 .hero-text { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }

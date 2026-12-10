@@ -32,6 +32,7 @@ async function loadFeatured() {
 
 function drawHero() {
   const hero = byId("hero");
+  hero.classList.remove("pending");
   hero.hidden = !featured;
   if (!featured) return;
   byId("hero-eyebrow").textContent = featured.hi_res ? "Featured Hi-Res Stream" : "Featured Stream";
