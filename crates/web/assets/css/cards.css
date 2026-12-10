@@ -39,7 +39,7 @@
    light logo too, while the logo can still be recognised */
 .art::after {
   content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity var(--fade) ease; pointer-events: none;
-  background: radial-gradient(circle at calc(100% - var(--sp-2) - var(--ctl) / 2) calc(100% - var(--sp-2) - var(--ctl) / 2), rgb(0 0 0 / .45) 0, rgb(0 0 0 / .45) var(--sp-6), transparent 80px), rgb(0 0 0 / .2);
+  background: radial-gradient(circle at calc(100% - var(--sp-2) - var(--ctl) / 2) calc(100% - var(--sp-2) - var(--ctl) / 2), var(--shade-strong) 0, var(--shade-strong) var(--sp-6), transparent 80px), var(--shade-soft);
 }
 .card.picked .art::after, .card.playing .art::after { opacity: 1; }
 @media (hover: hover) { .card:hover .art::after, .card:focus-within .art::after { opacity: 1; } }

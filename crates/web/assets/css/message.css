@@ -12,7 +12,7 @@
 .toast.error { border-color: color-mix(in srgb, var(--warn) var(--tone-6), var(--outline)); }
 .toast.error::before { content: "⚠"; color: var(--warn); margin-right: var(--sp-3); }
 
-.scrim { position: fixed; inset: 0; z-index: var(--z-scrim); background: rgb(0 0 0 / var(--alpha-scrim)); }
+.scrim { position: fixed; inset: 0; z-index: var(--z-scrim); background: var(--scrim); }
 
 
 @media (max-width: 760px) {

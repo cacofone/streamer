@@ -23,10 +23,10 @@
   --accent: #e48a5c;
   --accent-soft: #3a2619;
   --accent-ink: #17130f;
-  /* the colour of the play buttons: the brown of the site's light theme */
-  --brand: #b4532a;
-  --brand-glow: #e48a5c;
-  --brand-ink: #fff4ec;
+  /* the play buttons are the accent, so they are the same orange as the rest of the page in both themes,
+     with the accent's own ink on them */
+  --brand: var(--accent);
+  --brand-ink: var(--accent-ink);
   --warn: #e6b94f;
   --bad: #ef7b72;
   --radius: 14px;      /* cards, callouts, list header */
@@ -60,6 +60,7 @@
   --tone-1: 8%; --tone-2: 12%; --tone-3: 16%; --tone-4: 24%; --tone-5: 40%; --tone-6: 60%; --tone-7: 80%;
   /* opacities */
   --alpha-strong: .85; --art-ink: rgb(255 255 255 / var(--alpha-strong)); --alpha-disabled: .4; --alpha-scrim: .6;
+  --scrim: rgb(0 0 0 / var(--alpha-scrim)); --shade-strong: rgb(0 0 0 / .45); --shade-soft: rgb(0 0 0 / .2);
   /* text: how tight a line is, and the space between letters */
   --lh-tight: 1.2; --lh-snug: 1.3; --lh-body: 1.45;
   --ls-tight: -.02em; --ls-brand: .02em; --ls-caps: .06em;
