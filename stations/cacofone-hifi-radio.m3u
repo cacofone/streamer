@@ -1,17 +1,17 @@
 #EXTM3U
 #EXTINF:-1 x-tags="Retro" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/16/23/5cd2095f-2e20-4ca9-8215-f06617f1915f/1a1e6a9b681.jpg" tvg-desc="24-bit/192 kHz | ~4620 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",Munich Vinyl Radio
 https://stream.munichvinylradio.de/listen/mvr/stream192k.flac
-#EXTINF:-1 x-tags="Retro,Pop" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/16/22/ed0c82a8-0ba1-4f4b-beae-e1b04b5b4bc3/1a1e696003d.jpg" tvg-desc="24-bit/192 kHz | ~3700 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",Radio Club 80 | Ballads
+#EXTINF:-1 x-tags="Retro,Pop" tvg-logo="https://radioclub80.cl/logo.php?file=e6ae7c2480f253f0c6187e6669aa70d1.jpg" tvg-desc="24-bit/192 kHz | ~3700 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",Radio Club 80 | Ballads
 https://stream.radioclub80.cl:8042/baladas80.flac
-#EXTINF:-1 x-tags="Retro,Pop" x-featured="yes" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/16/22/2ab73d92-7d7e-4ee2-ad82-c44a14a51e8e/1a1e690662d.jpg" tvg-desc="24-bit/192 kHz | ~3790 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="yes",Radio Club 80 | Classics
+#EXTINF:-1 x-tags="Retro,Pop" x-featured="yes" tvg-logo="https://radioclub80.cl/logo.php?file=845bc719e443830d977395dcc3e1d5e6.jpg" tvg-desc="24-bit/192 kHz | ~3790 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="yes",Radio Club 80 | Classics
 https://stream.radioclub80.cl:8002/clasicos80.flac
-#EXTINF:-1 x-tags="Retro" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/16/23/a5c495ea-4250-4efc-a1b2-dc626a7002c3/1a1e6b3a56a.jpg" tvg-desc="24-bit/192 kHz | ~4300 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="yes",Radio Club 80 | Retro
+#EXTINF:-1 x-tags="Retro" tvg-logo="https://radioclub80.cl/logo.php?file=1e1f06f04347a27c3f7b7b5e347fb6b1.jpg" tvg-desc="24-bit/192 kHz | ~4300 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="yes",Radio Club 80 | Retro
 https://stream.radioclub80.cl:8022/retro80.flac24
-#EXTINF:-1 x-tags="Electronic,Retro" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/16/23/12a73bb9-7a97-4092-859d-4a369479fa91/1a1e6b95e7c.jpg" tvg-desc="24-bit/192 kHz | ~5580 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="yes",Radio Club 80 | Trance
+#EXTINF:-1 x-tags="Electronic,Retro" tvg-logo="https://radioclub80.cl/logo.php?file=f9df0300d4b72ceb4343d4732e8265a6.jpg" tvg-desc="24-bit/192 kHz | ~5580 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="yes",Radio Club 80 | Trance
 https://stream.radioclub80.cl:8052/trance80.flac
-#EXTINF:-1 x-tags="Pop,Retro" tvg-logo="https://radioclub80.cl/brand/radioclub80-icon.png" tvg-desc="24-bit/96 kHz | ~3308 kbps" x-container="Ogg FLAC" x-track-info="yes" x-status="ok" x-checked="2026-12-08",Radio Club 80 | Euro Hits
+#EXTINF:-1 x-tags="Pop,Retro" tvg-logo="https://radioclub80.cl/logo.php?file=960d0e85c6f674e11ffd8d3b1bcd5f28.jpg" tvg-desc="24-bit/96 kHz | ~3308 kbps" x-container="Ogg FLAC" x-track-info="yes" x-status="ok" x-checked="2026-12-08",Radio Club 80 | Euro Hits
 http://stream.radioclub80.cl:8030/stream.euro80flac
-#EXTINF:-1 x-tags="Rock,Retro" tvg-logo="https://radioclub80.cl/brand/radioclub80-icon.png" tvg-desc="24-bit/96 kHz | ~2630 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",Radio Club 80 | Rock
+#EXTINF:-1 x-tags="Rock,Retro" tvg-logo="https://radioclub80.cl/logo.php?file=36912904ef63bc6851b2e659a9a48581.jpg" tvg-desc="24-bit/96 kHz | ~2630 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",Radio Club 80 | Rock
 http://stream.radioclub80.cl:9040/live.flac
 #EXTINF:-1 x-tags="Jazz" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/08/03c13044-3888-452f-8c4e-f5a608e4ccde/1a1f80338b0.jpg" tvg-desc="24-bit/96 kHz | ~2620 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",SECTOR | Jazz
 http://89.223.45.5:8000/jazz-flac
@@ -37,19 +37,19 @@ https://cdn05.radio.cloud:8128/AIDA-OMNIA-GAI
 https://admin.biasradio.com/listen/bias_radio/flac
 #EXTINF:-1 tvg-desc="24-bit/48 kHz | ~2068 kbps" x-container="Ogg FLAC" x-track-info="yes" x-status="ok" x-checked="2026-12-08",Free Music Radio
 http://stream.freemusicradio.nl:8100/stream.oga
-#EXTINF:-1 x-tags="Electronic" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/f230a198-83ca-46ca-a891-6ea08c2cee05/1a1fa62255d.jpg" tvg-desc="24-bit/48 kHz | ~1228 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Fréquence 3 | Dance
+#EXTINF:-1 x-tags="Electronic" tvg-logo="https://api.frequence3.net/static/img/stations/lighttheme/frequence3dance.png" tvg-desc="24-bit/48 kHz | ~1228 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Fréquence 3 | Dance
 https://frequence3.net-radio.fr/frequence3dance.flac
-#EXTINF:-1 x-tags="Retro,Pop" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/f230a198-83ca-46ca-a891-6ea08c2cee05/1a1fa62255d.jpg" tvg-desc="24-bit/48 kHz | ~1173 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Fréquence 3 | Gold
+#EXTINF:-1 x-tags="Retro,Pop" tvg-logo="https://api.frequence3.net/static/img/stations/lighttheme/frequence3gold.png" tvg-desc="24-bit/48 kHz | ~1173 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Fréquence 3 | Gold
 https://frequence3.net-radio.fr/frequence3gold.flac
-#EXTINF:-1 x-tags="Pop" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/f230a198-83ca-46ca-a891-6ea08c2cee05/1a1fa62255d.jpg" tvg-desc="24-bit/48 kHz | ~1338 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Fréquence 3 | Urban
+#EXTINF:-1 x-tags="Pop" tvg-logo="https://api.frequence3.net/static/img/stations/lighttheme/frequence3urban.png" tvg-desc="24-bit/48 kHz | ~1338 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Fréquence 3 | Urban
 https://frequence3.net-radio.fr/frequence3urban.flac
-#EXTINF:-1 x-tags="World" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/f230a198-83ca-46ca-a891-6ea08c2cee05/1a1fa62255d.jpg" tvg-desc="24-bit/48 kHz | ~976 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Fréquence 3 | World
+#EXTINF:-1 x-tags="World" tvg-logo="https://api.frequence3.net/static/img/stations/lighttheme/frequence3world.png" tvg-desc="24-bit/48 kHz | ~976 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Fréquence 3 | World
 https://frequence3.net-radio.fr/frequence3world.flac
-#EXTINF:-1 x-tags="Pop" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/f230a198-83ca-46ca-a891-6ea08c2cee05/1a1fa62255d.jpg" tvg-desc="16-bit/48 kHz | ~1030 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="yes",Fréquence 3
+#EXTINF:-1 x-tags="Pop" tvg-logo="https://api.frequence3.net/static/img/stations/frequence3.png" tvg-desc="16-bit/48 kHz | ~1030 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="yes",Fréquence 3
 https://frequence3.net-radio.fr/frequence3.flac
-#EXTINF:-1 x-tags="Pop" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/f230a198-83ca-46ca-a891-6ea08c2cee05/1a1fa62255d.jpg" tvg-desc="16-bit/48 kHz | ~1164 kbps" x-container="Ogg FLAC" x-track-info="yes" x-status="ok" x-checked="2026-12-08",Fréquence 3 | Loir-et-Cher
+#EXTINF:-1 x-tags="Pop" tvg-logo="https://api.frequence3.net/static/img/stations/lighttheme/frequence3fm41.png" tvg-desc="16-bit/48 kHz | ~1164 kbps" x-container="Ogg FLAC" x-track-info="yes" x-status="ok" x-checked="2026-12-08",Fréquence 3 | Loir-et-Cher
 https://frequence3.net-radio.fr/frequence3-fm41.flac
-#EXTINF:-1 x-tags="Pop" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/f230a198-83ca-46ca-a891-6ea08c2cee05/1a1fa62255d.jpg" tvg-desc="16-bit/48 kHz | ~860 kbps" x-container="Ogg FLAC" x-track-info="yes" x-status="ok" x-checked="2026-12-08",Fréquence 3 | Touraine
+#EXTINF:-1 x-tags="Pop" tvg-logo="https://api.frequence3.net/static/img/stations/lighttheme/frequence3fm37.png" tvg-desc="16-bit/48 kHz | ~860 kbps" x-container="Ogg FLAC" x-track-info="yes" x-status="ok" x-checked="2026-12-08",Fréquence 3 | Touraine
 https://frequence3.net-radio.fr/frequence3-fm37.flac
 #EXTINF:-1 x-tags="Electronic" tvg-logo="https://lapfoxradio.com/android-chrome-512x512.png" tvg-desc="24-bit/48 kHz | ~1910 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",Lapfox Radio
 https://radio.lapfoxradio.com/radio/8000/stream-flac.flac
@@ -87,15 +87,15 @@ http://stream.trance.ie:8000/tpmixes
 http://live.easyradio.bg/flac
 #EXTINF:-1 tvg-logo="https://radios.rmaisbr.com/assets/brand-pack/mais-extra-hd/mais-extra-hd-diretorios-600x600.png" tvg-desc="16-bit/88.2 kHz | ~1726 kbps" x-container="Ogg FLAC" x-track-info="yes" x-status="ok" x-checked="2026-12-08",Mais Extra HD
 https://ec5.yesstreaming.net:1740/stream
-#EXTINF:-1 x-tags="Retro,World" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/3582f282-d60d-4de7-a9b7-fd58c1b5040d/1a1fa635e53.jpg" tvg-desc="16-bit/48 kHz | ~1195 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",1st Greek 80s
+#EXTINF:-1 x-tags="Retro,World" tvg-logo="https://stream.newageradio.gr/api/station/80s/art/0" tvg-desc="16-bit/48 kHz | ~1195 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",1st Greek 80s
 https://stream.newageradio.gr/listen/80s/radio.flac
-#EXTINF:-1 x-tags="World" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/3582f282-d60d-4de7-a9b7-fd58c1b5040d/1a1fa635e53.jpg" tvg-desc="16-bit/48 kHz | ~669 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",1st Greek Folk
+#EXTINF:-1 x-tags="World" tvg-logo="https://stream.newageradio.gr/api/station/folk_gr/art/0" tvg-desc="16-bit/48 kHz | ~669 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",1st Greek Folk
 https://stream.newageradio.gr/listen/folk_gr/radio.flac
-#EXTINF:-1 x-tags="Pop,World" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/3582f282-d60d-4de7-a9b7-fd58c1b5040d/1a1fa635e53.jpg" tvg-desc="16-bit/48 kHz | ~583 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",1st Greek Hits
+#EXTINF:-1 x-tags="Pop,World" tvg-logo="https://stream.newageradio.gr/api/station/flac_gr/art/0" tvg-desc="16-bit/48 kHz | ~583 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",1st Greek Hits
 https://stream.newageradio.gr/listen/flac_gr/radio.flac
-#EXTINF:-1 x-tags="Jazz" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/3582f282-d60d-4de7-a9b7-fd58c1b5040d/1a1fa635e53.jpg" tvg-desc="16-bit/48 kHz | ~561 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",1st Greek Jazz
+#EXTINF:-1 x-tags="Jazz" tvg-logo="https://stream.newageradio.gr/api/station/jazz/art/0" tvg-desc="16-bit/48 kHz | ~561 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",1st Greek Jazz
 https://stream.newageradio.gr/listen/jazz/radio.flac
-#EXTINF:-1 x-tags="Ambient" tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/19/3582f282-d60d-4de7-a9b7-fd58c1b5040d/1a1fa635e53.jpg" tvg-desc="16-bit/48 kHz | ~920 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",1st Greek New Age
+#EXTINF:-1 x-tags="Ambient" tvg-logo="https://stream.newageradio.gr/api/station/hq/art/0" tvg-desc="16-bit/48 kHz | ~920 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",1st Greek New Age
 https://stream.newageradio.gr/listen/hq/radio.flac
 #EXTINF:-1 x-tags="Pop" tvg-logo="https://cms.antenne-deutschland.de/api/media/file/AbsolutRadio_top2000_1400x1400px_.webp?v=1785345392597" tvg-desc="16-bit/48 kHz | ~1170 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",Absolut Top 2000er
 http://cdn05.radio.cloud:8120/ATD-OMNIA-GAT
@@ -193,24 +193,26 @@ https://stream.punkrockers-radio.de:8443/prr.flac
 http://streams.radiomast.io/radioblues-flac
 #EXTINF:-1 tvg-desc="16-bit/44.1 kHz | ~1097 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Radio Due Punto Zero
 http://vps.radioduepuntozero.it/stream.ogg
-#EXTINF:-1 tvg-logo="https://vsh-smedia.radioparadise.com/uploads/RP_Logo_Flat_HCR_Green_1_18a033c355.png" tvg-desc="16-bit/44.1 kHz | ~570 kbps" x-status="ok" x-checked="2026-12-08" x-container="Ogg FLAC" x-track-info="no",Radio Paradise 2050
+#EXTINF:-1 tvg-logo="https://www.radio.de/300/radioparadise.png?version=77e590aed53a39efb1ae47aeb120c2efec4e5596" tvg-desc="16-bit/44.1 kHz | ~570 kbps" x-status="ok" x-checked="2026-12-08" x-container="Ogg FLAC" x-track-info="no",Radio Paradise 2050
 http://stream.radioparadise.com/radio2050-flacm
-#EXTINF:-1 tvg-logo="https://vsh-smedia.radioparadise.com/uploads/RP_Logo_Flat_HCR_Green_1_18a033c355.png" tvg-desc="16-bit/44.1 kHz | ~540 kbps" x-status="ok" x-checked="2026-12-08" x-container="Ogg FLAC" x-track-info="no",Radio Paradise Beyond
+#EXTINF:-1 tvg-logo="https://www.radio.de/300/radioparadise.png?version=77e590aed53a39efb1ae47aeb120c2efec4e5596" tvg-desc="16-bit/44.1 kHz | ~540 kbps" x-status="ok" x-checked="2026-12-08" x-container="Ogg FLAC" x-track-info="no",Radio Paradise Beyond
 http://stream.radioparadise.com/beyond-flacm
-#EXTINF:-1 x-tags="World" tvg-logo="https://vsh-smedia.radioparadise.com/uploads/RP_Logo_Flat_HCR_Green_1_18a033c355.png" tvg-desc="16-bit/44.1 kHz | ~880 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",Radio Paradise Global Mix
+#EXTINF:-1 x-tags="World" tvg-logo="https://www.radio.de/300/radioparadise.png?version=77e590aed53a39efb1ae47aeb120c2efec4e5596" tvg-desc="16-bit/44.1 kHz | ~880 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",Radio Paradise Global Mix
 http://stream.radioparadise.com/global-flacm
-#EXTINF:-1 x-tags="Rock" tvg-logo="https://vsh-smedia.radioparadise.com/uploads/RP_Logo_Flat_HCR_Green_1_18a033c355.png" tvg-desc="16-bit/44.1 kHz | ~997 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Radio Paradise KFAT
+#EXTINF:-1 x-tags="Rock" tvg-logo="https://www.radio.de/300/radioparadise.png?version=77e590aed53a39efb1ae47aeb120c2efec4e5596" tvg-desc="16-bit/44.1 kHz | ~997 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Radio Paradise KFAT
 http://stream.radioparadise.com/kfat-flacm
-#EXTINF:-1 x-tags="Rock,Pop" tvg-logo="https://vsh-smedia.radioparadise.com/uploads/RP_Logo_Flat_HCR_Green_1_18a033c355.png" tvg-desc="16-bit/44.1 kHz | ~990 kbps" x-status="ok" x-checked="2026-12-08" x-container="Ogg FLAC" x-track-info="no",Radio Paradise Main Mix
+#EXTINF:-1 x-tags="Rock,Pop" tvg-logo="https://www.radio.de/300/radioparadise.png?version=77e590aed53a39efb1ae47aeb120c2efec4e5596" tvg-desc="16-bit/44.1 kHz | ~990 kbps" x-status="ok" x-checked="2026-12-08" x-container="Ogg FLAC" x-track-info="no",Radio Paradise Main Mix
 http://stream.radioparadise.com/flacm
-#EXTINF:-1 x-tags="Pop" tvg-logo="https://vsh-smedia.radioparadise.com/uploads/RP_Logo_Flat_HCR_Green_1_18a033c355.png" tvg-desc="16-bit/44.1 kHz | ~490 kbps" x-status="ok" x-checked="2026-12-08" x-container="Ogg FLAC" x-track-info="no",Radio Paradise Mellow Mix
+#EXTINF:-1 x-tags="Pop" tvg-logo="https://www.radio.de/300/radioparadise.png?version=77e590aed53a39efb1ae47aeb120c2efec4e5596" tvg-desc="16-bit/44.1 kHz | ~490 kbps" x-status="ok" x-checked="2026-12-08" x-container="Ogg FLAC" x-track-info="no",Radio Paradise Mellow Mix
 http://stream.radioparadise.com/mellow-flacm
-#EXTINF:-1 x-tags="Rock" tvg-logo="https://vsh-smedia.radioparadise.com/uploads/RP_Logo_Flat_HCR_Green_1_18a033c355.png" tvg-desc="16-bit/44.1 kHz | ~1020 kbps" x-status="ok" x-checked="2026-12-08" x-container="Ogg FLAC" x-track-info="no",Radio Paradise Rock Mix
+#EXTINF:-1 x-tags="Electronic" tvg-logo="https://www.radio.de/300/radioparadise.png?version=77e590aed53a39efb1ae47aeb120c2efec4e5596" tvg-desc="16-bit/44.1 kHz | ~903 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-10",Radio Paradise Parasoul
+http://stream.radioparadise.com/parasoul-flacm
+#EXTINF:-1 x-tags="Rock" tvg-logo="https://www.radio.de/300/radioparadise.png?version=77e590aed53a39efb1ae47aeb120c2efec4e5596" tvg-desc="16-bit/44.1 kHz | ~1020 kbps" x-status="ok" x-checked="2026-12-08" x-container="Ogg FLAC" x-track-info="no",Radio Paradise Rock Mix
 http://stream.radioparadise.com/rock-flacm
-#EXTINF:-1 x-tags="Ambient" tvg-logo="https://vsh-smedia.radioparadise.com/uploads/RP_Logo_Flat_HCR_Green_1_18a033c355.png" tvg-desc="16-bit/44.1 kHz | ~675 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Radio Paradise Serenity
+#EXTINF:-1 x-tags="Ambient" tvg-logo="https://www.radio.de/300/radioparadise.png?version=77e590aed53a39efb1ae47aeb120c2efec4e5596" tvg-desc="16-bit/44.1 kHz | ~675 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Radio Paradise Serenity
 http://stream.radioparadise.com/serenity-flac
-#EXTINF:-1 x-tags="World" tvg-logo="https://vsh-smedia.radioparadise.com/uploads/RP_Logo_Flat_HCR_Green_1_18a033c355.png" tvg-desc="16-bit/44.1 kHz | ~796 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-08",Radio Paradise World/Etc
-https://stream.radioparadise.com/world-etc-flac
+#EXTINF:-1 x-tags="Pop" tvg-logo="https://www.radio.de/300/radioparadise.png?version=77e590aed53a39efb1ae47aeb120c2efec4e5596" tvg-desc="16-bit/44.1 kHz | ~940 kbps" x-container="Ogg FLAC" x-track-info="no" x-status="ok" x-checked="2026-12-10",Radio Paradise Velvet
+http://stream.radioparadise.com/velvet-flacm
 #EXTINF:-1 tvg-logo="https://appupload-output-eu.wiimhome.com/2026/11/20/08/724018fd-0834-4ca1-a6b8-cb455e1fde17/1a1f7fe46f2.jpg" tvg-desc="16-bit/44.1 kHz | ~610 kbps" x-container="Ogg FLAC" x-status="ok" x-checked="2026-12-08" x-track-info="no",Radio Sputnik
 http://radiosputnik.nl:8002/flac
 #EXTINF:-1 x-tags="Classical" tvg-desc="16-bit/44.1 kHz | ~479 kbps" x-container="FLAC" x-status="ok" x-checked="2026-12-08",Rondo Classic Klasu
