@@ -12,7 +12,7 @@ async function loadStations(show) {
   } catch {
     return;
   }
-  drawStations();
+  await drawStations();
   if (show != null) {
     const card = document.querySelector(`.card[data-index="${show}"]`);
     if (card) card.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -83,15 +83,34 @@ function setArt(element, name, logo) {
   element.replaceChildren(...parts);
 }
 
+/** How many cards are made at once: a long list is built over several frames, so the page answers in between. */
+const CARD_CHUNK = 24;
+let drawn = 0;
+
+/** Draws the cards; the first chunk at once, the rest a chunk per frame. Resolves when all are there. */
 function drawStations() {
   const grid = byId("grid");
+  const round = ++drawn;
   grid.className = `grid${layout === "list" ? " list" : ""}`;
-  grid.replaceChildren(...stations.map(card));
+  grid.replaceChildren(...stations.slice(0, CARD_CHUNK).map(card));
   byId("count").textContent = `${stations.length} station${stations.length === 1 ? "" : "s"}`;
   drawSheet();
   byId("nav-count").textContent = String(stations.length);
   byId("empty").hidden = stations.length > 0;
   markPlaying();
+  return new Promise((done) => {
+    let next = CARD_CHUNK;
+    const more = () => {
+      // a newer list has been drawn since: this one is dropped
+      if (round !== drawn) return done();
+      if (next >= stations.length) return done();
+      grid.append(...stations.slice(next, next + CARD_CHUNK).map(card));
+      next += CARD_CHUNK;
+      markPlaying();
+      requestAnimationFrame(more);
+    };
+    requestAnimationFrame(more);
+  });
 }
 
 const BARS = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';

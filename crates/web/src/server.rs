@@ -13,15 +13,15 @@ use axum::routing::{MethodRouter, get, post};
 use futures_util::Stream;
 use serde::Deserialize;
 use streamer_core::playlist::{self, Station};
-use tower_http::compression::CompressionLayer;
 use tokio::sync::{mpsc, watch};
+use tower_http::compression::CompressionLayer;
 
 use crate::engine::Request;
 use crate::view::{StationRow, View};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 
-/// The stylesheet, in parts. The page links them in this order, which is the order of the cascade.
+/// The stylesheet, in parts. `/css/all.css` joins them in this order, which is the order of the cascade.
 const STYLES: &[(&str, &str)] = &[
     ("base", include_str!("../assets/css/base.css")),
     ("components", include_str!("../assets/css/components.css")),
@@ -158,8 +158,24 @@ fn page(body: &'static str, kind: &'static str) -> Response {
         .into_response()
 }
 
+/// All the parts in one file, in the order of the cascade: the page loads this one, so the browser makes one
+/// request instead of nine before it can paint. The parts stay separate files to work on.
+fn all_styles() -> &'static str {
+    static ALL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        STYLES
+            .iter()
+            .map(|(_, body)| *body)
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
+}
+
 /// A part of the stylesheet, by name.
 async fn style(Path(name): Path<String>) -> Response {
+    if name == "all.css" {
+        return page(all_styles(), "text/css; charset=utf-8");
+    }
     part(STYLES, &name, ".css", "text/css; charset=utf-8")
 }
 
@@ -352,8 +368,8 @@ mod tests {
         }
     }
 
-    /// The page and its parts agree: every file it links is served, and every part that is served is linked, in
-    /// the order of the tables (the order of the cascade, and of the scripts).
+    /// The page and its parts agree: it links the joined stylesheet and every script, each is served, and the joined
+    /// stylesheet holds every part in the order of the cascade.
     #[tokio::test]
     async fn the_page_links_every_part_and_each_is_served() {
         let links = |attribute: &str, folder: &str, extension: &str| -> Vec<String> {
@@ -365,10 +381,19 @@ mod tests {
         };
         let styles: Vec<&str> = STYLES.iter().map(|(name, _)| *name).collect();
         let scripts: Vec<&str> = SCRIPTS.iter().map(|(name, _)| *name).collect();
-        assert_eq!(links("href", "css", ".css"), styles);
+        assert_eq!(links("href", "css", ".css"), ["all"]);
+        let joined = all_styles();
+        let mut at = 0;
+        for (name, body) in STYLES {
+            at += joined[at..]
+                .find(body)
+                .unwrap_or_else(|| panic!("{name} is missing or out of order"));
+        }
         assert_eq!(links("src", "js", ".js"), scripts);
         let (app, _requests) = app();
-        for (folder, extension, names) in [("css", "css", styles), ("js", "js", scripts)] {
+        let mut every_css = styles;
+        every_css.push("all");
+        for (folder, extension, names) in [("css", "css", every_css), ("js", "js", scripts)] {
             for name in names {
                 let response = app
                     .clone()
