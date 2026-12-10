@@ -41,9 +41,9 @@ let sort = JSON.parse(localStorage.getItem("sort") || "null");
 /** The types that are shown (a station has any of them); none means all. */
 let types = JSON.parse(localStorage.getItem("types") || "[]");
 let typeCounts = [];
-// the list is the first choice on a phone; a layout picked by the user is kept
+// the list is the first choice, on every screen; a layout picked by the user is kept
 const savedLayout = localStorage.getItem("layout");
-let layout = savedLayout ? (savedLayout === "list" ? "list" : "grid") : isPhone() ? "list" : "grid";
+let layout = savedLayout === "grid" ? "grid" : "list";
 
 /** Sends a request to the player. The header tells the server it comes from this page. */
 async function send(path) {

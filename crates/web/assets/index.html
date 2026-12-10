@@ -11,10 +11,10 @@
 <link rel="manifest" href="site.webmanifest">
 <title>Cacofone Streamer</title>
 <script>
-// the theme is set before the page is drawn, so that it does not flash: the saved choice, or the
-// system's when the choice is System
+// the theme is set before the page is drawn, so that it does not flash: the saved choice (dark when there is none),
+// or the system's when the choice is System
 (function () {
-  var choice = localStorage.getItem("theme") || "system";
+  var choice = localStorage.getItem("theme") || "dark";
   var light = window.matchMedia("(prefers-color-scheme: light)").matches;
   document.documentElement.dataset.theme = choice === "system" ? (light ? "light" : "dark") : choice;
 })();

@@ -7,7 +7,11 @@
   --gutter: var(--sp-3);
   display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr) var(--ctl) var(--gutter); grid-template-rows: auto auto 1fr auto;
   align-content: start; row-gap: var(--sp-6); overflow-y: auto;
-  padding: var(--sp-4) var(--gutter); background: var(--surface); border-right: var(--hairline) solid var(--line);
+  padding: var(--sp-4) var(--gutter); border-right: var(--hairline) solid color-mix(in srgb, var(--text) var(--tone-2), transparent);
+  /* test: frosted glass, the same as the player bar (player.css): the page colour at 70% over a blur, and an outline that
+     is a veil of the text colour, not a fixed colour */
+  background: color-mix(in srgb, var(--surface) var(--glass), transparent);
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); box-shadow: var(--shadow-float);
 }
 .side > *, .group, .group-head, .nav, .speakers, .speakers > li, .speaker, .limit { display: grid; grid-template-columns: subgrid; }
 .side > *, .group > *, .speakers > li, .speaker { grid-column: 1 / -1; }
@@ -55,6 +59,11 @@
 .speaker .names b { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .speaker .names small { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* on a wide screen the sidebar is docked, on the same level as the player bar: no shadow */
+@media (min-width: 761px) {
+  .side { box-shadow: none; }
+}
+
 @media (max-width: 760px) {
   .side {
     /* as tall as what is visible: on a phone the address bar takes some of the screen, and 100vh
@@ -65,4 +74,7 @@
   }
   @supports (height: 100dvh) { .side { height: 100dvh; } }
   .side.open { transform: none; }
+  /* shut, the drawer is off the screen, and its shadow would still show at the edge: only an open one casts it */
+  .side { box-shadow: none; }
+  .side.open { box-shadow: var(--shadow-float); }
 }

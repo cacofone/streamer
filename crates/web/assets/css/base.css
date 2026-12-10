@@ -75,6 +75,9 @@
   --card-min: 176px;         /* the narrowest a card of the grid is */
   --list-head-h: 64px;
   --toast-w: 560px; --sheet-w: 440px; --drawer-w: 300px;
+  --sbw: 0px;  /* the width of the list's scrollbar: the script sets it on the page, this is what it is before and without it */
+  --glass: 70%;  /* how much of the page colour the frosted glass (player bar, sidebar, notice) keeps; the rest is see-through */
+  --toast-gap: var(--sp-3);  /* the space between the notice and the sides of the screen, on a phone */
   --sheet-top: 14vh; --sheet-h: 80vh; --edge-vw: 86vw;   /* the sheets and the drawer keep this much of the page round them */
   --player-mid-min: 260px; --player-mid-max: 380px;      /* the middle column of the player */
   --state-col: 64px; --meters-w: 360px; --next-label-w: 200px;

@@ -30,7 +30,8 @@
 
 /* a pill with a word and maybe an icon */
 .pill-btn { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--pill-h); padding: 0 var(--sp-4); white-space: nowrap; font-weight: var(--fw-semibold); }
-.pill-btn:hover:not(:disabled) { border-color: var(--muted); }
+/* the solid one (the hero's Play) is the orange button in a pill: it has no outline to darken, and takes the same veil when pointed at */
+.pill-btn:not(.solid):hover:not(:disabled) { border-color: var(--muted); }
 .pill-btn svg { width: var(--icon); height: var(--icon); }
 
 /* the button that opens the filter: a frosted button, large; the badge sits on its corner */

@@ -8,13 +8,14 @@
 .side { grid-area: side; }
 .main { grid-area: main; min-width: 0; overflow-y: auto; scroll-padding-top: calc(var(--list-head-h) + var(--sp-4)); }
 .player { grid-area: player; }
-/* on a wide screen the sidebar and the player are cards over the page, as the player is on a phone: inset from the
-   edges, rounded, with the thin border and no shadow (flat), so they stand apart from the page */
+/* on a wide screen the sidebar is a column and the player is docked to the bottom beside it (a phone has a card) */
 @media (min-width: 761px) {
   .shell { grid-template-rows: 1fr auto; }
   /* test: the sidebar is a full-height column again, with only its right border; the player is a card beside it */
   .side { grid-row: 1 / -1; margin: 0; border: 0; border-right: var(--hairline) solid var(--line); border-radius: 0; }
-  .player { grid-column: 2; margin: var(--gutter) calc(var(--gutter) + var(--sbw, 0px)) var(--gutter) var(--gutter); border: var(--hairline) solid var(--line); border-radius: var(--radius); }
+  /* test: the player is docked: it fills the width beside the sidebar and sits on the bottom edge, with only its top border
+     (set in player.css). It still stops short of the list's scrollbar, so that the bar stays in reach. */
+  .player { grid-column: 2; margin: 0 var(--sbw, 0px) 0 0; border: 0; border-radius: 0; }
   .main { grid-row: 1 / -1; }
   /* the player floats over the bottom of the list, as on a phone: no strip of its own under the list, so the rows
      scroll behind it and the page shows round it. The list ends with room, so the last row can scroll clear. */

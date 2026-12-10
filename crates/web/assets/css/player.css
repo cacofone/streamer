@@ -4,7 +4,28 @@
 .player {
   position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), var(--player-mid-max)) minmax(0, 1fr); align-items: end; gap: var(--sp-6);
-  padding: var(--sp-2) var(--gutter); background: var(--surface); border-top: var(--hairline) solid var(--line);
+  padding: var(--sp-2) var(--gutter); border-top: var(--hairline) solid var(--line);
+  /* test: frosted glass: the glass is the ::before below, the shadow the ::after */
+}
+/* The glass is a layer of its own behind what the bar holds, not the bar's own background: an element with a backdrop
+   filter is a boundary that the filter of what is inside it cannot see past, and the notice inside the bar has a frosted
+   glass of its own that must see the page. Tinted with the page colour so the text keeps its contrast; the blur is the
+   one of .btn-frost. */
+/* The shadow is the one of the burger button, but it falls only on what is above the bar. A docked bar stands on the same
+   level as the sidebar beside it, so its shadow must not fall over the sidebar: the layer is cut at the sides and the
+   bottom of the bar (only the top, where the list is, is left open). */
+.player::after {
+  content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none;
+  box-shadow: var(--shadow-float); clip-path: inset(calc(var(--sp-6) * -1) 0 0 0);
+}
+/* on a wide screen the bar is docked beside the sidebar, on the same level: no shadow */
+@media (min-width: 761px) {
+  .player::after { display: none; }
+}
+.player::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: color-mix(in srgb, var(--surface) var(--glass), transparent);
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
 }
 /* The last line of each column (the signal path, the buffer, the volume) is as tall as the buttons of
    the volume row and sits on the bottom of the bar, so the three lines are on one level. */
@@ -111,8 +132,9 @@
   /* the player is a card over the page, not a bar below it: the stations scroll on behind it, and show round it, so
      nothing is cut off at its edge. They end above it when the list is scrolled to the end. */
   /* fixed to the bottom of the screen from the first frame: it does not move with the page or the scroll */
-  .player { position: fixed; left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); z-index: var(--z-player); box-shadow: var(--shadow-float); }
-  /* the player on a phone is a card that floats above the page, clear of the system bar */
+  /* test: docked, as on a wide screen: it fills the width and sits on the bottom edge, with only its top border (the padding
+     below takes the system bar's height, so what it holds stays clear of it) */
+  .player { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-player); }
   .player {
     /* both rows share these columns, so the buttons stand under each other: Stop over the plus, Pause over the mute
        button, the logo over the mute button; the volume bar is between mute and minus */
@@ -121,8 +143,8 @@
        rows, buttons to the buffer bar, bar to card edge. The playing row is taller than its 44 px buttons (it holds
        two lines of title), so --slack, the part of it above and below the buttons, is taken off the padding and the gap */
       grid-template-columns: var(--cols); gap: var(--sp-4) var(--sp-3); align-items: center;
-    margin: 0; padding: calc(var(--sp-4) - var(--slack)) var(--sp-4) var(--sp-4);
-    border: var(--hairline) solid var(--line); border-radius: var(--radius);
+    margin: 0; padding: calc(var(--sp-4) - var(--slack)) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+    border: 0; border-top: var(--hairline) solid var(--line); border-radius: 0;
   }
   .np { grid-row: 1; grid-column: 1 / 4; align-items: center; }
   .center { display: contents; }
@@ -171,3 +193,8 @@
 @media (pointer: coarse) {
   .meters { --btn: var(--ctl-lg); }
 }
+
+/* test: the outline of the glass is a veil too, not a fixed colour: it takes what is behind the panel and shows a little
+   of the text colour over it, so it is a light edge on a dark page and a dark one on a light page. Last in the file so
+   that it wins over the borders set above and in layout.css. */
+.player { border-color: color-mix(in srgb, var(--text) var(--tone-2), transparent); }

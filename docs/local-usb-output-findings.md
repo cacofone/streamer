@@ -1,5 +1,7 @@
 # Local USB output: research and measurements
 
+> **Status (2026-12-10):** the measurements below still hold. The plan parts are partly overtaken by the code: Symphonia and the PCM decoder (`stream::decode`, `stream::live`) are already in `crates/core`, and every speaker is now fed one endless WAV, not rewrapped FLAC. The current plan is in [prompts/local-usb-output.md](prompts/local-usb-output.md).
+
 This page records what was found while deciding how to add a "this computer" output to Cacofone Streamer (bit-perfect USB audio on Linux first, an Android app later). It is a record of facts, with their sources, and of what was measured on real hardware. Nothing described here as a plan has been built yet.
 
 Every statement says how it is known: **measured** (done here, on this machine or network), **documented** (a manufacturer or standard says so) or **reported** (forum posts or trade press, not checked). Dates are 2026-12-04 and 2026-12-05.
