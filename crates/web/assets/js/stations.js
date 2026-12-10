@@ -85,7 +85,7 @@ function setArt(element, name, logo) {
 }
 
 /** How many cards are made at once: a long list is built over several frames, so the page answers in between. */
-const CARD_CHUNK = 24;
+const CARD_CHUNK = 12;
 let drawn = 0;
 
 /** Draws the cards; the first chunk at once, the rest a chunk per frame. Resolves when all are there. */
