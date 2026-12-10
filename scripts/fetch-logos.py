@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fetch the station logos of a playlist once, as 600x600 JPEGs, so the web page never loads a
-logo from another site. A 112 px copy for the page goes in <LOGO_DIR>/small.
+logo from another site. A 160 px copy for the page goes in <LOGO_DIR>/small.
 
 Usage: fetch-logos.py [PLAYLIST] [LOGO_DIR] [--size N] [--force]
 Defaults: stations/cacofone-hifi-radio.m3u and stations/logos (what streamer-web reads).
@@ -56,7 +56,7 @@ def square(data: bytes, size: int) -> bytes:
 def shrink(full: bytes, size: int) -> bytes:
     image = Image.open(io.BytesIO(full)).resize((size, size), Image.LANCZOS)
     out = io.BytesIO()
-    image.save(out, "JPEG", quality=82, optimize=True)
+    image.save(out, "JPEG", quality=90, optimize=True)
     return out.getvalue()
 
 
@@ -65,7 +65,7 @@ def main() -> int:
     ap.add_argument("playlist", nargs="?", default="stations/cacofone-hifi-radio.m3u")
     ap.add_argument("logo_dir", nargs="?", default="stations/logos")
     ap.add_argument("--size", type=int, default=600)
-    ap.add_argument("--small", type=int, default=112, help="size of the copy the web page loads")
+    ap.add_argument("--small", type=int, default=160, help="size of the copy the web page loads")
     ap.add_argument("--force", action="store_true", help="fetch the ones that exist again")
     args = ap.parse_args()
 
