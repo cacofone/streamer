@@ -13,7 +13,7 @@
   background: color-mix(in srgb, var(--surface) var(--glass), transparent);
   -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); box-shadow: var(--shadow-float);
 }
-.side > *, .group, .group-head, .nav, .speakers, .speakers > li, .speaker, .limit { display: grid; grid-template-columns: subgrid; }
+.side > *, .group, .nav, .speakers, .speakers > li, .speaker, .limit { display: grid; grid-template-columns: subgrid; }
 .side > *, .group > *, .speakers > li, .speaker { grid-column: 1 / -1; }
 .side .btn-frost { justify-self: end; }  /* the round buttons and the count end on the same right line */
 
@@ -21,33 +21,31 @@
 .brand-id { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 /* the wordmark: lowercase, as in the logo, in the font that matches the mark's round shapes */
 .brand-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); letter-spacing: var(--ls-brand); text-transform: lowercase; }
-.brand .logo { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
+/* the mark is centred on the column of the icons below it; the margins give back what it takes, so the name does not move */
+.brand .logo { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); margin: 0 calc((var(--ctl) - var(--icon-lg)) / 2) 0 calc((var(--icon-lg) - var(--ctl)) / 2); }
 .brand .btn-frost { grid-column: 3; }
 
 .group { row-gap: var(--sp-1); align-content: start; }
-.group > h2, .group > .hint { grid-column: 2 / -2; }
+.group > h2 { grid-column: 2 / -2; }
 .group h2 { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); padding-bottom: var(--sp-1); }
-.group-head { align-items: center; }
-.group-head h2 { grid-column: 2; }
-.group-head .btn-frost { grid-column: 3; }
-/* one line of a fixed height, so a message that comes and goes does not move what is below it */
-.hint { font-size: var(--fs-sm); line-height: var(--icon); height: var(--icon-lg); color: var(--muted); padding-bottom: var(--sp-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .nav { align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); color: var(--muted); font-weight: var(--fw-semibold); text-align: left; }
 .nav .lbl { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-.nav .count { grid-column: 3; justify-self: end; }
+.nav .lbl > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* a label is one line: a longer one is cut, it never makes the row taller */
+.nav .count { grid-column: 3; justify-self: center; }  /* on the centre line of the button column, as the buttons are */
 .nav:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .nav.active { background: var(--surface-3); color: var(--text); }
 .nav .count { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.speakers { grid-column: 1 / -1; row-gap: var(--sp-3); list-style: none; margin: 0; padding: 0; }
+.speakers { grid-column: 1 / -1; row-gap: var(--sp-1); list-style: none; margin: 0; padding: 0; }
 /* a speaker is a card: its name, and under a line the best format it is sent */
 .speakers > li { align-content: start; border: var(--hairline) solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .speakers > li.active { border-color: color-mix(in srgb, var(--accent) var(--tone-6), var(--line)); background: var(--surface-3); }
 .speaker { align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); text-align: left; }
+/* the status dot stands where the icon of a nav row stands, and the name where its label starts */
 .speaker .who { grid-column: 2 / -2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .speaker:hover { background: var(--surface-2); border-radius: var(--radius); }
-.speaker .dot { width: var(--sp-2); height: var(--sp-2); border-radius: 50%; background: var(--line); flex: none; }
+.speaker .dot { width: var(--sp-2); height: var(--sp-2); border-radius: 50%; background: var(--line); flex: none; margin: 0 calc((var(--icon-lg) - var(--sp-2)) / 2); }
 /* the best format a speaker is sent, under its name: the choice takes the width that is left, and the button beside it opens the popup */
 .limit { grid-column: 2 / -2; align-items: center; padding: var(--sp-3) 0; border-top: var(--hairline) solid var(--line); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
 .limit .btn-frost { min-width: var(--ctl-sm); aspect-ratio: 1; }  /* a grid column must not squeeze the round button */

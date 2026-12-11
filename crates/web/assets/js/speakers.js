@@ -5,9 +5,11 @@ function drawSpeakers() {
   const active = view.renderers.find((r) => r.active);
   let status = "";
   if (view.search === "connecting") status = `Connecting to ${view.connecting_to}...`;
-  else if (view.search !== "idle") status = "Searching for speakers...";
+  else if (view.search !== "idle") status = "Searching...";
   else if (!view.renderers.length) status = "No speakers found";
-  byId("search-status").textContent = status;
+  // the state of the search is said by the refresh row itself, so nothing appears and nothing moves
+  byId("search-status").textContent = status || "Refresh speakers";
+  byId("refresh-speakers").disabled = view.search !== "idle";
 
   const key = JSON.stringify([view.renderers, view.search]);
   if (key !== speakersKey) {

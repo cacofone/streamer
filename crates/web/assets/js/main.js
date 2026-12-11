@@ -21,7 +21,7 @@ function wire() {
   byId("cancel").addEventListener("click", () => send("/api/cancel"));
   byId("check-all").addEventListener("click", () => send("/api/check"));
   byId("hero-play").addEventListener("click", () => featured && send(`/api/play/${featured.index}`));
-  byId("search-again").addEventListener("click", () => send("/api/renderers/search"));
+  byId("refresh-speakers").addEventListener("click", () => send("/api/renderers/search"));
   byId("open-side").addEventListener("click", openSide);
   byId("close-side").addEventListener("click", closeSide);
   byId("scrim").addEventListener("click", closeSide);
