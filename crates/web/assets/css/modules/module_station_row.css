@@ -1,10 +1,10 @@
 /* list layout: the same cards, as rows of aligned columns */
-.cell { display: none; }
-.row-play, .row-eq { display: none; grid-column: -2; grid-row: 1; justify-self: end; place-items: center; width: var(--ctl); height: var(--ctl); }
-.row-play svg { width: var(--icon-md); height: var(--icon-md); }
-.row-eq .bars { color: var(--accent); }
+.module_station_row__cell { display: none; }
+.module_station_row__play, .module_station_row__eq { display: none; grid-column: -2; grid-row: 1; justify-self: end; place-items: center; width: var(--ctl); height: var(--ctl); }
+.module_station_row__play svg { width: var(--icon-md); height: var(--icon-md); }
+.module_station_row__eq .part_eq { color: var(--accent); }
 @media (pointer: coarse) {
-  .row-play, .row-eq { width: var(--ctl-lg); height: var(--ctl-lg); }
-  .row-play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
+  .module_station_row__play, .module_station_row__eq { width: var(--ctl-lg); height: var(--ctl-lg); }
+  .module_station_row__play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
 }
-.row-ring { display: none; grid-column: -2; grid-row: 1; justify-self: end; align-self: center; position: static; margin-right: calc(-1 * var(--ring-out)); }  /* round the button, which stands at the right end of its column */
+.module_station_row__ring { display: none; grid-column: -2; grid-row: 1; justify-self: end; align-self: center; position: static; margin-right: calc(-1 * var(--ring-out)); }  /* round the button, which stands at the right end of its column */

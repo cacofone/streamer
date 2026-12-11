@@ -1,4 +1,4 @@
-.toast {
+.part_toast {
   position: absolute; right: var(--gutter); bottom: calc(100% + var(--sp-4)); z-index: var(--z-toast); max-width: min(var(--toast-w), var(--edge-vw));
   padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); border: var(--hairline) solid var(--outline);
   /* frosted glass, the same as the player bar and the sidebar */
@@ -7,10 +7,10 @@
   -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
   box-shadow: var(--shadow-float); opacity: 0; transform: translateY(var(--sp-2)); pointer-events: none; transition: opacity var(--fade), transform var(--fade);
 }
-.toast.show { opacity: 1; transform: none; }
-.toast.error { border-color: color-mix(in srgb, var(--warn) var(--tone-6), var(--outline)); }
-.toast.error::before { content: "⚠"; color: var(--warn); margin-right: var(--sp-3); }
+.part_toast.is_shown { opacity: 1; transform: none; }
+.part_toast.is_error { border-color: color-mix(in srgb, var(--warn) var(--tone-6), var(--outline)); }
+.part_toast.is_error::before { content: "⚠"; color: var(--warn); margin-right: var(--sp-3); }
 @media (max-width: 760px) {
   /* the bubble stands clear of the edges of the screen, as the player's own contents do */
-  .toast { left: var(--toast-gap); right: var(--toast-gap); bottom: calc(100% + var(--sp-3)); max-width: none; }
+  .part_toast { left: var(--toast-gap); right: var(--toast-gap); bottom: calc(100% + var(--sp-3)); max-width: none; }
 }

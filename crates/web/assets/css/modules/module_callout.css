@@ -1,13 +1,13 @@
-.callout {
+.module_callout {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4);
   margin: var(--sp-2) 0 var(--sp-4); padding: var(--card-pad); border-radius: var(--radius);
   background: linear-gradient(120deg, color-mix(in srgb, var(--accent) var(--tone-4), var(--surface)), var(--surface));
   border: var(--hairline) solid color-mix(in srgb, var(--accent) var(--tone-5), var(--line));
 }
-.callout p { color: var(--muted); margin-top: var(--sp-0); }
-.pick-list { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.pick-list button {
+.module_callout p { color: var(--muted); margin-top: var(--sp-0); }
+.module_callout__list { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.module_callout__list button {
   display: flex; align-items: center; gap: var(--sp-2); min-height: var(--pill-h); padding: 0 var(--sp-4); border-radius: var(--pill-radius); font-weight: var(--fw-semibold);
   background: var(--pill-bg); border: var(--hairline) solid var(--line);
 }
-.pick-list button:hover { border-color: var(--muted); }
+.module_callout__list button:hover { border-color: var(--muted); }

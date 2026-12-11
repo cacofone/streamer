@@ -2,7 +2,7 @@
    the second half counts down to the station playing, and the ring fades. It is a conic gradient cut to a ring, so that
    the line is the same width whatever the size of the button. */
 @property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
-.ring {
+.part_ring {
   /* the edges of the line are soft: its inner and outer edges are lighter, so that the circle is smooth and not stepped */
   --ring-mask: radial-gradient(farthest-side, transparent calc(100% - var(--ring-w)), var(--mask-soft) calc(100% - var(--ring-w) + var(--ring-feather)), var(--mask-on) calc(100% - var(--ring-w) + 2 * var(--ring-feather)), var(--mask-on) calc(100% - 2 * var(--ring-feather)), var(--mask-soft) calc(100% - var(--ring-feather)), transparent 100%);
   --p: 0; position: absolute; z-index: var(--z-raised); width: calc(var(--ring-btn) + 2 * var(--ring-out)); height: calc(var(--ring-btn) + 2 * var(--ring-out)); border-radius: 50%;
@@ -12,8 +12,8 @@
   mask: var(--ring-mask);
 }
 /* a buffer that is not known: a quarter of the ring goes round */
-.ring.spin { animation: ring-spin var(--dur-ring-turn) linear infinite; }
+.part_ring.is_spinning { animation: ring-spin var(--dur-ring-turn) linear infinite; }
 @keyframes ring-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) {
-  .ring.spin { animation: none; }
+  .part_ring.is_spinning { animation: none; }
 }

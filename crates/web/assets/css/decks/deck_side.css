@@ -1,27 +1,27 @@
-.side { grid-area: side; }
+.deck_side { grid-area: side; }
 @media (min-width: 761px) {
   /* the sidebar is a full-height column, with only its right border */
-  .side { grid-row: 1 / -1; margin: 0; border: 0; border-right: var(--hairline) solid var(--line); border-radius: 0; }
+  .deck_side { grid-row: 1 / -1; margin: 0; border: 0; border-right: var(--hairline) solid var(--line); border-radius: 0; }
 }
 /* The bar is one grid of four columns: a gutter, the text, one slot for a round button, a gutter. Every row hangs off
    it (a row that has things in more than one column is a subgrid of it), so what is in a column stands on the same
    line in every row: the text starts at one line, and the round buttons and the count stand on another. The slot is as
    wide as a small button, which is enough for a count of three digits. Nothing here is placed by a measure of its own. */
-.side {
+.deck_side {
   --gutter: var(--sp-3);
   display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr) var(--ctl-sm) var(--gutter); grid-template-rows: auto auto 1fr auto;
   align-content: start; row-gap: var(--sp-6); overflow-y: auto;
   padding: var(--sp-4) var(--gutter); border-right: var(--hairline) solid color-mix(in srgb, var(--text) var(--tone-2), transparent);
-  /* frosted glass, the same as the player bar (player.css): the page colour over a blur, and an outline that is a veil of
+  /* frosted glass, the same as the player bar (deck_player.css): the page colour over a blur, and an outline that is a veil of
      the text colour, not a fixed colour */
   background: color-mix(in srgb, var(--surface) var(--glass), transparent);
   -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
 }
-.side > * { display: grid; grid-template-columns: subgrid; }
-.side > * { grid-column: 1 / -1; }
-.side .btn-frost { justify-self: end; }  /* the round buttons and the count end on the same right line */
+.deck_side > * { display: grid; grid-template-columns: subgrid; }
+.deck_side > * { grid-column: 1 / -1; }
+.deck_side .part_button_frost { justify-self: end; }  /* the round buttons and the count end on the same right line */
 @media (max-width: 760px) {
-  .side {
+  .deck_side {
     /* as tall as what is visible: on a phone the address bar takes some of the screen, and 100vh
        counts the part under it, so the bottom of the bar (the appearance switch) could not be reached */
     position: fixed; z-index: var(--z-overlay); top: 0; left: 0; bottom: auto; height: 100vh;
@@ -29,8 +29,8 @@
     overscroll-behavior: contain; padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
   }
   @supports (height: 100dvh) {
-    .side { height: 100dvh; }
+    .deck_side { height: 100dvh; }
   }
   /* on a wide screen the sidebar is docked and has no shadow; the drawer casts one only while it is open */
-  .side.open { transform: none; box-shadow: var(--shadow-float); }
+  .deck_side.is_open { transform: none; box-shadow: var(--shadow-float); }
 }

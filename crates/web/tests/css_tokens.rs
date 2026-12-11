@@ -315,6 +315,9 @@ fn the_colour_check_sees_colours_and_leaves_tokens_alone() {
         ),
         Vec::<String>::new()
     );
-    assert_eq!(loose_colours("a.btn-orange:hover {"), Vec::<String>::new());
+    assert_eq!(
+        loose_colours("a.part_button_orange:hover {"),
+        Vec::<String>::new()
+    );
     assert_eq!(loose_colours("a { height: 12px; }"), Vec::<String>::new());
 }

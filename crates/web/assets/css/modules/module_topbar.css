@@ -1,12 +1,12 @@
 /* the top bar of a phone: the menu, the mark and the name, with where the page is and what it controls */
-.topbar { display: none; }
+.module_topbar { display: none; }
 @media (max-width: 760px) {
-  .topbar { display: flex; align-items: center; gap: var(--sp-3); width: 100%; }
+  .module_topbar { display: flex; align-items: center; gap: var(--sp-3); width: 100%; }
   /* the menu button floats: it stays where it is at the top of the page and follows the scroll, so the sidebar is
      always one tap away. Its place in the bar is kept free for it. */
-  .topbar::before { content: ""; width: var(--ctl-lg); height: var(--ctl-lg); flex: none; }
-  .topbar .logo { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
-  .topbar-text { min-width: 0; display: flex; flex-direction: column; }
-  .topbar-name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); font-size: var(--fs-lg); letter-spacing: var(--ls-brand); text-transform: lowercase; }
-  .topbar-sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .module_topbar::before { content: ""; width: var(--ctl-lg); height: var(--ctl-lg); flex: none; }
+  .module_topbar .part_mark { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
+  .module_topbar__text { min-width: 0; display: flex; flex-direction: column; }
+  .module_topbar__name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); font-size: var(--fs-lg); letter-spacing: var(--ls-brand); text-transform: lowercase; }
+  .module_topbar__sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }

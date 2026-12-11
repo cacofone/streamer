@@ -16,11 +16,11 @@ function sortBy(column) {
 }
 
 function markSort() {
-  for (const button of document.querySelectorAll("#list-head .sort")) {
+  for (const button of document.querySelectorAll("#deck_library__list_head .module_sort_header__sort")) {
     const active = sort && sort.by === button.dataset.sort;
-    button.classList.toggle("active", !!active);
+    button.classList.toggle("is_active", !!active);
     button.setAttribute("aria-sort", active ? (sort.dir === "asc" ? "ascending" : "descending") : "none");
-    button.querySelector(".arrow").textContent = active ? (sort.dir === "asc" ? "▲" : "▼") : "";
+    button.querySelector(".module_sort_header__arrow").textContent = active ? (sort.dir === "asc" ? "▲" : "▼") : "";
   }
 }
 
@@ -48,27 +48,27 @@ async function loadTypes() {
 function chip(label, pressed, onClick, extra) {
   return el(
     "button",
-    { type: "button", className: "chip", attrs: { "aria-pressed": String(pressed) }, on: { click: onClick } },
+    { type: "button", className: "part_chip", attrs: { "aria-pressed": String(pressed) }, on: { click: onClick } },
     label,
     ...(extra ? [el("small", { textContent: extra })] : []),
   );
 }
 
 function drawSheet() {
-  byId("type-chips").replaceChildren(
+  byId("deck_filter_sheet__type_chips").replaceChildren(
     ...typeCounts.map((t) => chip(t.name, types.includes(t.name), () => toggleType(t.name), String(t.count))),
   );
-  byId("sort-chips").replaceChildren(
+  byId("deck_filter_sheet__sort_chips").replaceChildren(
     ...SORTS.map(([by, label]) => {
       const active = sort && sort.by === by;
       return chip(label, !!active, () => sortBy(by), active ? (sort.dir === "asc" ? "▲" : "▼") : "");
     }),
   );
   // "all" is only true while nothing narrows the list: no genre, and nothing typed in the search
-  const narrowed = types.length > 0 || byId("filter").value.trim() !== "";
-  byId("sheet-done").textContent = narrowed ? `Show ${stations.length} station${stations.length === 1 ? "" : "s"}` : "Show all stations";
-  byId("sheet-clear").disabled = !types.length && !sort;
-  const badge = byId("filter-badge");
+  const narrowed = types.length > 0 || byId("deck_head__search_input").value.trim() !== "";
+  byId("deck_filter_sheet__done").textContent = narrowed ? `Show ${stations.length} station${stations.length === 1 ? "" : "s"}` : "Show all stations";
+  byId("deck_filter_sheet__clear").disabled = !types.length && !sort;
+  const badge = byId("deck_head__filter_badge");
   const on = types.length + (sort ? 1 : 0);
   badge.hidden = !on;
   badge.textContent = String(on);
@@ -94,13 +94,13 @@ function clearFilters() {
 
 function openSheet() {
   drawSheet();
-  byId("sheet").hidden = false;
-  byId("sheet-scrim").hidden = false;
-  byId("sheet-done").focus();
+  byId("deck_filter_sheet").hidden = false;
+  byId("frame_shell__filter_scrim").hidden = false;
+  byId("deck_filter_sheet__done").focus();
 }
 
 function closeSheet() {
-  byId("sheet").hidden = true;
-  byId("sheet-scrim").hidden = true;
-  byId("open-filter").focus();
+  byId("deck_filter_sheet").hidden = true;
+  byId("frame_shell__filter_scrim").hidden = true;
+  byId("deck_head__open_filter").focus();
 }

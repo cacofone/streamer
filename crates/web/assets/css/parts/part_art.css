@@ -1,24 +1,24 @@
-.art {
+.part_art {
   --hue: var(--hue-default); /* set from the station's name by the page */
   position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-md);
   background: var(--surface-3);
 }
 /* the colour of a station without a logo is a tile inside the same gray frame that a logo has */
-.art::before {
+.part_art::before {
   content: ""; position: absolute; inset: var(--art-inset); border-radius: var(--radius-sm);
   background: linear-gradient(135deg, hsl(var(--hue) 62% 42%), hsl(calc(var(--hue) + 40) 66% 28%));
 }
-.art.has-logo::before { display: none; }
-.art .initials { position: relative; font-size: var(--fs-2xl); font-weight: var(--fw-bold); color: var(--art-ink); letter-spacing: var(--ls-tight); }
+.part_art.is_with_logo::before { display: none; }
+.part_art .part_art__initials { position: relative; font-size: var(--fs-2xl); font-weight: var(--fw-bold); color: var(--art-ink); letter-spacing: var(--ls-tight); }
 /* the logo sits a little inside its tile, so it is smaller than the tile and the card */
-.art img { position: absolute; inset: var(--art-inset); width: calc(100% - 2 * var(--art-inset)); height: calc(100% - 2 * var(--art-inset)); border-radius: var(--radius-sm); object-fit: cover; opacity: 0; transition: opacity var(--fade); }
-.art img.loaded { opacity: 1; }
-.art.has-logo .initials { visibility: hidden; }
+.part_art img { position: absolute; inset: var(--art-inset); width: calc(100% - 2 * var(--art-inset)); height: calc(100% - 2 * var(--art-inset)); border-radius: var(--radius-sm); object-fit: cover; opacity: 0; transition: opacity var(--fade); }
+.part_art img.is_loaded { opacity: 1; }
+.part_art.is_with_logo .part_art__initials { visibility: hidden; }
 /* the logo dims a little everywhere and more behind the button, so that it stands out over a
    light logo too, while the logo can still be recognised */
-.art::after {
+.part_art::after {
   content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity var(--fade) ease; pointer-events: none;
   background: radial-gradient(circle at calc(100% - var(--sp-2) - var(--ctl) / 2) calc(100% - var(--sp-2) - var(--ctl) / 2), var(--shade-strong) 0, var(--shade-strong) var(--sp-6), transparent 80px), var(--shade-soft);
 }
 /* the ring goes round a button of the size the button has */
-.art .ring { right: calc(var(--sp-2) - var(--ring-out)); bottom: calc(var(--sp-2) - var(--ring-out)); }
+.part_art .part_ring { right: calc(var(--sp-2) - var(--ring-out)); bottom: calc(var(--sp-2) - var(--ring-out)); }

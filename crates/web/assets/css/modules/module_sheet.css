@@ -1,18 +1,18 @@
-.sheet {
+.module_sheet {
   position: fixed; z-index: var(--z-overlay); left: 50%; top: var(--sheet-top); transform: translateX(-50%); width: min(var(--sheet-w), calc(100vw - 2 * var(--sp-4)));
   display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4) var(--sp-4); max-height: var(--sheet-h); overflow-y: auto;
   background: var(--surface-2, var(--surface)); border: var(--hairline) solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-overlay);
 }
-.sheet[hidden] { display: none; }
-.sheet-head { display: flex; align-items: center; justify-content: space-between; }
-.sheet h2 { font-size: var(--fs-lg); margin: 0; }
-.sheet h3 { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
-.sheet-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-.sheet-foot { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
-.sheet-foot .pill-btn { justify-content: center; }
-.sheet-foot .sheet-done { flex: 1; }
+.module_sheet[hidden] { display: none; }
+.module_sheet__head { display: flex; align-items: center; justify-content: space-between; }
+.module_sheet h2 { font-size: var(--fs-lg); margin: 0; }
+.module_sheet h3 { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
+.module_sheet__note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.module_sheet__foot { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+.module_sheet__foot .part_button_pill { justify-content: center; }
+.module_sheet__foot .module_sheet__done { flex: 1; }
 @media (max-width: 760px) {
   /* on a phone it is a sheet from the bottom edge, clear of the floating player */
-  .sheet { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: var(--sheet-h); border-radius: var(--radius) var(--radius) 0 0; border-bottom: 0; padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
+  .module_sheet { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: var(--sheet-h); border-radius: var(--radius) var(--radius) 0 0; border-bottom: 0; padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
 }
-.sheet-note:empty { display: none; }
+.module_sheet__note:empty { display: none; }

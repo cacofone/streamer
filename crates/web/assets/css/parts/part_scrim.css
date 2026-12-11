@@ -1,4 +1,4 @@
-.scrim { position: fixed; inset: 0; z-index: var(--z-scrim); background: var(--scrim); }
-.scrim[hidden] { display: none; }
+.part_scrim { position: fixed; inset: 0; z-index: var(--z-scrim); background: var(--scrim); }
+.part_scrim[hidden] { display: none; }
 /* the sheets open over the speaker list, which is itself an overlay on a phone */
-.scrim.over { z-index: var(--z-overlay); }
+.part_scrim.as_over { z-index: var(--z-overlay); }

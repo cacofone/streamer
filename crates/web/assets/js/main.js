@@ -4,49 +4,49 @@
 function setLayout(next, remember = true) {
   layout = next;
   if (remember) localStorage.setItem("layout", layout);
-  byId("view-grid").setAttribute("aria-pressed", String(layout === "grid"));
-  byId("view-list").setAttribute("aria-pressed", String(layout === "list"));
-  byId("grid").className = `grid${layout === "list" ? " list" : ""}`;
-  byId("list-head").hidden = layout !== "list";
-  byId("list-sentinel").hidden = layout !== "list";
+  byId("deck_library__view_grid").setAttribute("aria-pressed", String(layout === "grid"));
+  byId("deck_library__view_list").setAttribute("aria-pressed", String(layout === "list"));
+  byId("deck_library__grid").className = `deck_library__grid${layout === "list" ? " as_list" : ""}`;
+  byId("deck_library__list_head").hidden = layout !== "list";
+  byId("deck_library__list_sentinel").hidden = layout !== "list";
 }
 
 function wire() {
-  byId("pause").addEventListener("click", () => send("/api/pause"));
-  byId("stop").addEventListener("click", () => send("/api/stop"));
-  holdToRepeat(byId("volume-up"), "/api/volume/up");
-  holdToRepeat(byId("volume-down"), "/api/volume/down");
-  dragVolume(byId("volume-hit"));
-  byId("mute").addEventListener("click", () => send("/api/mute"));
-  byId("cancel").addEventListener("click", () => send("/api/cancel"));
-  byId("check-all").addEventListener("click", () => send("/api/check"));
-  byId("hero-play").addEventListener("click", () => featured && send(`/api/play/${featured.index}`));
-  byId("refresh-speakers").addEventListener("click", () => send("/api/renderers/search"));
-  byId("open-side").addEventListener("click", openSide);
-  byId("close-side").addEventListener("click", closeSide);
-  byId("scrim").addEventListener("click", closeSide);
-  byId("open-filter").addEventListener("click", openSheet);
-  byId("sheet-done").addEventListener("click", closeSheet);
-  byId("sheet-close").addEventListener("click", closeSheet);
-  byId("sheet-scrim").addEventListener("click", closeSheet);
-  byId("settings-scrim").addEventListener("click", closeSettings);
-  byId("settings-close").addEventListener("click", closeSettings);
-  byId("sheet-clear").addEventListener("click", clearFilters);
-  byId("view-grid").addEventListener("click", () => setLayout("grid"));
-  byId("view-list").addEventListener("click", () => setLayout("list"));
-  byId("filter").addEventListener("input", () => {
+  byId("deck_player__pause").addEventListener("click", () => send("/api/pause"));
+  byId("deck_player__stop").addEventListener("click", () => send("/api/stop"));
+  holdToRepeat(byId("deck_player__volume_up"), "/api/volume/up");
+  holdToRepeat(byId("deck_player__volume_down"), "/api/volume/down");
+  dragVolume(byId("deck_player__volume_hit"));
+  byId("deck_player__mute").addEventListener("click", () => send("/api/mute"));
+  byId("deck_player__cancel").addEventListener("click", () => send("/api/cancel"));
+  byId("deck_side__check_all").addEventListener("click", () => send("/api/check"));
+  byId("deck_head__hero_play").addEventListener("click", () => featured && send(`/api/play/${featured.index}`));
+  byId("deck_side__refresh_speakers").addEventListener("click", () => send("/api/renderers/search"));
+  byId("deck_head__open_side").addEventListener("click", openSide);
+  byId("deck_side__close").addEventListener("click", closeSide);
+  byId("frame_shell__side_scrim").addEventListener("click", closeSide);
+  byId("deck_head__open_filter").addEventListener("click", openSheet);
+  byId("deck_filter_sheet__done").addEventListener("click", closeSheet);
+  byId("deck_filter_sheet__close").addEventListener("click", closeSheet);
+  byId("frame_shell__filter_scrim").addEventListener("click", closeSheet);
+  byId("frame_shell__settings_scrim").addEventListener("click", closeSettings);
+  byId("deck_settings_sheet__close").addEventListener("click", closeSettings);
+  byId("deck_filter_sheet__clear").addEventListener("click", clearFilters);
+  byId("deck_library__view_grid").addEventListener("click", () => setLayout("grid"));
+  byId("deck_library__view_list").addEventListener("click", () => setLayout("list"));
+  byId("deck_head__search_input").addEventListener("input", () => {
     clearTimeout(filterTimer);
     filterTimer = setTimeout(() => loadStations(), 120);
   });
-  byId("filter").addEventListener("keydown", (event) => {
+  byId("deck_head__search_input").addEventListener("keydown", (event) => {
     // Enter plays the first station that the search found
     if (event.key === "Enter" && stations.length) {
       send(`/api/play/${stations[0].index}`);
-      byId("filter").blur();
+      byId("deck_head__search_input").blur();
     }
   });
   document.addEventListener("keydown", onKey);
-  for (const button of document.querySelectorAll("#list-head .sort")) {
+  for (const button of document.querySelectorAll("#deck_library__list_head .module_sort_header__sort")) {
     button.addEventListener("click", () => sortBy(button.dataset.sort));
   }
   markSort();
@@ -61,17 +61,17 @@ function wire() {
 
 function onKey(event) {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
-  const typing = event.target === byId("filter");
+  const typing = event.target === byId("deck_head__search_input");
   if (event.key === "Escape") {
-    if (!byId("settings").hidden) return closeSettings();
-    if (!byId("sheet").hidden) return closeSheet();
-    if (byId("side").classList.contains("open")) return closeSide();
+    if (!byId("deck_settings_sheet").hidden) return closeSettings();
+    if (!byId("deck_filter_sheet").hidden) return closeSheet();
+    if (byId("deck_side").classList.contains("is_open")) return closeSide();
     if (view && view.now.can_cancel) return send("/api/cancel");
-    if (byId("filter").value) {
-      byId("filter").value = "";
+    if (byId("deck_head__search_input").value) {
+      byId("deck_head__search_input").value = "";
       loadStations();
     }
-    byId("filter").blur();
+    byId("deck_head__search_input").blur();
     return;
   }
   if (typing) return;
@@ -85,7 +85,7 @@ function onKey(event) {
   };
   if (event.key === "/") {
     event.preventDefault();
-    byId("filter").focus();
+    byId("deck_head__search_input").focus();
   } else if (actions[event.key]) {
     send(actions[event.key]);
   }
@@ -96,17 +96,17 @@ function onKey(event) {
 new IntersectionObserver(
   ([entry]) => {
     const floating = !entry.isIntersecting && entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0);
-    byId("list-head").classList.toggle("stuck", floating);
+    byId("deck_library__list_head").classList.toggle("is_stuck", floating);
   },
-  { root: document.querySelector(".main") },
-).observe(byId("list-sentinel"));
+  { root: document.querySelector(".frame_main") },
+).observe(byId("deck_library__list_sentinel"));
 
 // the player is outside the scrolling page, so it needs to know how wide the page's scrollbar is to end where the list ends
 function fitScrollbar() {
-  const main = document.querySelector(".main");
+  const main = document.querySelector(".frame_main");
   document.documentElement.style.setProperty("--sbw", `${main.offsetWidth - main.clientWidth}px`);
 }
-new ResizeObserver(fitScrollbar).observe(document.querySelector(".content"));
+new ResizeObserver(fitScrollbar).observe(document.querySelector(".deck_library"));
 window.addEventListener("resize", fitScrollbar);
 // a change of zoom or of screen changes the scale of the equaliser bars
 fitBars();

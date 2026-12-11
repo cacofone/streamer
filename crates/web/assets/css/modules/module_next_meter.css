@@ -1,15 +1,15 @@
-.next { display: contents; }
-.next.idle { visibility: hidden; }
-.next .m-act .btn-frost { justify-self: end; }
+.module_next_meter { display: contents; }
+.module_next_meter.is_idle { visibility: hidden; }
+.module_next_meter .module_meter__actions .part_button_frost { justify-self: end; }
 /* the next station: the same columns, its name over the first two */
 /* it ends at the bar and is wider than its two columns, so it grows to the left: more of the name fits */
-.next .m-label { grid-row: 1; grid-column: 1 / 3; justify-self: end; justify-content: flex-end; gap: var(--sp-2); width: var(--next-label-w); }
-.next .bar { grid-row: 1; grid-column: 3 / 5; }
+.module_next_meter .module_meter__label { grid-row: 1; grid-column: 1 / 3; justify-self: end; justify-content: flex-end; gap: var(--sp-2); width: var(--next-label-w); }
+.module_next_meter .part_bar { grid-row: 1; grid-column: 3 / 5; }
 /* the name and the seconds or percent are one label, ending at the bar */
-.next .m-val { flex: none; }
-.next .m-act { display: contents; }
-.next .m-act .btn-frost { grid-row: 1; grid-column: 5; }
-.next .bar i { background: var(--accent); }
+.module_next_meter .module_meter__value { flex: none; }
+.module_next_meter .module_meter__actions { display: contents; }
+.module_next_meter .module_meter__actions .part_button_frost { grid-row: 1; grid-column: 5; }
+.module_next_meter .part_bar .part_bar__fill { background: var(--accent); }
 @media (max-width: 760px) {
-  .next { display: none; }
+  .module_next_meter { display: none; }
 }

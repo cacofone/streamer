@@ -1,9 +1,9 @@
-.chip { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); }
+.part_chip { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); }
 /* a chip: a choice in the filter sheet */
-.chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-lg); padding: 0 var(--sp-4); font-weight: var(--fw-semibold); font-size: var(--fs-md); }
-.chip small { color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-sm); }
-.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) var(--tone-2), transparent); }
-.chip[aria-pressed="true"] small { color: inherit; }
+.part_chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-lg); padding: 0 var(--sp-4); font-weight: var(--fw-semibold); font-size: var(--fs-md); }
+.part_chip small { color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-sm); }
+.part_chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) var(--tone-2), transparent); }
+.part_chip[aria-pressed="true"] small { color: inherit; }
 @media (max-width: 760px) {
-  .chip { min-height: var(--ctl-lg); }
+  .part_chip { min-height: var(--ctl-lg); }
 }

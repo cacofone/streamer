@@ -21,7 +21,7 @@ h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 button:disabled { opacity: var(--alpha-disabled); cursor: default; }
 :focus-visible { outline: var(--stroke) solid var(--accent); outline-offset: var(--stroke); border-radius: var(--radius-sm); }
-.muted { color: var(--muted); }
+.util_muted { color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }

@@ -3,7 +3,7 @@
 
 /** Fetches the stations the search lets through; `show` is the index of one to bring into view. */
 async function loadStations(show) {
-  const filter = byId("filter").value;
+  const filter = byId("deck_head__search_input").value;
   try {
     const order = sort ? `&sort=${sort.by}&dir=${sort.dir}` : "";
     const kinds = types.length ? `&types=${encodeURIComponent(types.join(","))}` : "";
@@ -14,7 +14,7 @@ async function loadStations(show) {
   }
   await drawStations();
   if (show != null) {
-    const card = document.querySelector(`.card[data-index="${show}"]`);
+    const card = document.querySelector(`.module_station_card[data-index="${show}"]`);
     if (card) card.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 }
@@ -31,15 +31,15 @@ async function loadFeatured() {
 }
 
 function drawHero() {
-  const hero = byId("hero");
-  hero.classList.remove("pending");
+  const hero = byId("deck_head__hero");
+  hero.classList.remove("is_pending");
   hero.hidden = !featured;
   if (!featured) return;
-  byId("hero-eyebrow").textContent = featured.hi_res ? "Featured Hi-Res Stream" : "Featured Stream";
-  byId("hero-title").textContent = featured.name;
-  byId("hero-sub").textContent = [spaced(featured.format), featured.container].filter(Boolean).join(" · ");
-  setArt(byId("hero-art"), featured.name, featured.logo);
-  byId("glow").style.setProperty("--hue", hue(featured.name));
+  byId("deck_head__hero_eyebrow").textContent = featured.hi_res ? "Featured Hi-Res Stream" : "Featured Stream";
+  byId("deck_head__hero_title").textContent = featured.name;
+  byId("deck_head__hero_sub").textContent = [spaced(featured.format), featured.container].filter(Boolean).join(" · ");
+  setArt(byId("deck_head__hero_art"), featured.name, featured.logo);
+  byId("frame_glow").style.setProperty("--hue", hue(featured.name));
 }
 
 function hue(text) {
@@ -60,10 +60,10 @@ function setArt(element, name, logo) {
   const key = logo || `name:${name}`;
   if (element.dataset.art === key) return;
   element.dataset.art = key;
-  element.classList.remove("has-logo");
+  element.classList.remove("is_with_logo");
   element.style.setProperty("--hue", hue(name));
   const mark = document.createElement("span");
-  mark.className = "initials";
+  mark.className = "part_art__initials";
   mark.textContent = name ? initials(name) : "♪";
   const parts = [mark];
   if (logo) {
@@ -73,10 +73,10 @@ function setArt(element, name, logo) {
     image.referrerPolicy = "no-referrer";
     image.src = logo;
     // the colour and the initials show until the logo has arrived, or for good when it does not
-    image.className = "logo";
+    image.className = "part_art__logo";
     image.addEventListener("load", () => {
-      image.classList.add("loaded");
-      element.classList.add("has-logo");
+      image.classList.add("is_loaded");
+      element.classList.add("is_with_logo");
     });
     image.addEventListener("error", () => image.remove());
     parts.push(image);
@@ -90,14 +90,14 @@ let drawn = 0;
 
 /** Draws the cards; the first chunk at once, the rest a chunk per frame. Resolves when all are there. */
 function drawStations() {
-  const grid = byId("grid");
+  const grid = byId("deck_library__grid");
   const round = ++drawn;
-  grid.className = `grid${layout === "list" ? " list" : ""}`;
+  grid.className = `deck_library__grid${layout === "list" ? " as_list" : ""}`;
   grid.replaceChildren(...stations.slice(0, CARD_CHUNK).map(card));
-  byId("count").textContent = `${stations.length} station${stations.length === 1 ? "" : "s"}`;
+  byId("deck_library__count").textContent = `${stations.length} station${stations.length === 1 ? "" : "s"}`;
   drawSheet();
-  byId("nav-count").textContent = String(stations.length);
-  byId("empty").hidden = stations.length > 0;
+  byId("deck_side__stations_count").textContent = String(stations.length);
+  byId("deck_library__empty").hidden = stations.length > 0;
   markPlaying();
   return new Promise((done) => {
     let next = CARD_CHUNK;
@@ -114,54 +114,54 @@ function drawStations() {
   });
 }
 
-const BARS = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>';
-const PLAY_ICON = '<svg><use href="#i-play"/></svg>';
+const BARS = '<span class="part_eq" aria-hidden="true"><i class="part_eq__bar"></i><i class="part_eq__bar"></i><i class="part_eq__bar"></i></span>';
+const PLAY_ICON = '<svg><use href="#icon_play"/></svg>';
 
 function card(station) {
-  const hi = station.hi_res ? " hi" : "";
-  const article = el("article", { className: "card", dataset: { index: station.index, url: station.url, name: station.name } });
+  const hi = station.hi_res ? " is_hi_res" : "";
+  const article = el("article", { className: "module_station_card", dataset: { index: station.index, url: station.url, name: station.name } });
 
-  const art = el("div", { className: "art" });
+  const art = el("div", { className: "part_art" });
   setArt(art, station.name, station.logo);
   art.append(
-    el("span", { className: "btn-orange eq", innerHTML: BARS }),
-    el("button", { type: "button", className: "btn-orange play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } }),
+    el("span", { className: "part_button_orange module_station_card__eq", innerHTML: BARS }),
+    el("button", { type: "button", className: "part_button_orange module_station_card__play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } }),
   );
 
   // what matters most about a station is its resolution: the better ones are tinted
-  const sub = el("p", { className: `sub res${hi}`, textContent: station.format ? spaced(station.format) : station.container });
+  const sub = el("p", { className: `module_station_card__sub is_resolution${hi}`, textContent: station.format ? spaced(station.format) : station.container });
   // the columns of the list layout (the grid layout does not show them)
-  const cell = (kind, text) => el("span", { className: `cell ${kind}`, textContent: text });
+  const cell = (kind, text) => el("span", { className: `module_station_row__cell ${kind}`, textContent: text });
   const meta = el(
     "div",
-    { className: "meta" },
-    el("h2", { className: "name", textContent: station.name }),
+    { className: "module_station_card__meta" },
+    el("h2", { className: "module_station_card__name", textContent: station.name }),
     sub,
-    cell("c-info", station.songs === "yes" ? "Yes" : ""),
-    cell("c-format", station.container),
-    cell(`c-quality res${hi}`, spaced(station.format)),
-    cell("c-kbps", station.kbps ? `${station.kbps} kbps` : ""),
+    cell("module_station_row__info", station.songs === "yes" ? "Yes" : ""),
+    cell("module_station_row__format", station.container),
+    cell(`module_station_row__quality is_resolution${hi}`, spaced(station.format)),
+    cell("module_station_row__kbps", station.kbps ? `${station.kbps} kbps` : ""),
   );
 
   // in the list layout the play button (or the bars of the station that plays) is at the right edge of the row
-  const rowPlay = el("button", { type: "button", className: "btn-frost row-play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } });
-  const rowEq = el("span", { className: "row-eq", innerHTML: BARS });
+  const rowPlay = el("button", { type: "button", className: "part_button_frost module_station_row__play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } });
+  const rowEq = el("span", { className: "module_station_row__eq", innerHTML: BARS });
 
   // the ring that shows a station loading: round the play button of the grid, or of the row
-  art.append(el("span", { className: "ring", attrs: { "aria-hidden": "true" } }));
-  const rowRing = el("span", { className: "ring row-ring", attrs: { "aria-hidden": "true" } });
+  art.append(el("span", { className: "part_ring", attrs: { "aria-hidden": "true" } }));
+  const rowRing = el("span", { className: "part_ring module_station_row__ring", attrs: { "aria-hidden": "true" } });
 
   article.append(art, meta, rowPlay, rowEq, rowRing);
   article.addEventListener("click", (event) => {
-    if (event.target.closest(".play, .row-play")) {
+    if (event.target.closest(".module_station_card__play, .module_station_row__play")) {
       send(`/api/play/${station.index}`);
     } else {
       // a click on the card only picks the station; its play button starts it
-      for (const other of byId("grid").querySelectorAll(".picked")) other.classList.remove("picked");
-      article.classList.add("picked");
+      for (const other of byId("deck_library__grid").querySelectorAll(".is_picked")) other.classList.remove("is_picked");
+      article.classList.add("is_picked");
       // a pick that is not used is let go after a few seconds
       clearTimeout(pickTimer);
-      pickTimer = setTimeout(() => article.classList.remove("picked"), PICK_SECONDS * 1000);
+      pickTimer = setTimeout(() => article.classList.remove("is_picked"), PICK_SECONDS * 1000);
     }
   });
   return article;
@@ -169,8 +169,8 @@ function card(station) {
 
 function markPlaying() {
   const url = view ? view.playing_url : null;
-  for (const element of byId("grid").children) {
-    element.classList.toggle("playing", !!url && element.dataset.url === url);
+  for (const element of byId("deck_library__grid").children) {
+    element.classList.toggle("is_playing", !!url && element.dataset.url === url);
   }
   markLoading();
 }

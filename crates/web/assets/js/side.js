@@ -2,13 +2,13 @@
 "use strict";
 
 function openSide() {
-  byId("side").classList.add("open");
-  byId("scrim").hidden = false;
+  byId("deck_side").classList.add("is_open");
+  byId("frame_shell__side_scrim").hidden = false;
   // the list is what has been found; one more search runs while it is open
   send("/api/renderers/list");
 }
 
 function closeSide() {
-  byId("side").classList.remove("open");
-  byId("scrim").hidden = true;
+  byId("deck_side").classList.remove("is_open");
+  byId("frame_shell__side_scrim").hidden = true;
 }

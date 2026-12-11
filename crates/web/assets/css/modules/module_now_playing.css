@@ -1,38 +1,38 @@
 /* The last line of each column (the signal path, the buffer, the volume) is as tall as the buttons of
    the volume row and sits on the bottom of the bar, so the three lines are on one level. */
-.np { display: flex; align-items: flex-end; gap: var(--sp-4); min-width: 0; }
-.np-art { width: var(--logo-md); flex: none; border-radius: var(--radius-md); }
-.np-art .initials { font-size: var(--fs-xl); }
-.np-text { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-0); }
-.np-title { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-bold); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; }
-.np-title #title { overflow: hidden; text-overflow: ellipsis; }
-.np-sub, .np-meta { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: calc(var(--lh-body) * 1em); }
-.np-meta { display: flex; align-items: center; min-height: var(--ctl-sm); font-size: var(--fs-sm); }
-.np-meta { --shift: 0px; --cycle: var(--dur-roll); }
-.meta-text { min-width: 0; overflow: hidden; white-space: nowrap; }
+.module_now_playing { display: flex; align-items: flex-end; gap: var(--sp-4); min-width: 0; }
+.module_now_playing__art { width: var(--logo-md); flex: none; border-radius: var(--radius-md); }
+.module_now_playing__art .part_art__initials { font-size: var(--fs-xl); }
+.module_now_playing__text { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-0); }
+.module_now_playing__title { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-bold); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; }
+.module_now_playing__title #deck_player__title { overflow: hidden; text-overflow: ellipsis; }
+.module_now_playing__sub, .module_now_playing__meta { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: calc(var(--lh-body) * 1em); }
+.module_now_playing__meta { display: flex; align-items: center; min-height: var(--ctl-sm); font-size: var(--fs-sm); }
+.module_now_playing__meta { --shift: 0px; --cycle: var(--dur-roll); }
+.module_now_playing__meta_text { min-width: 0; overflow: hidden; white-space: nowrap; }
 /* a quality line that does not fit rolls, as the track line does on a phone; the way it is sent stays still */
-.np-meta .roll { --gap: var(--roll-gap); display: inline-flex; }
-.np-meta .roll > span + span { margin-left: var(--gap); }
-.np-meta.scrolls .roll { animation: marq var(--cycle) linear infinite; will-change: transform; }
+.module_now_playing__meta .module_now_playing__roll { --gap: var(--roll-gap); display: inline-flex; }
+.module_now_playing__meta .module_now_playing__roll > span + span { margin-left: var(--gap); }
+.module_now_playing__meta.is_scrolling .module_now_playing__roll { animation: marq var(--cycle) linear infinite; will-change: transform; }
 @keyframes marq { 0%, 20% { transform: translateX(0); } 100% { transform: translateX(var(--shift)); } }
 @media (max-width: 760px) {
-  .np { grid-row: 1; grid-column: 1 / 4; align-items: center; }
-  .np-text { flex: 1; max-width: none; }
+  .module_now_playing { grid-row: 1; grid-column: 1 / 4; align-items: center; }
+  .module_now_playing__text { flex: 1; max-width: none; }
   /* a long name (Switching to Example Radio | Classics) takes two lines instead of being cut off */
-  .np-title { align-items: flex-start; white-space: normal; }
+  .module_now_playing__title { align-items: flex-start; white-space: normal; }
   /* two title lines are always reserved (15px x 1.25 each), so the card keeps its height when a name wraps */
-  .np-text { justify-content: center; height: calc(var(--ctl-lg) + 2 * var(--slack)); }
-  .np-title #title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; line-height: var(--lh-snug); }
-  .np-meta { display: none; }
-  .np-sub .path { margin-left: 0; }
+  .module_now_playing__text { justify-content: center; height: calc(var(--ctl-lg) + 2 * var(--slack)); }
+  .module_now_playing__title #deck_player__title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; line-height: var(--lh-snug); }
+  .module_now_playing__meta { display: none; }
+  .module_now_playing__sub .part_path_marker { margin-left: 0; }
   /* the way the audio is sent stays; a text that does not fit rolls right to left, and comes round after a gap */
   /* --shift and --cycle are set by the script for the text that rolls; these are only the defaults */
-  .np-sub { --shift: 0px; --cycle: var(--dur-roll); display: flex; align-items: baseline; overflow: hidden; text-overflow: clip; }
-  .np-sub .path, .np-sub .dot { flex: none; }
-  .np-sub .dot { margin: 0 var(--glyph-gap); }
-  .np-sub .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .np-sub .roll { --gap: var(--roll-gap); display: inline-flex; }
-  .np-sub .roll > span + span { margin-left: var(--gap); }
-  .np-sub.scrolls .roll { animation: marq var(--cycle) linear infinite; will-change: transform; }
-  .np-art { width: var(--ctl-lg); }
+  .module_now_playing__sub { --shift: 0px; --cycle: var(--dur-roll); display: flex; align-items: baseline; overflow: hidden; text-overflow: clip; }
+  .module_now_playing__sub .part_path_marker, .module_now_playing__sub .module_now_playing__separator { flex: none; }
+  .module_now_playing__sub .module_now_playing__separator { margin: 0 var(--glyph-gap); }
+  .module_now_playing__sub .module_now_playing__tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .module_now_playing__sub .module_now_playing__roll { --gap: var(--roll-gap); display: inline-flex; }
+  .module_now_playing__sub .module_now_playing__roll > span + span { margin-left: var(--gap); }
+  .module_now_playing__sub.is_scrolling .module_now_playing__roll { animation: marq var(--cycle) linear infinite; will-change: transform; }
+  .module_now_playing__art { width: var(--ctl-lg); }
 }

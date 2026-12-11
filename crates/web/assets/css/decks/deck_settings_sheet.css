@@ -1,3 +1,3 @@
-#quality-chips .chip, #playback-chips .chip { flex-direction: column; gap: 0; }
+#deck_settings_sheet__quality_chips .part_chip, #deck_settings_sheet__playback_chips .part_chip { flex-direction: column; gap: 0; }
 /* the quality part is a wrapper only: its heading and choices keep the same gaps as the rest of the sheet */
-#quality-part:not([hidden]) { display: contents; }
+#deck_settings_sheet__quality_part:not([hidden]) { display: contents; }

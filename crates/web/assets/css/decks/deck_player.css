@@ -1,24 +1,24 @@
-.player { grid-area: player; }
+.deck_player { grid-area: player; }
 @media (min-width: 761px) {
   /* the player is docked: it fills the width beside the sidebar and sits on the bottom edge, with only its top border
-     (set in player.css). It still stops short of the list's scrollbar, so that the bar stays in reach. */
-  .player { grid-column: 2; margin: 0 var(--sbw, 0px) 0 0; border: 0; border-radius: 0; }
+     (set lower in this file). It still stops short of the list's scrollbar, so that the bar stays in reach. */
+  .deck_player { grid-column: 2; margin: 0 var(--sbw, 0px) 0 0; border: 0; border-radius: 0; }
   /* the player floats over the bottom of the list, as on a phone: no strip of its own under the list, so the rows
      scroll behind it and the page shows round it. The list ends with room, so the last row can scroll clear. */
-  .player { z-index: var(--z-player); }
+  .deck_player { z-index: var(--z-player); }
   /* the logo stands at the top, level with the top of the play button; the lines of text stay at the bottom, in line
      with the buffer and the volume */
-  .player .np { align-self: stretch; align-items: flex-start; }
-  .player .np-text { align-self: flex-end; }
+  .deck_player .module_now_playing { align-self: stretch; align-items: flex-start; }
+  .deck_player .module_now_playing__text { align-self: flex-end; }
   /* the controls take the full height too, with the buttons at the top and the buffer at the bottom, so the top of the
      play button and the top of the logo are the same line whatever the text beside the logo needs */
-  .player .center { align-self: stretch; justify-content: space-between; }
-  .player .np-art { align-self: stretch; width: auto; height: auto; aspect-ratio: 1 / 1; }
-  .player .np-art .initials { font-size: var(--fs-2xl); }
+  .deck_player .deck_player__center { align-self: stretch; justify-content: space-between; }
+  .deck_player .module_now_playing__art { align-self: stretch; width: auto; height: auto; aspect-ratio: 1 / 1; }
+  .deck_player .module_now_playing__art .part_art__initials { font-size: var(--fs-2xl); }
 }
 /* Three columns: what plays, the controls, the volume. The outer two are the same width, so the
    controls sit in the middle of the bar. Details are plain text, not pills. */
-.player {
+.deck_player {
   position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), var(--player-mid-max)) minmax(0, 1fr); align-items: end; gap: var(--sp-6);
   padding: var(--sp-2) var(--gutter); border-top: var(--hairline) solid var(--line);
@@ -27,37 +27,37 @@
 /* The glass is a layer of its own behind what the bar holds, not the bar's own background: an element with a backdrop
    filter is a boundary that the filter of what is inside it cannot see past, and the notice inside the bar has a frosted
    glass of its own that must see the page. Tinted with the page colour so the text keeps its contrast; the blur is the
-   one of .btn-frost. */
+   one of .part_button_frost. */
 /* The shadow is the one of the burger button, but it falls only on what is above the bar. A docked bar stands on the same
    level as the sidebar beside it, so its shadow must not fall over the sidebar: the layer is cut at the sides and the
    bottom of the bar (only the top, where the list is, is left open). */
-.player::after {
+.deck_player::after {
   content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none;
   box-shadow: var(--shadow-float); clip-path: inset(calc(var(--sp-6) * -1) 0 0 0);
 }
 @media (min-width: 761px) {
   /* on a wide screen the bar is docked beside the sidebar, on the same level: no shadow */
-  .player::after { display: none; }
+  .deck_player::after { display: none; }
 }
-.player::before {
+.deck_player::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: color-mix(in srgb, var(--surface) var(--glass), transparent);
   -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
 }
-.center { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); min-width: 0; }
+.deck_player__center { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); min-width: 0; }
 /* The right column: the next station and the volume are two rows of one grid, so their labels,
    bars, values and buttons line up. The labels end at the same edge, and so do the digits of the
    values (the % sign hangs to the right of them). */
-.right { display: flex; justify-content: flex-end; min-width: 0; }
-.meters {
+.deck_player__right { display: flex; justify-content: flex-end; min-width: 0; }
+.deck_player__meters {
   --btn: var(--ctl);
   display: grid; grid-template-columns: var(--btn) var(--btn) minmax(0, 1fr) var(--btn) var(--ctl-lg); align-items: center; row-gap: var(--sp-2); column-gap: var(--sp-3);
   width: 100%; max-width: var(--meters-w); font-size: var(--fs-sm);
 }
-.meters .btn-frost { width: var(--btn); height: var(--btn); }
-.meters .btn-frost svg { width: var(--icon); height: var(--icon); }
+.deck_player__meters .part_button_frost { width: var(--btn); height: var(--btn); }
+.deck_player__meters .part_button_frost svg { width: var(--icon); height: var(--icon); }
 @media (max-width: 1000px) {
-  .player { grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), 1.1fr) minmax(0, 1fr); gap: var(--sp-4); }
+  .deck_player { grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), 1.1fr) minmax(0, 1fr); gap: var(--sp-4); }
 }
 @media (max-width: 760px) {
   /* the card is as tall as what it holds; --player only says where the messages stand above it */
@@ -66,8 +66,8 @@
   /* fixed to the bottom of the screen from the first frame: it does not move with the page or the scroll */
   /* docked, as on a wide screen: it fills the width and sits on the bottom edge, with only its top border (the padding
      below takes the system bar's height, so what it holds stays clear of it) */
-  .player { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-player); }
-  .player {
+  .deck_player { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-player); }
+  .deck_player {
     /* both rows share these columns, so the buttons stand under each other: Stop over the plus, Pause over the mute
        button, the logo over the mute button; the volume bar is between mute and minus */
     --cols: var(--ctl-lg) minmax(0, 1fr) var(--ctl) var(--ctl-lg) var(--ctl-lg);
@@ -78,17 +78,17 @@
     margin: 0; padding: calc(var(--sp-4) - var(--slack)) var(--gutter) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
     border: 0; border-top: var(--hairline) solid var(--line); border-radius: 0;
   }
-  .center { display: contents; }
-  .right { grid-row: 2; grid-column: 1 / -1; margin-top: calc(-1 * var(--slack)); }
+  .deck_player__center { display: contents; }
+  .deck_player__right { grid-row: 2; grid-column: 1 / -1; margin-top: calc(-1 * var(--slack)); }
   /* on a phone the volume bar is exactly as wide as the buffer bar below it: both rows share the side columns */
   /* no row gap: the row for the next station is not there on a phone, and its gap would add to the space above the volume */
-  .meters { --btn: var(--ctl-lg); max-width: none; grid-template-columns: var(--cols); row-gap: 0; }
+  .deck_player__meters { --btn: var(--ctl-lg); max-width: none; grid-template-columns: var(--cols); row-gap: 0; }
 }
 @media (pointer: coarse) {
   /* a finger is bigger than a pointer: larger buttons for the volume on a touch screen */
-  .meters { --btn: var(--ctl-lg); }
+  .deck_player__meters { --btn: var(--ctl-lg); }
 }
 /* the outline of the glass is a veil too, not a fixed colour: it takes what is behind the panel and shows a little
    of the text colour over it, so it is a light edge on a dark page and a dark one on a light page. Last in the file so
-   that it wins over the borders set above and in layout.css. */
-.player { border-color: color-mix(in srgb, var(--text) var(--tone-2), transparent); }
+   that it wins over the borders set above. */
+.deck_player { border-color: color-mix(in srgb, var(--text) var(--tone-2), transparent); }

@@ -1,4 +1,4 @@
-.shell {
+.frame_shell {
   display: grid; height: 100%;
   grid-template-columns: var(--side) 1fr;
   grid-template-rows: 1fr var(--player);
@@ -6,18 +6,18 @@
 }
 @media (min-width: 761px) {
   /* on a wide screen the sidebar is a column and the player is docked to the bottom beside it (a phone has a card) */
-  .shell { grid-template-rows: 1fr auto; }
+  .frame_shell { grid-template-rows: 1fr auto; }
   /* the same space, 16 px, on every side of what the bar holds, and the logo is as tall as the bar's content: a square
      with that space above, below and to the left of it */
-  .shell .player { padding: var(--card-pad) var(--gutter); }  /* and its sides are the page's own edge, where the featured logo and the list start */
+  .frame_shell .deck_player { padding: var(--card-pad) var(--gutter); }  /* and its sides are the page's own edge, where the featured logo and the list start */
 }
 @media (max-width: 760px) {
   /* below the card is the page, not the bar: it does not go on to the edge any more */
   html { background: var(--bg); }
-  .shell { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "main"; }
+  .frame_shell { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "main"; }
   @supports (height: 100dvh) {
     /* the page is as tall as what is visible: when the browser hides its address bar the screen grows, and 100% of the
      page would keep the old height, leaving the card that far above the bottom edge with the list showing under it */
-    .shell { height: 100dvh; }
+    .frame_shell { height: 100dvh; }
   }
 }

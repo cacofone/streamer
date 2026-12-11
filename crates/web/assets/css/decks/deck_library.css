@@ -1,44 +1,44 @@
-.content { position: relative; padding: var(--sp-1) var(--gutter) var(--sp-8); }
+.deck_library { position: relative; padding: var(--sp-1) var(--gutter) var(--sp-8); }
 @media (max-width: 760px) {
-  .content { padding: 0 var(--gutter) calc(var(--player) + var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
+  .deck_library { padding: 0 var(--gutter) calc(var(--player) + var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
 }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr)); gap: var(--sp-4); }
-.grid.list .card {
+.deck_library__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr)); gap: var(--sp-4); }
+.deck_library__grid.as_list .module_station_card {
   --cols: var(--logo-sm) minmax(0, 2fr) repeat(4, minmax(0, 1fr)) var(--ctl-lg);
   display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--sp-4);
 }
-.grid.list { grid-template-columns: 1fr; gap: var(--sp-1); }
+.deck_library__grid.as_list { grid-template-columns: 1fr; gap: var(--sp-1); }
 @media (min-width: 761px) {
   /* the content of a row stands on the edge of the page, where the featured logo and the player's logo stand: the logo on
    the left, the play button on the right. The highlight of a row (and the header) hangs out by the space round the content */
-  .grid.list .card { margin-inline: calc(-1 * var(--inset)); }
+  .deck_library__grid.as_list .module_station_card { margin-inline: calc(-1 * var(--inset)); }
 }
-.grid.list .card { padding: var(--sp-2) var(--card-pad); }
-.grid.list .art { width: var(--logo-sm); }
-.grid.list .art .initials { font-size: var(--fs-lg); }
+.deck_library__grid.as_list .module_station_card { padding: var(--sp-2) var(--card-pad); }
+.deck_library__grid.as_list .part_art { width: var(--logo-sm); }
+.deck_library__grid.as_list .part_art .part_art__initials { font-size: var(--fs-lg); }
 /* in the list the play button and the bars are not over the logo but at the right edge of the row */
-.grid.list .art .play, .grid.list .art .eq, .grid.list .art::after { display: none; }
-.grid.list .row-play { display: grid; }
-.grid.list .card.playing .row-play { display: none; }
-.grid.list .card.playing .row-eq { display: grid; color: var(--accent); }
-.grid.list .meta { display: contents; }
-.grid.list .name { -webkit-line-clamp: 1; }
-.grid.list .sub { display: none; }
-.grid.list .cell { display: block; min-width: 0; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.grid.list .c-kbps { font-variant-numeric: tabular-nums; }
-.grid.list .c-info { color: var(--text); }
-.grid.list .cell.hi { color: var(--accent); }
+.deck_library__grid.as_list .part_art .module_station_card__play, .deck_library__grid.as_list .part_art .module_station_card__eq, .deck_library__grid.as_list .part_art::after { display: none; }
+.deck_library__grid.as_list .module_station_row__play { display: grid; }
+.deck_library__grid.as_list .module_station_card.is_playing .module_station_row__play { display: none; }
+.deck_library__grid.as_list .module_station_card.is_playing .module_station_row__eq { display: grid; color: var(--accent); }
+.deck_library__grid.as_list .module_station_card__meta { display: contents; }
+.deck_library__grid.as_list .module_station_card__name { -webkit-line-clamp: 1; }
+.deck_library__grid.as_list .module_station_card__sub { display: none; }
+.deck_library__grid.as_list .module_station_row__cell { display: block; min-width: 0; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deck_library__grid.as_list .module_station_row__kbps { font-variant-numeric: tabular-nums; }
+.deck_library__grid.as_list .module_station_row__info { color: var(--text); }
+.deck_library__grid.as_list .module_station_row__cell.is_hi_res { color: var(--accent); }
 @media (max-width: 1000px) {
-  .grid.list .card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); }
-  .grid.list .c-info, .grid.list .c-format, .grid.list .c-kbps { display: none; }
+  .deck_library__grid.as_list .module_station_card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); }
+  .deck_library__grid.as_list .module_station_row__info, .deck_library__grid.as_list .module_station_row__format, .deck_library__grid.as_list .module_station_row__kbps { display: none; }
 }
 @media (max-width: 760px) {
-  .grid { gap: var(--sp-3); }
-  .grid.list .card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3); }
+  .deck_library__grid { gap: var(--sp-3); }
+  .deck_library__grid.as_list .module_station_card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3); }
   /* the content of a row stands on the edge of the page, the same line as the title and the buttons above, and the highlight
      of a row runs to the edge of the screen */
-  .grid.list .card { margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) - var(--hairline)); }  /* less the border */
-  .grid.list .name { -webkit-line-clamp: 2; }
+  .deck_library__grid.as_list .module_station_card { margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) - var(--hairline)); }  /* less the border */
+  .deck_library__grid.as_list .module_station_card__name { -webkit-line-clamp: 2; }
 }
-.grid.list .art .ring { display: none; }
-.grid.list .row-ring { display: block; }
+.deck_library__grid.as_list .part_art .part_ring { display: none; }
+.deck_library__grid.as_list .module_station_row__ring { display: block; }

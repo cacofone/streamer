@@ -4,14 +4,14 @@
 function drawPlayer() {
   const now = view.now;
   const hasRenderer = view.renderers.some((r) => r.active);
-  for (const id of ["pause", "stop", "volume-down", "volume-up", "mute"]) byId(id).disabled = !hasRenderer;
+  for (const id of ["deck_player__pause", "deck_player__stop", "deck_player__volume_down", "deck_player__volume_up", "deck_player__mute"]) byId(id).disabled = !hasRenderer;
 
-  byId("spinner").hidden = !(now.phase === "loading" || now.phase === "resuming");
+  byId("deck_player__spinner").hidden = !(now.phase === "loading" || now.phase === "resuming");
   let title = "Nothing playing";
   if (now.phase === "reading") title = "Reading the speaker...";
   else if (now.phase === "none") title = hasRenderer ? "Nothing playing" : "Choose a speaker";
   else if (now.title) title = now.title;
-  byId("title").textContent = title;
+  byId("deck_player__title").textContent = title;
 
   const track = now.phase === "loading" ? null : now.track;
   const trackLine = track ? [track.headline, track.details].filter(Boolean).join(" · ") : "";
@@ -21,15 +21,15 @@ function drawPlayer() {
   let subPath = null;
   // the name of the computer when it is known (the address is what was typed to get here, and says little)
   const named = !/^[\d.]+$|:/.test(location.hostname) ? location.hostname : view.host;
-  byId("topbar-sub").textContent = [named || location.host, speaker ? speaker.name : "No speaker"].join(" · ");
+  byId("deck_head__topbar_sub").textContent = [named || location.host, speaker ? speaker.name : "No speaker"].join(" · ");
   // on a phone there is no row for the next station: what happens is said where the station is
   const next = now.next;
   if (next && isPhone()) {
-    byId("title").textContent = `Switching to ${next.name}`;
+    byId("deck_player__title").textContent = `Switching to ${next.name}`;
     subText = next.plays_in != null ? `Starts in ${next.plays_in} s` : `Getting ready · ${next.buffer}%`;
   }
 
-  setArt(byId("np-art"), now.title || "", now.logo);
+  setArt(byId("deck_player__art"), now.title || "", now.logo);
 
   let word = "";
   let kind = "";
@@ -38,8 +38,8 @@ function drawPlayer() {
   else if (now.phase === "state") [word, kind] = [now.state || "", now.state || ""];
   // the word is the label of the bar beside it: while it plays the bar is the buffer, and "Buffer" says what it shows;
   // the other states (Loading, Paused, Stopped) say what is happening to it
-  byId("state").textContent = kind === "playing" ? "Buffer" : word;
-  byId("state").className = `state ${kind}`;
+  byId("deck_player__state").textContent = kind === "playing" ? "Buffer" : word;
+  byId("deck_player__state").className = `module_buffer_line__state${kind ? ` is_${kind}` : ""}`;
   // on a phone the state has no row of its own: it is said under the title when it is not simply "playing"
   if (isPhone() && kind && kind !== "playing" && !now.next) {
     const said = word.charAt(0).toUpperCase() + word.slice(1);
@@ -51,18 +51,18 @@ function drawPlayer() {
     subPath = now.path;
   }
   drawSubtitle(subText, subPath);
-  byId("pause").firstElementChild.firstElementChild.setAttribute(
+  byId("deck_player__pause").firstElementChild.firstElementChild.setAttribute(
     "href",
-    now.pause_action === "pause" ? "#i-pause" : "#i-play",
+    now.pause_action === "pause" ? "#icon_pause" : "#icon_play",
   );
-  byId("pause").setAttribute("aria-label", now.pause_action === "pause" ? "Pause" : "Resume");
+  byId("deck_player__pause").setAttribute("aria-label", now.pause_action === "pause" ? "Pause" : "Resume");
 
   // while the buffer fills for the start the bar shows how near it is to ready; afterwards, how much it holds
   const loading = now.buffer != null && now.buffer < 100;
   const shown = loading ? now.buffer : now.fullness;
-  bar(byId("buffer-fill"), shown, shown == null ? null : bufferLevel(shown));
+  bar(byId("deck_player__buffer_fill"), shown, shown == null ? null : bufferLevel(shown));
   // the number is what the bar shows: the start-up fill, then how full the buffer is
-  byId("buffer-val").textContent = shown == null ? "" : `${shown}%`;
+  byId("deck_player__buffer_value").textContent = shown == null ? "" : `${shown}%`;
 
   drawMeta(now);
   drawVolume(now);
@@ -78,7 +78,7 @@ function spaced(format) {
  * middle of the height of a capital letter: the arrow stands on the baseline and is as tall as one. */
 function chevron() {
   const span = document.createElement("span");
-  span.className = "chev";
+  span.className = "part_chevron";
   span.innerHTML = '<svg viewBox="0 0 6 10" aria-hidden="true"><path d="m1 1 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   return span;
 }
@@ -91,16 +91,16 @@ function drawMeta(now) {
   const sent = now.sent ? (now.sent.same ? "PCM" : `${now.sent.resolution} PCM`) : "";
   const path = now.path ? pathLabel(now.path) : "";
   const key = `${source}\n${sent}\n${path}\n${now.path ? now.path.kind : ""}\n${window.innerWidth}`;
-  const meta = byId("meta");
+  const meta = byId("deck_player__meta");
   const changed = now.path && now.path.detail ? `(${now.path.detail})` : "";
   meta.title = [source, sent && `→ ${sent}`, path, changed].filter(Boolean).join("  ");
   // only a change is drawn: the line is read on every update
   if (meta.dataset.key === key) return;
   meta.dataset.key = key;
   const line = document.createElement("span");
-  line.className = "meta-text";
+  line.className = "module_now_playing__meta_text";
   const roll = document.createElement("span");
-  roll.className = "roll";
+  roll.className = "module_now_playing__roll";
   const one = document.createElement("span");
   one.append(source);
   if (sent) one.append(chevron(), sent);
@@ -109,12 +109,12 @@ function drawMeta(now) {
   const nodes = [line];
   if (path) {
     const mark = document.createElement("span");
-    mark.className = `path ${now.path.kind}`;
-    if (now.path.kind !== "converted") mark.innerHTML = '<svg><use href="#i-check"/></svg>';
+    mark.className = `part_path_marker as_${now.path.kind.replace("-", "_")}`;
+    if (now.path.kind !== "converted") mark.innerHTML = '<svg><use href="#icon_check"/></svg>';
     mark.append(path);
     nodes.push(mark);
   }
-  meta.classList.remove("scrolls");
+  meta.classList.remove("is_scrolling");
   meta.replaceChildren(...nodes);
   rollIfWider(meta, line, roll, one, key);
 }
@@ -133,7 +133,7 @@ function rollIfWider(box, place, roll, one, key) {
     // about 22 px a second while it moves; it holds a moment where it starts
     box.style.setProperty("--shift", `${-distance}px`);
     box.style.setProperty("--cycle", `${Math.max(8, distance / 22 / 0.8).toFixed(1)}s`);
-    box.classList.add("scrolls");
+    box.classList.add("is_scrolling");
   });
 }
 
@@ -141,24 +141,24 @@ function rollIfWider(box, place, roll, one, key) {
  * without being restarted by every update. The way the audio is sent stays where it is; on a phone
  * a text that does not fit rolls from right to left and comes round again after a gap. */
 function drawSubtitle(text, path) {
-  const sub = byId("subtitle");
+  const sub = byId("deck_player__subtitle");
   const phone = isPhone();
   const key = `${phone}|${window.innerWidth}|${path ? path.kind : ""}|${text}`;
   if (sub.dataset.key === key) return;
   sub.dataset.key = key;
-  sub.classList.remove("scrolls");
+  sub.classList.remove("is_scrolling");
   const parts = [];
   if (path) {
     const mark = document.createElement("span");
-    mark.className = `path ${path.kind}`;
+    mark.className = `part_path_marker as_${path.kind.replace("-", "_")}`;
     mark.textContent = pathLabel(path);
     parts.push(mark);
-    if (text) parts.push(Object.assign(document.createElement("span"), { className: "dot", textContent: "·" }));
+    if (text) parts.push(Object.assign(document.createElement("span"), { className: "module_now_playing__separator", textContent: "·" }));
   }
   const tx = document.createElement("span");
-  tx.className = "tx";
+  tx.className = "module_now_playing__tx";
   const roll = document.createElement("span");
-  roll.className = "roll";
+  roll.className = "module_now_playing__roll";
   const one = document.createElement("span");
   one.textContent = text;
   roll.append(one);
@@ -177,35 +177,35 @@ function pathLabel(path) {
 }
 
 function drawVolume(now) {
-  const box = byId("volume");
-  box.classList.toggle("muted-on", now.muted);
-  bar(byId("volume-fill"), now.volume, null);
-  if (now.volume == null) byId("volume-hit").removeAttribute("aria-valuenow");
-  else byId("volume-hit").setAttribute("aria-valuenow", String(now.volume));
-  byId("volume-val").textContent = now.volume == null ? "" : String(now.volume);
-  byId("mute").firstElementChild.firstElementChild.setAttribute("href", now.muted ? "#i-mute" : "#i-vol");
-  byId("mute").setAttribute("aria-label", now.muted ? "Unmute" : "Mute");
+  const box = byId("deck_player__volume");
+  box.classList.toggle("is_muted", now.muted);
+  bar(byId("deck_player__volume_fill"), now.volume, null);
+  if (now.volume == null) byId("deck_player__volume_hit").removeAttribute("aria-valuenow");
+  else byId("deck_player__volume_hit").setAttribute("aria-valuenow", String(now.volume));
+  byId("deck_player__volume_value").textContent = now.volume == null ? "" : String(now.volume);
+  byId("deck_player__mute").firstElementChild.firstElementChild.setAttribute("href", now.muted ? "#icon_mute" : "#icon_vol");
+  byId("deck_player__mute").setAttribute("aria-label", now.muted ? "Unmute" : "Mute");
 }
 
 function drawNext(now) {
   const next = now.next;
   // the row keeps its place when there is no next station, so nothing around it moves
-  byId("next").classList.toggle("idle", !next);
+  byId("deck_player__next").classList.toggle("is_idle", !next);
   if (!next) return;
   const counting = next.plays_in != null;
-  byId("next-name").textContent = next.name;
-  bar(byId("next-fill"), counting ? 100 : next.buffer, null);
+  byId("deck_player__next_name").textContent = next.name;
+  bar(byId("deck_player__next_fill"), counting ? 100 : next.buffer, null);
   // one chip for both: the buffer filling, then the seconds until it is heard. The cancel
   // button keeps its place, dimmed, when it cannot be used, so nothing around it changes size.
-  byId("next-num").textContent = String(counting ? next.plays_in : next.buffer);
-  byId("next-unit").textContent = counting ? "s" : "%";
-  byId("cancel").disabled = !now.can_cancel;
+  byId("deck_player__next_number").textContent = String(counting ? next.plays_in : next.buffer);
+  byId("deck_player__next_unit").textContent = counting ? "s" : "%";
+  byId("deck_player__cancel").disabled = !now.can_cancel;
 }
 
 /** Fills a bar `percent` wide; `level` shades it (a buffer is dim when it is nearly empty). */
 function bar(fill, percent, level) {
   fill.style.width = `${Math.max(0, Math.min(100, percent || 0))}%`;
-  fill.className = level || "";
+  fill.className = level ? `part_bar__fill is_${level}` : "part_bar__fill";
 }
 
 function bufferLevel(percent) {
@@ -218,11 +218,11 @@ function showNotice(notice) {
   // exception: the phone card has no number for it, so its pill is the only feedback.
   const feedback = /^(Volume \d+|Muted|Unmuted)$/.test(notice.text);
   if (notice.echo && !feedback) return;
-  const element = byId("notice");
+  const element = byId("deck_player__notice");
   element.textContent = notice.text;
-  element.className = `toast show${notice.error ? " error" : ""}`;
+  element.className = `part_toast is_shown${notice.error ? " is_error" : ""}`;
   clearTimeout(noticeTimer);
   // time to read it, longer for an error, then it fades
   const hold = 3000 + 45 * notice.text.length + (notice.error ? 4000 : 0);
-  noticeTimer = setTimeout(() => element.classList.remove("show"), hold);
+  noticeTimer = setTimeout(() => element.classList.remove("is_shown"), hold);
 }

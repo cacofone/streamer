@@ -1,52 +1,52 @@
-.card {
+.module_station_card {
   position: relative; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius);
   background: transparent; border: var(--hairline) solid transparent; cursor: pointer;
   transition: border-color var(--fade) ease, background-color var(--fade) ease;
 }
 @media (hover: hover) {
   /* hover only counts on a screen that can hover: on a touch screen it would stay after a tap */
-  .card:hover, .card:focus-within { background: var(--surface); }
+  .module_station_card:hover, .module_station_card:focus-within { background: var(--surface); }
 }
 /* hover gives a card the soft background, with no outline; the station that plays has the same
    background and also an outline that is a little lighter (dark theme) or darker (light theme) */
-.card.playing, .card.picked { background: var(--surface); border-color: color-mix(in srgb, var(--surface) var(--tone-7), var(--text)); }
-/* the play button is an orange button (components.css); here it sits on the logo and shows when the card is pointed at */
-.card .play {
+.module_station_card.is_playing, .module_station_card.is_picked { background: var(--surface); border-color: color-mix(in srgb, var(--surface) var(--tone-7), var(--text)); }
+/* the play button is an orange button (part_button_orange.css); here it sits on the logo and shows when the card is pointed at */
+.module_station_card .module_station_card__play {
   position: absolute; right: var(--sp-2); bottom: var(--sp-2);
   /* a soft shadow lifts the button off the logo */
   box-shadow: var(--shadow-float);
   opacity: 0; transition: opacity var(--fade) ease, background-color var(--fade) ease;
 }
-.card.picked .play { opacity: 1; }
+.module_station_card.is_picked .module_station_card__play { opacity: 1; }
 @media (hover: hover) {
-  .card:hover .play, .card:focus-within .play { opacity: 1; }
+  .module_station_card:hover .module_station_card__play, .module_station_card:focus-within .module_station_card__play { opacity: 1; }
 }
-.card.picked .art::after, .card.playing .art::after { opacity: 1; }
+.module_station_card.is_picked .part_art::after, .module_station_card.is_playing .part_art::after { opacity: 1; }
 @media (hover: hover) {
-  .card:hover .art::after, .card:focus-within .art::after { opacity: 1; }
+  .module_station_card:hover .part_art::after, .module_station_card:focus-within .part_art::after { opacity: 1; }
 }
-.card .play svg { width: var(--icon-lg); height: var(--icon-lg); }
-.card .play, .eq { z-index: var(--z-raised); }
+.module_station_card .module_station_card__play svg { width: var(--icon-lg); height: var(--icon-lg); }
+.module_station_card .module_station_card__play, .module_station_card__eq { z-index: var(--z-raised); }
 /* the station that plays has nothing to start: it shows the equaliser instead */
-.card.playing .play { display: none; }
-.meta { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
-.name { font-size: var(--fs-md); font-weight: var(--fw-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-snug); }
-.card.playing .name { color: var(--accent); }
-.res { font-variant-numeric: tabular-nums; }
-.res.hi { color: var(--accent); }
-.sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.module_station_card.is_playing .module_station_card__play { display: none; }
+.module_station_card__meta { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.module_station_card__name { font-size: var(--fs-md); font-weight: var(--fw-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-snug); }
+.module_station_card.is_playing .module_station_card__name { color: var(--accent); }
+.is_resolution { font-variant-numeric: tabular-nums; }
+.is_resolution.is_hi_res { color: var(--accent); }
+.module_station_card__sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* it takes the place of the play button, which the playing station does not have: an orange disc of the same size
    and place, with the bars inside it */
-.eq { position: absolute; right: var(--sp-2); bottom: var(--sp-2); display: none; overflow: hidden; box-shadow: var(--shadow-float); }
-.card.playing .eq { display: grid; }
+.module_station_card__eq { position: absolute; right: var(--sp-2); bottom: var(--sp-2); display: none; overflow: hidden; box-shadow: var(--shadow-float); }
+.module_station_card.is_playing .module_station_card__eq { display: grid; }
 @media (pointer: coarse) {
   /* on a touch screen a tap picks a station (the highlight and its play button) and the play button starts it */
-  .card .play { width: var(--ctl-lg); height: var(--ctl-lg); }
-  .eq { width: var(--ctl-lg); height: var(--ctl-lg); }
-  .card .play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
+  .module_station_card .module_station_card__play { width: var(--ctl-lg); height: var(--ctl-lg); }
+  .module_station_card__eq { width: var(--ctl-lg); height: var(--ctl-lg); }
+  .module_station_card .module_station_card__play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
 }
-.card.loading .ring, .card.finishing .ring { opacity: 1; }
-.card.finishing.fade .ring { opacity: 0; }
+.module_station_card.is_loading .part_ring, .module_station_card.is_finishing .part_ring { opacity: 1; }
+.module_station_card.is_finishing.is_fading .part_ring { opacity: 0; }
 /* the play button stays in sight while its station loads, and the shade behind it */
-.card.loading .play { opacity: 1; }
-.card.loading .art::after { opacity: 1; }
+.module_station_card.is_loading .module_station_card__play { opacity: 1; }
+.module_station_card.is_loading .part_art::after { opacity: 1; }

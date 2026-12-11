@@ -1,12 +1,12 @@
 /* What a button, a pill, a chip or a field is, once. A part of the page that needs one of them sets only where it
    sits and what is special about it there. The sizes are tokens (tokens.css). */
 /* every control in the shape of a pill shares a surface: the chips, the search, the pill buttons and the segmented switch */
-.pill-btn { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); }
-.pill-btn.solid { color: var(--brand-ink); background: var(--brand); transition: background-color var(--fade) ease; }
-.pill-btn.solid:hover:not(:disabled) { background: color-mix(in srgb, var(--brand), var(--text) var(--tone-2)); }
+.part_button_pill { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); }
+.part_button_pill.as_solid { color: var(--brand-ink); background: var(--brand); transition: background-color var(--fade) ease; }
+.part_button_pill.as_solid:hover:not(:disabled) { background: color-mix(in srgb, var(--brand), var(--text) var(--tone-2)); }
 /* a pill with a word and maybe an icon */
-.pill-btn { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--pill-h); padding: 0 var(--sp-4); white-space: nowrap; font-weight: var(--fw-semibold); }
+.part_button_pill { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--pill-h); padding: 0 var(--sp-4); white-space: nowrap; font-weight: var(--fw-semibold); }
 /* the solid one (the hero's Play) is the orange button in a pill: it has no outline to darken, and takes the same veil when pointed at */
-.pill-btn:not(.solid):hover:not(:disabled) { border-color: var(--muted); }
-.pill-btn svg { width: var(--icon); height: var(--icon); }
-.pill-btn.solid { align-self: flex-start; border-color: transparent; }
+.part_button_pill:not(.as_solid):hover:not(:disabled) { border-color: var(--muted); }
+.part_button_pill svg { width: var(--icon); height: var(--icon); }
+.part_button_pill.as_solid { align-self: flex-start; border-color: transparent; }

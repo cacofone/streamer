@@ -1,8 +1,8 @@
-.seg { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); }
+.module_segmented_switch { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); }
 /* a segmented switch: a few buttons of which one is pressed */
-.seg { display: flex; padding: var(--sp-1); }
-.seg button { display: grid; place-items: center; width: var(--ctl); height: calc(var(--pill-h) - var(--sp-3)); border-radius: var(--pill-radius); color: var(--muted); }
-.seg button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.module_segmented_switch { display: flex; padding: var(--sp-1); }
+.module_segmented_switch button { display: grid; place-items: center; width: var(--ctl); height: calc(var(--pill-h) - var(--sp-3)); border-radius: var(--pill-radius); color: var(--muted); }
+.module_segmented_switch button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 /* the theme switch in the sidebar: three equal buttons, each with its icon and word */
-.seg.theme button { flex: 1; width: auto; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); font-size: var(--fs-sm); }
-.seg.theme svg { width: var(--icon-sm); height: var(--icon-sm); }
+.module_segmented_switch.as_theme button { flex: 1; width: auto; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.module_segmented_switch.as_theme svg { width: var(--icon-sm); height: var(--icon-sm); }

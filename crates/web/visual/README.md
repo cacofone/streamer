@@ -21,9 +21,11 @@ python3 visual.py capture /tmp/after            # builds streamer-web (the page 
 python3 visual.py compare baseline /tmp/after   # exit 0 and "32/32 pictures bit-identical" + "32/32 scenes have identical computed styles"
 ```
 
-The computed styles catch what a picture cannot show: a value that renders the same, or a rule that now wins by a different order. A difference is drawn in `/tmp/after/_diff/<scene>.png` (the changed pixels in red). After the class and id names are
-renamed, take the pictures with the new names: `python3 visual.py capture /tmp/after --names new`. It translates the
-selectors of the scenes with `rename_map.json`, so the same 32 scenes run.
+The computed styles catch what a picture cannot show: a value that renders the same, or a rule that now wins by a different order. A difference is drawn in `/tmp/after/_diff/<scene>.png` (the changed pixels in red).
+
+The baseline was taken before the renaming, with the old class and id names. The scenes are written with the old names too;
+`capture` translates them with `rename_map.json` (`--names new`, the default now that the page has the new names; use
+`--names old` to take pictures of a checkout from before the renaming).
 
 `python3 visual.py selftest` takes everything twice from the same code and compares: it must say STABLE. If it ever does
 not (a new Chrome, another machine), the baseline has to be taken again on that machine first.

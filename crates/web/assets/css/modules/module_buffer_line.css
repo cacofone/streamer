@@ -1,16 +1,16 @@
 /* the button that opens the sidebar on a phone sits in the row of pills: it is one */
 /* the state and the percentage take the same width, so the bar is in the middle */
-.line { display: grid; grid-template-columns: var(--state-col) 1fr var(--state-col); align-items: center; gap: var(--sp-3); width: 100%; max-width: var(--controls-w); height: var(--ctl-sm); font-size: var(--fs-sm); }
-.line .state { text-transform: capitalize; font-weight: var(--fw-semibold); text-align: right; }
-.line-val { text-align: left; color: var(--muted); font-variant-numeric: tabular-nums; }
-.state.playing { color: var(--accent); }
-.state.paused, .state.loading, .state.resuming { color: var(--warn); }
-.state.stopped { color: var(--bad); }
-.state.idle { color: var(--muted); }
+.module_buffer_line { display: grid; grid-template-columns: var(--state-col) 1fr var(--state-col); align-items: center; gap: var(--sp-3); width: 100%; max-width: var(--controls-w); height: var(--ctl-sm); font-size: var(--fs-sm); }
+.module_buffer_line .module_buffer_line__state { text-transform: capitalize; font-weight: var(--fw-semibold); text-align: right; }
+.module_buffer_line__value { text-align: left; color: var(--muted); font-variant-numeric: tabular-nums; }
+.module_buffer_line__state.is_playing { color: var(--accent); }
+.module_buffer_line__state.is_paused, .module_buffer_line__state.is_loading, .module_buffer_line__state.is_resuming { color: var(--warn); }
+.module_buffer_line__state.is_stopped { color: var(--bad); }
+.module_buffer_line__state.is_idle { color: var(--muted); }
 @media (max-width: 760px) {
   /* the buffer is a thin bar, the last row of the card, with the same space around it as the other rows; what the
      player is doing is said under the title */
-  .line { grid-row: 3; grid-column: 1 / -1; display: block; max-width: none; height: var(--sp-1); }
-  .line .state, .line-val { display: none; }
-  .line .bar { height: var(--sp-1); }
+  .module_buffer_line { grid-row: 3; grid-column: 1 / -1; display: block; max-width: none; height: var(--sp-1); }
+  .module_buffer_line .module_buffer_line__state, .module_buffer_line__value { display: none; }
+  .module_buffer_line .part_bar { height: var(--sp-1); }
 }

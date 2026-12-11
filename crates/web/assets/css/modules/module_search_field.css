@@ -1,14 +1,14 @@
-.search { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); }
-.search {
+.module_search_field { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); }
+.module_search_field {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4); height: var(--pill-h);
   color: var(--muted);
 }
 @media (min-width: 761px) {
   /* on a wide screen the field is as wide as about 28 characters of a name, with its icon and the hint of the key: the
    usual 25 to 30 that a search box is made for, and not the width of the row. On a phone it fills the row. */
-  .search { flex: 0 1 var(--search-w); }
+  .module_search_field { flex: 0 1 var(--search-w); }
 }
-.search:focus-within { border-color: var(--accent); color: var(--text); }
-.search input { flex: 1; min-width: 0; height: 100%; font: inherit; color: var(--text); background: none; border: 0; outline: 0; }
-.search input::-webkit-search-cancel-button { display: none; }
-.search:focus-within kbd { display: none; }
+.module_search_field:focus-within { border-color: var(--accent); color: var(--text); }
+.module_search_field input { flex: 1; min-width: 0; height: 100%; font: inherit; color: var(--text); background: none; border: 0; outline: 0; }
+.module_search_field input::-webkit-search-cancel-button { display: none; }
+.module_search_field:focus-within .part_key_hint { display: none; }

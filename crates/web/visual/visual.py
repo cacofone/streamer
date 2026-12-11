@@ -483,8 +483,8 @@ def selftest(build, only=None):
     one = pathlib.Path(tempfile.mkdtemp(prefix="visual-one-"))
     two = pathlib.Path(tempfile.mkdtemp(prefix="visual-two-"))
     try:
-        capture(one, "old", only, build)
-        capture(two, "old", only, False)
+        capture(one, "new", only, build)
+        capture(two, "new", only, False)
         ok = compare(one, two)
     finally:
         if ok_keep := (not locals().get("ok", True)):
@@ -501,7 +501,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     c = sub.add_parser("capture")
     c.add_argument("dir")
-    c.add_argument("--names", choices=["old", "new"], default="old")
+    c.add_argument("--names", choices=["old", "new"], default="new", help="the names the page has: new (now the default, the renaming is made) or old")
     c.add_argument("--only")
     c.add_argument("--no-build", action="store_true")
     k = sub.add_parser("compare")

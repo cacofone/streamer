@@ -20,10 +20,10 @@ const COUNTDOWN_MS = 3000;
  * to the station playing. It never goes back: a lower reading, or none, leaves it where it is.
  */
 function setRing(card, loading) {
-  const rings = card.querySelectorAll(".ring");
+  const rings = card.querySelectorAll(".part_ring");
   const set = (value, spin, milliseconds) => {
     for (const ring of rings) {
-      ring.classList.toggle("spin", spin);
+      ring.classList.toggle("is_spinning", spin);
       ring.style.transition = milliseconds ? `--p ${milliseconds}ms linear, opacity var(--dur-ring-fade) ease` : "";
       ring.style.setProperty("--p", value);
     }
@@ -56,15 +56,15 @@ const RING_FADE_MS = 500;
 /** Marks the card of the station that loads, and lets the ring of the one that has stopped loading finish. */
 function markLoading() {
   const loading = loadingNow();
-  for (const card of byId("grid").children) {
+  for (const card of byId("deck_library__grid").children) {
     if (loading && card.dataset.name === loading.name) {
-      const waiting = card.classList.contains("finishing") && !card.classList.contains("fade");
-      if (!card.classList.contains("loading") && !waiting) {
+      const waiting = card.classList.contains("is_finishing") && !card.classList.contains("is_fading");
+      if (!card.classList.contains("is_loading") && !waiting) {
         // a new start: the ring begins again at the top, without sweeping back from the last one
         card.bufferPercent = null;
         card.countdownTotal = null;
         card.countdownStarted = false;
-        for (const ring of card.querySelectorAll(".ring")) {
+        for (const ring of card.querySelectorAll(".part_ring")) {
           ring.style.transition = "none";
           ring.style.setProperty("--p", 0);
           void ring.offsetWidth;
@@ -72,12 +72,12 @@ function markLoading() {
         }
       }
       clearTimeout(card.ringTimer);
-      card.classList.remove("finishing", "fade");
-      card.classList.add("loading");
+      card.classList.remove("is_finishing", "is_fading");
+      card.classList.add("is_loading");
       setRing(card, loading);
-    } else if (card.classList.contains("loading")) {
+    } else if (card.classList.contains("is_loading")) {
       endLoading(card);
-    } else if (card.classList.contains("finishing") && !card.classList.contains("fade") && card.classList.contains("playing")) {
+    } else if (card.classList.contains("is_finishing") && !card.classList.contains("is_fading") && card.classList.contains("is_playing")) {
       completeRing(card);
     }
   }
@@ -85,18 +85,18 @@ function markLoading() {
 
 /** The station is not loading any more: the ring stays where it is until the renderer plays it (or gives up waiting). */
 function endLoading(card) {
-  card.classList.remove("loading");
-  card.classList.add("finishing");
+  card.classList.remove("is_loading");
+  card.classList.add("is_finishing");
   clearTimeout(card.ringTimer);
-  if (card.classList.contains("playing")) return completeRing(card);
+  if (card.classList.contains("is_playing")) return completeRing(card);
   card.ringTimer = setTimeout(() => fadeRing(card), RING_WAIT_MS);
 }
 
 /** It plays: the ring is completed, and fades. */
 function completeRing(card) {
   clearTimeout(card.ringTimer);
-  for (const ring of card.querySelectorAll(".ring")) {
-    ring.classList.remove("spin");
+  for (const ring of card.querySelectorAll(".part_ring")) {
+    ring.classList.remove("is_spinning");
     // the countdown ends: the rest of the circle is closed quickly
     ring.style.transition = "--p var(--dur-ring-close) linear, opacity var(--dur-ring-fade) ease";
     ring.style.setProperty("--p", 100);
@@ -105,6 +105,6 @@ function completeRing(card) {
 }
 
 function fadeRing(card) {
-  card.classList.add("fade");
-  card.ringTimer = setTimeout(() => card.classList.remove("finishing", "fade"), RING_FADE_MS);
+  card.classList.add("is_fading");
+  card.ringTimer = setTimeout(() => card.classList.remove("is_finishing", "is_fading"), RING_FADE_MS);
 }

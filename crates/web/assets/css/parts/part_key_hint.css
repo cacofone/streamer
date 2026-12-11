@@ -1,5 +1,5 @@
-kbd { font: var(--fs-xs) ui-monospace, monospace; color: var(--muted); border: var(--hairline) solid var(--line); border-radius: var(--radius-sm); padding: var(--sp-0) var(--sp-2); }
+.part_key_hint { font: var(--fs-xs) ui-monospace, monospace; color: var(--muted); border: var(--hairline) solid var(--line); border-radius: var(--radius-sm); padding: var(--sp-0) var(--sp-2); }
 @media (max-width: 760px) {
   /* the layout switch stays next to the search; the keyboard hint does not */
-  kbd { display: none; }
+  .part_key_hint { display: none; }
 }
