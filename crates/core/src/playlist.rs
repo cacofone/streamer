@@ -136,7 +136,7 @@ pub struct Station {
 }
 
 /// The types a station can have, in the order they are listed.
-pub(crate) const TYPES: [&str; 9] = [
+pub(crate) const TYPES: [&str; 11] = [
     "Rock",
     "Pop",
     "Classical",
@@ -144,7 +144,9 @@ pub(crate) const TYPES: [&str; 9] = [
     "Electronic",
     "Retro",
     "World",
-    "Ambient",
+    "Chill",
+    "Urban",
+    "Eclectic",
     "Talk",
 ];
 
