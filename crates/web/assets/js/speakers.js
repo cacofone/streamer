@@ -43,7 +43,7 @@ function limitPicker(renderer) {
     attrs: { "aria-haspopup": "dialog", "aria-label": `Settings for ${renderer.name}` },
     on: { click: () => openCeiling(renderer.index) },
   });
-  open.innerHTML = '<svg><use href="#i-quality"/></svg>';
+  open.innerHTML = '<svg><use href="#i-gear"/></svg>';
   const set = renderer.playback === "direct" || renderer.quality !== null || renderer.learned;
   return el(
     "div",
