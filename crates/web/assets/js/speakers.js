@@ -76,8 +76,8 @@ function drawCeiling() {
   if (!renderer) return closeCeiling();
   byId("ceiling-title").textContent = `Settings · ${renderer.name}`;
   byId("playback-chips").replaceChildren(
-    chip("Relay", renderer.playback === "relay", () => choosePlayback(renderer, "relay"), "through this computer"),
-    chip("Direct", renderer.playback === "direct", () => choosePlayback(renderer, "direct"), "the speaker fetches it"),
+    chip("Relay", renderer.playback === "relay", () => choosePlayback(renderer, "relay"), "Via Streamer"),
+    chip("Direct", renderer.playback === "direct", () => choosePlayback(renderer, "direct"), "Speaker fetches"),
   );
   byId("playback-note").textContent =
     renderer.playback === "direct"
