@@ -172,7 +172,7 @@ impl FormatCaps {
     }
 
     /// Forgets the format that was found for a renderer: the best one is tried again, and the
-    /// limit found out again. It is part of what [`FormatCaps::take_changed`] reports, when it
+    /// limit found out again. It is part of what `FormatCaps::take_changed` reports, when it
     /// is a change.
     pub fn forget_limit(&self, uuid: &str) {
         self.known().update(uuid, |l| l.cap = None);
