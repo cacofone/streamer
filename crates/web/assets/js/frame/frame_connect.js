@@ -1,5 +1,4 @@
-// The connection to the server: the state arrives as events, and every one is drawn.
-"use strict";
+// The connection to the server: the events it sends, and what is drawn from them.
 
 function connect() {
   const events = new EventSource("/api/events");

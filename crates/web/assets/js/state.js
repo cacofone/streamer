@@ -1,14 +1,16 @@
 // The page. It draws what the server says the player shows, and sends what is clicked. Nothing is decided
 // here: every button is a request to the player, and what comes of it arrives as a new state.
 //
-// The page is the files of this folder, loaded in the order index.html lists them. They are plain scripts that
-// share one scope: this file has the state and the helpers, the others draw one part each, and main.js starts.
+// The page is the files of this folder, joined into one script by build.rs: this file first, then the parts, the
+// modules, the decks and the frame, and start.js last. They share one scope: this file has the state and the
+// helpers, the others draw one component each, and start.js starts.
 "use strict";
 
 const byId = (id) => document.getElementById(id);
 
 // A phone is the width where the stylesheet changes the layout (760 px: see the list of widths in tokens.css).
 const PHONE = "(max-width: 760px)";
+
 const isPhone = () => window.matchMedia(PHONE).matches;
 
 // An element, built in one go: its properties (className, textContent, type, title, innerHTML), its attributes
@@ -24,25 +26,39 @@ function el(tag, props = {}, ...children) {
 }
 
 let view = null;
+
 let stations = [];
+
 let stationsRev = -1;
+
 let lastNotice = 0;
+
 let lastCue = 0;
+
 let noticeTimer = null;
+
 let speakersKey = "";
+
 let filterTimer = null;
+
 let featured = null;
+
 // how long a picked station stays picked when it is not played
 const PICK_SECONDS = 5;
+
 let pickTimer = null;
 
 // how the list is ordered: a column and a direction, or none (the order of the playlist)
 let sort = JSON.parse(localStorage.getItem("sort") || "null");
+
 /** The types that are shown (a station has any of them); none means all. */
 let types = JSON.parse(localStorage.getItem("types") || "[]");
+
 let typeCounts = [];
+
 // the list is the first choice, on every screen; a layout picked by the user is kept
 const savedLayout = localStorage.getItem("layout");
+
 let layout = savedLayout === "grid" ? "grid" : "list";
 
 /** Sends a request to the player. The header tells the server it comes from this page. */
@@ -52,4 +68,9 @@ async function send(path) {
   } catch (error) {
     showNotice({ id: -1, text: `The server cannot be reached: ${error}`, error: true });
   }
+}
+
+/** `24-bit/192 kHz` as `24-bit / 192 kHz`. */
+function spaced(format) {
+  return format ? format.replace("/", " / ") : "";
 }

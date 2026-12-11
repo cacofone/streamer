@@ -1,0 +1,3060 @@
+{
+ "filter_sheet_close_by_x_scrim_escape": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_filter_sheet__done",
+   "dom_sha256": "b816de22dab5f186d2c9a0dc8928ab302cf681c9429a26e8f8db6a689ce83df9",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__open_filter"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__open_filter",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_filter_sheet__close"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_filter_sheet__done",
+   "dom_sha256": "b816de22dab5f186d2c9a0dc8928ab302cf681c9429a26e8f8db6a689ce83df9",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__open_filter"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__open_filter",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "js",
+    "closeSheet()"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_filter_sheet__done",
+   "dom_sha256": "b816de22dab5f186d2c9a0dc8928ab302cf681c9429a26e8f8db6a689ce83df9",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__open_filter"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__open_filter",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "Escape"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "filter_sheet_on_the_phone": [
+  {
+   "active": "BODY",
+   "dom_sha256": "13261d39a3845f656cf250e607e35be44e6ac6c07572002fa254ce419dbd90bc",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_filter_sheet__done",
+   "dom_sha256": "4c8ed12baacd85a1f2be9eac46680f4548cb09ca1c6f1f8b0d94e01687eb732d",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__open_filter"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "7dd37205fc312fea8a0fe199997b552e25ca9c3714e8b9a6f7356f7d5ba377b0",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_filter_sheet__sort_chips .part_chip:nth-child(2)"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"quality\",\"dir\":\"desc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "9244d90a60608b704f92f3950f7a7ad3da927660da1aa23e02581a198b1c2fc7",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#frame_shell__filter_scrim"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"quality\",\"dir\":\"desc\"}",
+    "theme": "dark",
+    "types": "[\"Pop\"]"
+   },
+   "theme": "dark"
+  }
+ ],
+ "filter_sheet_open_choose_clear_close": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_filter_sheet__done",
+   "dom_sha256": "b816de22dab5f186d2c9a0dc8928ab302cf681c9429a26e8f8db6a689ce83df9",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__open_filter"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "97271d05e1d5be33b48442e75b62e4dfbc6ec6e33e90bef15f2f70be3df6dea3",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_filter_sheet__type_chips .part_chip:nth-child(1)"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark",
+    "types": "[\"Rock\"]"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "f468ca471327e46dce200c286bc0a9f6a901b1fe9808f3e91cdd1722d4310e66",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_filter_sheet__type_chips .part_chip:nth-child(3)"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark",
+    "types": "[\"Rock\",\"Classical\"]"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "6671f80b46a46ed16d4e98796894521ae998c5c07bea833ab85c0ef152e05e6d",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_filter_sheet__type_chips .part_chip:nth-child(1)"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark",
+    "types": "[\"Classical\"]"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "b816de22dab5f186d2c9a0dc8928ab302cf681c9429a26e8f8db6a689ce83df9",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_filter_sheet__clear"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__open_filter",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_filter_sheet__done"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "filter_sheet_with_a_saved_choice": [
+  {
+   "active": "BODY",
+   "dom_sha256": "aa6fb38045155c905f0fe8db426e23ac335265952941244a25c1bd96563e7a18",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"column\":\"bitrate\",\"dir\":\"desc\"}",
+    "theme": "dark",
+    "types": "[\"Jazz\",\"Classical\"]"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_filter_sheet__done",
+   "dom_sha256": "0de628591f933569d28425df1afe36c952496b9e10e1bff38ac9f560129f246e",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__open_filter"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"column\":\"bitrate\",\"dir\":\"desc\"}",
+    "theme": "dark",
+    "types": "[\"Jazz\",\"Classical\"]"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "b816de22dab5f186d2c9a0dc8928ab302cf681c9429a26e8f8db6a689ce83df9",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_filter_sheet__clear"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "keys": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/pause",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "p"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/stop",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "s"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/volume/up",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "+"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/volume/up",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "="
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/volume/down",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "-"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/mute",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "m"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "/"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "Escape"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "x"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "keys_while_typing": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__search_input"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "165eb5b6db596e94cec9750a961a8c5b7e48ba1e5b4f0bdd5b26c30c1b92a5ec",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "p"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "165eb5b6db596e94cec9750a961a8c5b7e48ba1e5b4f0bdd5b26c30c1b92a5ec",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    0.6
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "050b3df0ac264d1cb4b0cf9ebbd6641ff90a9eb75da9f6e5a0b734d6c15fb3ef",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 0px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "m"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "050b3df0ac264d1cb4b0cf9ebbd6641ff90a9eb75da9f6e5a0b734d6c15fb3ef",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 0px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    0.6
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "Escape"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    0.6
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "layout_grid_list_grid": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_library__view_grid",
+   "dom_sha256": "9856a74bca7117b5073838bf70edc7c2ebfe75026864af0c138741af6a0c4e89",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__view_grid"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_library__view_list",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__view_list"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_library__view_grid",
+   "dom_sha256": "9856a74bca7117b5073838bf70edc7c2ebfe75026864af0c138741af6a0c4e89",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__view_grid"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "pick_a_card_then_play": [
+  {
+   "active": "BODY",
+   "dom_sha256": "9856a74bca7117b5073838bf70edc7c2ebfe75026864af0c138741af6a0c4e89",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "c69904a233a54a0c130e6d3e015346b78adce66186e81637af5fd0d0371fcdf8",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    ".module_station_card:nth-child(3)"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "deab105653ea24a349efffff014812e4a8a0085d04d3036f7b5d98316c384f71",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    ".module_station_card:nth-child(5)"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "deab105653ea24a349efffff014812e4a8a0085d04d3036f7b5d98316c384f71",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/play/4",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    ".module_station_card:nth-child(5) .module_station_card__play"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "deab105653ea24a349efffff014812e4a8a0085d04d3036f7b5d98316c384f71",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    0.2
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "pick_is_let_go": [
+  {
+   "active": "BODY",
+   "dom_sha256": "9856a74bca7117b5073838bf70edc7c2ebfe75026864af0c138741af6a0c4e89",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "5e90e4a6b13ad4f8853d232ed514bfdc85917afab3dcaaa05180c986f774f2e1",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    ".module_station_card:nth-child(2)"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "bee2a3f2faf7d7b7f148b18f6c8a69d0a2b98e4293ce678ff5567a1494a44b6d",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    ".module_station_card:nth-child(4)"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "9856a74bca7117b5073838bf70edc7c2ebfe75026864af0c138741af6a0c4e89",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    5.4
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "play_from_the_row": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/play/1",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    ".module_station_card:nth-child(2) .module_station_row__play"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "41e317ec650a165f4a3fcda4f6d3074c92cde4611285f28deb89db3ff2920e2e",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    ".module_station_card:nth-child(2)"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "play_the_hero": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__hero_play",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/play/2",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__hero_play"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "player_buttons": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_player__pause",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/pause",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_player__pause"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_player__stop",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/stop",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_player__stop"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_player__mute",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/mute",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_player__mute"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_player__cancel"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "player_buttons_while_loading": [
+  {
+   "active": "BODY",
+   "dom_sha256": "d2a9c81d986be6a38c29a61dd9a7e3de9eda0ffd7f25bae804fef8987b9931a8",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_player__cancel",
+   "dom_sha256": "d2a9c81d986be6a38c29a61dd9a7e3de9eda0ffd7f25bae804fef8987b9931a8",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/cancel",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_player__cancel"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_player__cancel",
+   "dom_sha256": "d2a9c81d986be6a38c29a61dd9a7e3de9eda0ffd7f25bae804fef8987b9931a8",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/cancel",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "Escape"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "resize_changes_the_scale_and_the_scrollbar": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "js",
+    "devicePixelRatio, window.dispatchEvent(new Event('resize'))"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "scroll_makes_the_header_stick": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "5f80a4c25cb624eb5e050f1e67b1301419d69557ef1c41c8f928623f0f8721df",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    900
+   ],
+   "step": [
+    "js",
+    "document.querySelector('.frame_main').scrollTop = 900"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "5f80a4c25cb624eb5e050f1e67b1301419d69557ef1c41c8f928623f0f8721df",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    900
+   ],
+   "step": [
+    "wait",
+    0.3
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "js",
+    "document.querySelector('.frame_main').scrollTop = 0"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    0.3
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "search_type_enter_escape": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "88221d3382ba18d72df4d3375ecebcd7a98055b6c58fdaeb3f02c52885316cbc",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 0px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "type",
+    "#deck_head__search_input",
+    "radio club"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "88221d3382ba18d72df4d3375ecebcd7a98055b6c58fdaeb3f02c52885316cbc",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 0px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    0.5
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "88221d3382ba18d72df4d3375ecebcd7a98055b6c58fdaeb3f02c52885316cbc",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 0px;",
+   "posts": [
+    [
+     "/api/play/1",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "Enter"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "88221d3382ba18d72df4d3375ecebcd7a98055b6c58fdaeb3f02c52885316cbc",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 0px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__search_input"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "050b3df0ac264d1cb4b0cf9ebbd6641ff90a9eb75da9f6e5a0b734d6c15fb3ef",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 0px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "type",
+    "#deck_head__search_input",
+    "zzzzzz"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "050b3df0ac264d1cb4b0cf9ebbd6641ff90a9eb75da9f6e5a0b734d6c15fb3ef",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 0px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    0.5
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "Escape"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    0.5
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "search_with_escape_while_loading": [
+  {
+   "active": "BODY",
+   "dom_sha256": "d2a9c81d986be6a38c29a61dd9a7e3de9eda0ffd7f25bae804fef8987b9931a8",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "86ee40c23fc58eed5969820a2a1bffdc3e73bf338a6cd5753fe72cd37b263e42",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 0px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "type",
+    "#deck_head__search_input",
+    "jazz"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "86ee40c23fc58eed5969820a2a1bffdc3e73bf338a6cd5753fe72cd37b263e42",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 0px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    0.5
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__search_input",
+   "dom_sha256": "d2a9c81d986be6a38c29a61dd9a7e3de9eda0ffd7f25bae804fef8987b9931a8",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/cancel",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "Escape"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "settings_sheet_choose_every_button": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "44b958a2220b7ae70a2d884090186efd187aee12e0a6ebaeef377c6c69d0ff20",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_side__speakers > li:nth-child(2) [aria-label^='Settings for']"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "44b958a2220b7ae70a2d884090186efd187aee12e0a6ebaeef377c6c69d0ff20",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/renderers/1/playback/direct",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_settings_sheet__playback_chips .part_chip:nth-child(2)"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "44b958a2220b7ae70a2d884090186efd187aee12e0a6ebaeef377c6c69d0ff20",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/renderers/1/playback/relay",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_settings_sheet__playback_chips .part_chip:nth-child(1)"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "44b958a2220b7ae70a2d884090186efd187aee12e0a6ebaeef377c6c69d0ff20",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/renderers/1/quality/0",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_settings_sheet__quality_chips .part_chip:nth-child(2)"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "dc714e022c0e90cd61e06199626c7b70edd3eac55a985b9c068f1e588cec1834",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_settings_sheet__close"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "settings_sheet_close_by_scrim_and_escape": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "f8190b71dfd7389e38bd1cf2e446d4be32e1c72343d67c05cb741dcc82375d49",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "js",
+    "openSettings(0)"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "816d3a873d2ed321d2631f955d386227f10c96d59eb70f20b40f8de8171de300",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#frame_shell__settings_scrim"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "44b958a2220b7ae70a2d884090186efd187aee12e0a6ebaeef377c6c69d0ff20",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "js",
+    "openSettings(1)"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "dc714e022c0e90cd61e06199626c7b70edd3eac55a985b9c068f1e588cec1834",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "Escape"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "side_buttons": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_side__check_all",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/check",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_side__check_all"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_side__refresh_speakers",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/renderers/search",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_side__refresh_speakers"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "side_drawer_on_the_phone": [
+  {
+   "active": "BODY",
+   "dom_sha256": "1a2f615a05f813d740d436134875b50f796c8a59bafdf38af3f01129112803c7",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__open_side",
+   "dom_sha256": "6e0d855620d4ad461e352a1b470082b33dc4ccaa1962a564b92d7e69b241cd93",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/renderers/list",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__open_side"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_side__close",
+   "dom_sha256": "1a2f615a05f813d740d436134875b50f796c8a59bafdf38af3f01129112803c7",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_side__close"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__open_side",
+   "dom_sha256": "6e0d855620d4ad461e352a1b470082b33dc4ccaa1962a564b92d7e69b241cd93",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/renderers/list",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__open_side"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "1a2f615a05f813d740d436134875b50f796c8a59bafdf38af3f01129112803c7",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/renderers/1",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#frame_shell__side_scrim"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__open_side",
+   "dom_sha256": "6e0d855620d4ad461e352a1b470082b33dc4ccaa1962a564b92d7e69b241cd93",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/renderers/list",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_head__open_side"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_head__open_side",
+   "dom_sha256": "1a2f615a05f813d740d436134875b50f796c8a59bafdf38af3f01129112803c7",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "key",
+    "Escape"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "sort_by_name_in_the_grid": [
+  {
+   "active": "BODY",
+   "dom_sha256": "9856a74bca7117b5073838bf70edc7c2ebfe75026864af0c138741af6a0c4e89",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "9856a74bca7117b5073838bf70edc7c2ebfe75026864af0c138741af6a0c4e89",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"name\"]"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "sort_every_column_three_times": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "5d78f551e804c949f2eef3a07d502ece186e0c0cef47530b22c8c01566242148",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"name\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"name\",\"dir\":\"asc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "ff6fd39377c629c80ff5942fb8c060be4e1b46fef13397b8dd400cab79cf113c",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"name\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"name\",\"dir\":\"desc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"name\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "8a74ec0753d73299c9175cd6e0b44e4f9baf2ab352365af8942908aecf8ea81e",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"songs\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"songs\",\"dir\":\"asc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "99849fc30af39faa030a25d37d2e870787f2ac9d88d4ee5269f198c55d3ebbe4",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"songs\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"songs\",\"dir\":\"desc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"songs\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "ee85f245ab62dbbe576963919fc1c23798a92108430646026b0a84028e573f05",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"format\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"format\",\"dir\":\"asc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "cf5a21d62a084ccc7eae4c35bba9ce669c46a5b965e64e7c1b7fc8837cb9a6af",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"format\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"format\",\"dir\":\"desc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"format\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "669f6c7930d6653ec70fcfa25d5606ff4f2cf6700ceaf3510cf95f9a0fdc15f0",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"quality\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"quality\",\"dir\":\"desc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "10846ebbcc43b096f2f6e2271ac8e1dec8f01a820c5dcbe12a679bca2207e7b9",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"quality\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"quality\",\"dir\":\"asc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"quality\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "b7d3cd31fad3a6d3a43227fa71e1ea945e4f7b100fddd476e4d819552ea38c95",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"bitrate\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"bitrate\",\"dir\":\"desc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "5af6de91aca7766e444e54bc787b967efd60c701d56d9eb77aaa9e492bcd0bc7",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"bitrate\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "sort": "{\"by\":\"bitrate\",\"dir\":\"asc\"}",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_library__list_head [data-sort=\"bitrate\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "speaker_rows_are_clicked": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/renderers/0",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_side__speakers > li:nth-child(1) > button:first-child"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/renderers/1",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_side__speakers > li:nth-child(2) > button:first-child"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "start_checking": [
+  {
+   "active": "BODY",
+   "dom_sha256": "4be06b6d2fad4e9350ce4f3ab96b3d2fb121daf13e88786680b505e6e66060e9",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "4be06b6d2fad4e9350ce4f3ab96b3d2fb121daf13e88786680b505e6e66060e9",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "start_error": [
+  {
+   "active": "BODY",
+   "dom_sha256": "0bf8db4904c120e666807ebc51087a56aec02f13ab692808c8d78c72eb9b5533",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "0bf8db4904c120e666807ebc51087a56aec02f13ab692808c8d78c72eb9b5533",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "start_loading": [
+  {
+   "active": "BODY",
+   "dom_sha256": "d2a9c81d986be6a38c29a61dd9a7e3de9eda0ffd7f25bae804fef8987b9931a8",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "d2a9c81d986be6a38c29a61dd9a7e3de9eda0ffd7f25bae804fef8987b9931a8",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "d2a9c81d986be6a38c29a61dd9a7e3de9eda0ffd7f25bae804fef8987b9931a8",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "wait",
+    0.4
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "d2a9c81d986be6a38c29a61dd9a7e3de9eda0ffd7f25bae804fef8987b9931a8",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "start_playing_grid": [
+  {
+   "active": "BODY",
+   "dom_sha256": "9856a74bca7117b5073838bf70edc7c2ebfe75026864af0c138741af6a0c4e89",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "9856a74bca7117b5073838bf70edc7c2ebfe75026864af0c138741af6a0c4e89",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "grid",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "start_playing_list": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "theme_all_three": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "44b86359d2351d5b7244b25f90346c258c40b6998f4ab4c98c1833a6fa701513",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "[data-theme-choice=\"light\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "light"
+   },
+   "theme": "light"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "25fec8100e72dd8c6a4a9bf32c0cdccc8ca1c2688bb5d50fbdbcce142bda8b63",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "[data-theme-choice=\"system\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "system"
+   },
+   "theme": "light"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "[data-theme-choice=\"dark\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "theme_light_start": [
+  {
+   "active": "BODY",
+   "dom_sha256": "44b86359d2351d5b7244b25f90346c258c40b6998f4ab4c98c1833a6fa701513",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "light"
+   },
+   "theme": "light"
+  },
+  {
+   "active": "BUTTON",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "[data-theme-choice=\"dark\"]"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "volume_buttons_tap_and_hold": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_player__volume_up",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/volume/up",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_player__volume_up"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_player__volume_down",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/volume/down",
+     "",
+     "once"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "click",
+    "#deck_player__volume_down"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_player__volume_up",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/volume/up",
+     "",
+     "many"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "hold",
+    "#deck_player__volume_up",
+    0.7
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "deck_player__volume_down",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/volume/down",
+     "",
+     "many"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "hold",
+    "#deck_player__volume_down",
+    0.7
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "volume_drag": [
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/volume/up",
+     "",
+     "many"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "drag",
+    "#deck_player__volume_hit",
+    0.2,
+    0.8
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "70b22006249ffc5c57f547f98751893d4cdeb9f772d84c25a37d2a5cede4ad58",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/volume/up",
+     "",
+     "once"
+    ],
+    [
+     "/api/volume/down",
+     "",
+     "many"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "drag",
+    "#deck_player__volume_hit",
+    0.9,
+    0.1
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ],
+ "volume_drag_muted": [
+  {
+   "active": "BODY",
+   "dom_sha256": "a90b01be349b0b1c963b7483c4cc1d5cec5e200b1c81dc5234e3dd1292d9ae93",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "snap"
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  },
+  {
+   "active": "BODY",
+   "dom_sha256": "a90b01be349b0b1c963b7483c4cc1d5cec5e200b1c81dc5234e3dd1292d9ae93",
+   "html_style": "--bar-dp: 1.00000px; --bar-w: 3; --bar-gap: 4; --sbw: 15px;",
+   "posts": [
+    [
+     "/api/volume/up",
+     "",
+     "many"
+    ]
+   ],
+   "scroll": [
+    0
+   ],
+   "step": [
+    "drag",
+    "#deck_player__volume_hit",
+    0.5,
+    0.6
+   ],
+   "storage": {
+    "layout": "list",
+    "theme": "dark"
+   },
+   "theme": "dark"
+  }
+ ]
+}

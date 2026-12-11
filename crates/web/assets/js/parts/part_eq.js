@@ -1,5 +1,6 @@
-// The equaliser bars in whole device pixels (see the .bars rule in the stylesheet).
-"use strict";
+// The equaliser bars: their markup, and the scale of their width for the screen.
+
+const BARS = '<span class="part_eq" aria-hidden="true"><i class="part_eq__bar"></i><i class="part_eq__bar"></i><i class="part_eq__bar"></i></span>';
 
 function fitBars() {
   const scale = window.devicePixelRatio || 1;

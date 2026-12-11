@@ -7,7 +7,8 @@ the pictures before and after must be **bit-identical**.
 |---|---|
 | `rename_map.py` | The rename map: every class, id and icon, old to new. Writes `rename_map.json` and `docs/web-rename-map.md`. `--check` fails when the page uses a name the map lacks. |
 | `visual.py` | `capture`, `compare`, `selftest` (see the top of the file for how it keeps the pictures the same). |
-| `baseline/` | The 32 pictures of the page **before** any renaming (taken from commit 4f7fdb6), each with `<scene>.styles.json.gz` (the computed style of every element), `manifest.json` (hashes) and `all.css`. |
+| `flows.py` | Click flows: what clicks, keys, typing, holds and drags do (the requests the page sends, the whole page after every step, what it keeps). `capture`, `compare`. |
+| `baseline/` | The 32 pictures of the page **before** any renaming (taken from commit 4f7fdb6), each with `<scene>.styles.json.gz` (the computed style of every element), `manifest.json` (hashes) and `all.css`; and `flows.json`, the hashes of the 34 click flows, taken from commit f471931 (the scripts before they were split by component). |
 
 ## Needs
 
@@ -38,4 +39,22 @@ paused and muted, loading the next station (ring and Next meter), an error notic
 search with no result, a scrolled list with the stuck header, hover on a card and on a row, a sorted list.
 
 What it does not cover: the real audio path, the Server-Sent Events stream (a stand-in delivers one state), and anything
-that moves (animations are off on purpose).
+that moves (animations are off on purpose). The flows cover some of that.
+
+## The click flows
+
+The pictures never click. `flows.py` does what a user does, in 34 flows (a pick, a play, the layout, every sort column, the
+filter sheet, the settings sheet, the side drawer on a phone, every player button, volume taps, holds and drags, every
+key, the search, the theme), and writes down after every step what can be seen:
+
+* the requests the page sends to the player (a hold or a drag is written as `once` or `many`: how often is not the same twice),
+* the page itself: every element, its classes, attributes, inline style and text (as a hash; the pages are kept in `dom/`),
+* what the page keeps: localStorage, the focused element, the variables on `<html>`.
+
+```bash
+python3 flows.py capture /tmp/flows            # takes the 34 flows
+python3 flows.py compare baseline /tmp/flows   # exit 0 and "34/34 flows identical"
+```
+
+It uses the names the page has now. To check a change of the scripts, take the "before" from the old commit: check it out in
+a worktree, copy `visual.py` and `flows.py` there, capture, and compare with that.

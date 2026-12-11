@@ -1,15 +1,4 @@
-// The layout, the wiring of the buttons and keys, and the start. It loads last.
-"use strict";
-
-function setLayout(next, remember = true) {
-  layout = next;
-  if (remember) localStorage.setItem("layout", layout);
-  byId("deck_library__view_grid").setAttribute("aria-pressed", String(layout === "grid"));
-  byId("deck_library__view_list").setAttribute("aria-pressed", String(layout === "list"));
-  byId("deck_library__grid").className = `deck_library__grid${layout === "list" ? " as_list" : ""}`;
-  byId("deck_library__list_head").hidden = layout !== "list";
-  byId("deck_library__list_sentinel").hidden = layout !== "list";
-}
+// The wiring of the buttons and the keys.
 
 function wire() {
   byId("deck_player__pause").addEventListener("click", () => send("/api/pause"));
@@ -90,29 +79,3 @@ function onKey(event) {
     send(actions[event.key]);
   }
 }
-
-// the header of the list is "stuck" while it floats at the top: the page then makes it flat and
-// as wide as the page. The marker above it tells when it has scrolled out of view.
-new IntersectionObserver(
-  ([entry]) => {
-    const floating = !entry.isIntersecting && entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0);
-    byId("deck_library__list_head").classList.toggle("is_stuck", floating);
-  },
-  { root: document.querySelector(".frame_main") },
-).observe(byId("deck_library__list_sentinel"));
-
-// the player is outside the scrolling page, so it needs to know how wide the page's scrollbar is to end where the list ends
-function fitScrollbar() {
-  const main = document.querySelector(".frame_main");
-  document.documentElement.style.setProperty("--sbw", `${main.offsetWidth - main.clientWidth}px`);
-}
-new ResizeObserver(fitScrollbar).observe(document.querySelector(".deck_library"));
-window.addEventListener("resize", fitScrollbar);
-// a change of zoom or of screen changes the scale of the equaliser bars
-fitBars();
-window.addEventListener("resize", fitBars);
-wire();
-loadFeatured();
-loadTypes();
-loadStations();
-connect();

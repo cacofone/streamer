@@ -1,5 +1,15 @@
-// The volume: every change is one level, whether it is a tap, a hold or a drag.
-"use strict";
+// The volume: its meter, the buttons that repeat while held, and the drag.
+
+function drawVolume(now) {
+  const box = byId("deck_player__volume");
+  box.classList.toggle("is_muted", now.muted);
+  bar(byId("deck_player__volume_fill"), now.volume, null);
+  if (now.volume == null) byId("deck_player__volume_hit").removeAttribute("aria-valuenow");
+  else byId("deck_player__volume_hit").setAttribute("aria-valuenow", String(now.volume));
+  byId("deck_player__volume_value").textContent = now.volume == null ? "" : String(now.volume);
+  byId("deck_player__mute").firstElementChild.firstElementChild.setAttribute("href", now.muted ? "#icon_mute" : "#icon_vol");
+  byId("deck_player__mute").setAttribute("aria-label", now.muted ? "Unmute" : "Mute");
+}
 
 /** A press sends one step; holding it sends more, slowly at first and then steadily. A key press
  * (Enter or Space on the focused button) is a click without a pointer: it sends one step. */
@@ -66,5 +76,3 @@ function dragVolume(area) {
   area.addEventListener("pointerup", release);
   area.addEventListener("pointercancel", release);
 }
-
-/** A click on a column goes best first (A to Z for text), then the other way, then back to the order of the playlist. */

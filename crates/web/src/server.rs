@@ -24,21 +24,8 @@ const INDEX_HTML: &str = include_str!("../assets/index.html");
 
 /// The stylesheet: the sheets of `assets/css` joined in the order of the cascade by `build.rs`.
 const ALL_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/all.css"));
-/// The script, in parts. The page loads them in this order, and they share one scope.
-const SCRIPTS: &[(&str, &str)] = &[
-    ("state", include_str!("../assets/js/state.js")),
-    ("connect", include_str!("../assets/js/connect.js")),
-    ("speakers", include_str!("../assets/js/speakers.js")),
-    ("player", include_str!("../assets/js/player.js")),
-    ("stations", include_str!("../assets/js/stations.js")),
-    ("ring", include_str!("../assets/js/ring.js")),
-    ("side", include_str!("../assets/js/side.js")),
-    ("volume", include_str!("../assets/js/volume.js")),
-    ("sheet", include_str!("../assets/js/sheet.js")),
-    ("bars", include_str!("../assets/js/bars.js")),
-    ("theme", include_str!("../assets/js/theme.js")),
-    ("main", include_str!("../assets/js/main.js")),
-];
+/// The script: the files of `assets/js` joined in their order by `build.rs`.
+const ALL_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/all.js"));
 const LOGO_SVG: &str = include_str!("../assets/logo.svg");
 const FAVICON_SVG: &str = include_str!("../assets/favicon.svg");
 const FAVICON_ICO: &[u8] = include_bytes!("../assets/favicon.ico");
@@ -161,24 +148,12 @@ async fn style(Path(name): Path<String>) -> Response {
     StatusCode::NOT_FOUND.into_response()
 }
 
-/// A part of the script, by name.
+/// The script, in one file, like the stylesheet.
 async fn script(Path(name): Path<String>) -> Response {
-    part(SCRIPTS, &name, ".js", "text/javascript; charset=utf-8")
-}
-
-fn part(
-    parts: &'static [(&'static str, &'static str)],
-    name: &str,
-    extension: &str,
-    kind: &'static str,
-) -> Response {
-    match name
-        .strip_suffix(extension)
-        .and_then(|stem| parts.iter().find(|(known, _)| *known == stem))
-    {
-        Some((_, body)) => page(body, kind),
-        None => StatusCode::NOT_FOUND.into_response(),
+    if name == "all.js" {
+        return page(ALL_JS, "text/javascript; charset=utf-8");
     }
+    StatusCode::NOT_FOUND.into_response()
 }
 
 /// A logo from the folder of logos. Only the names that `streamer_core::logos::file_name` makes are served.
@@ -371,8 +346,8 @@ mod tests {
         }
     }
 
-    /// The page and its parts agree: it links the joined stylesheet and every script, each is served, and the joined
-    /// stylesheet holds every sheet of `assets/css`, the tokens first.
+    /// The page and its parts agree: it links the joined stylesheet and the joined script, both are served, and
+    /// they hold every file of `assets/css` and `assets/js`, the tokens and the state first.
     #[tokio::test]
     async fn the_page_links_every_part_and_each_is_served() {
         let links = |attribute: &str, folder: &str, extension: &str| -> Vec<String> {
@@ -382,8 +357,8 @@ mod tests {
                 .map(|rest| rest.split(extension).next().unwrap().to_string())
                 .collect()
         };
-        let scripts: Vec<&str> = SCRIPTS.iter().map(|(name, _)| *name).collect();
         assert_eq!(links("href", "css", ".css"), ["all"]);
+        assert_eq!(links("src", "js", ".js"), ["all"]);
         let mut sheets = Vec::new();
         let css = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/css");
         let mut folders = vec![css];
@@ -411,21 +386,41 @@ mod tests {
         )
         .unwrap();
         assert!(ALL_CSS.starts_with(&tokens), "the tokens are not first");
-        assert_eq!(links("src", "js", ".js"), scripts);
-        let (app, _requests) = app();
-        for (folder, extension, names) in [("css", "css", vec!["all"]), ("js", "js", scripts)] {
-            for name in names {
-                let response = app
-                    .clone()
-                    .oneshot(
-                        HttpRequest::get(format!("/{folder}/{name}.{extension}"))
-                            .body(Body::empty())
-                            .unwrap(),
-                    )
-                    .await
-                    .unwrap();
-                assert_eq!(response.status(), StatusCode::OK, "{folder}/{name}");
+        // the script: every file of `assets/js` is in all.js, the state first and the start last
+        let js = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/js");
+        let mut scripts = Vec::new();
+        let mut folders = vec![js.clone()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path.extension().is_some_and(|e| e == "js") {
+                    scripts.push(path);
+                }
             }
+        }
+        assert!(scripts.len() > 1);
+        for file in &scripts {
+            let body = std::fs::read_to_string(file).unwrap();
+            assert!(
+                ALL_JS.contains(&body),
+                "{} is not in all.js",
+                file.display()
+            );
+        }
+        let state = std::fs::read_to_string(js.join("state.js")).unwrap();
+        let start = std::fs::read_to_string(js.join("start.js")).unwrap();
+        assert!(ALL_JS.starts_with(&state), "the state is not first");
+        assert!(ALL_JS.ends_with(&start), "the start is not last");
+        let (app, _requests) = app();
+        for path in ["/css/all.css", "/js/all.js"] {
+            let response = app
+                .clone()
+                .oneshot(HttpRequest::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
         }
         let missing = app
             .oneshot(

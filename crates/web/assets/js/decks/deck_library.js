@@ -1,0 +1,69 @@
+// The library: the stations as a list or a grid, and their layout.
+
+/** Shows a layout. Only a choice made by the user is remembered, not the default for the screen. */
+function setLayout(next, remember = true) {
+  layout = next;
+  if (remember) localStorage.setItem("layout", layout);
+  byId("deck_library__view_grid").setAttribute("aria-pressed", String(layout === "grid"));
+  byId("deck_library__view_list").setAttribute("aria-pressed", String(layout === "list"));
+  byId("deck_library__grid").className = `deck_library__grid${layout === "list" ? " as_list" : ""}`;
+  byId("deck_library__list_head").hidden = layout !== "list";
+  byId("deck_library__list_sentinel").hidden = layout !== "list";
+}
+
+/** Fetches the stations the search lets through; `show` is the index of one to bring into view. */
+async function loadStations(show) {
+  const filter = byId("deck_head__search_input").value;
+  try {
+    const order = sort ? `&sort=${sort.by}&dir=${sort.dir}` : "";
+    const kinds = types.length ? `&types=${encodeURIComponent(types.join(","))}` : "";
+    const response = await fetch(`/api/stations?filter=${encodeURIComponent(filter)}${order}${kinds}`);
+    stations = await response.json();
+  } catch {
+    return;
+  }
+  await drawStations();
+  if (show != null) {
+    const card = document.querySelector(`.module_station_card[data-index="${show}"]`);
+    if (card) card.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+}
+
+/** How many cards are made at once: a long list is built over several frames, so the page answers in between. */
+const CARD_CHUNK = 12;
+
+let drawn = 0;
+
+/** Draws the cards; the first chunk at once, the rest a chunk per frame. Resolves when all are there. */
+function drawStations() {
+  const grid = byId("deck_library__grid");
+  const round = ++drawn;
+  grid.className = `deck_library__grid${layout === "list" ? " as_list" : ""}`;
+  grid.replaceChildren(...stations.slice(0, CARD_CHUNK).map(card));
+  byId("deck_library__count").textContent = `${stations.length} station${stations.length === 1 ? "" : "s"}`;
+  drawSheet();
+  byId("deck_side__stations_count").textContent = String(stations.length);
+  byId("deck_library__empty").hidden = stations.length > 0;
+  markPlaying();
+  return new Promise((done) => {
+    let next = CARD_CHUNK;
+    const more = () => {
+      // a newer list has been drawn since: this one is dropped
+      if (round !== drawn) return done();
+      if (next >= stations.length) return done();
+      grid.append(...stations.slice(next, next + CARD_CHUNK).map(card));
+      next += CARD_CHUNK;
+      markPlaying();
+      requestAnimationFrame(more);
+    };
+    requestAnimationFrame(more);
+  });
+}
+
+function markPlaying() {
+  const url = view ? view.playing_url : null;
+  for (const element of byId("deck_library__grid").children) {
+    element.classList.toggle("is_playing", !!url && element.dataset.url === url);
+  }
+  markLoading();
+}

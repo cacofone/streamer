@@ -1,5 +1,4 @@
 // The ring round the play button of the station that loads: the buffer fills its first half, a countdown the second.
-"use strict";
 
 /** The station that loads, and how full its buffer is (in percent; none when it is not known). */
 function loadingNow() {
@@ -50,6 +49,7 @@ function setRing(card, loading) {
 
 /** How long the ring waits for the renderer to say it plays, once the station is not loading any more. */
 const RING_WAIT_MS = 6000;
+
 /** How long the fade takes, as --dur-ring-fade says. */
 const RING_FADE_MS = 500;
 
