@@ -98,12 +98,18 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   border-radius: 0; border-top: 0; border-left: 0; border-right: 0;
 }
 .grid.list { grid-template-columns: 1fr; gap: var(--sp-1); }
+/* the content of a row stands on the edge of the page, where the featured logo and the player's logo stand: the logo on
+   the left, the play button on the right. The highlight of a row (and the header) hangs out by the space round the content */
+@media (min-width: 761px) {
+  .grid.list .card, .list-head { margin-inline: calc(-1 * var(--inset)); }
+  .list-head.stuck { margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) - var(--hairline)); }  /* less the border */
+}
 .grid.list .card { padding: var(--sp-2) var(--card-pad); }
 .grid.list .art { width: var(--logo-sm); }
 .grid.list .art .initials { font-size: var(--fs-lg); }
 /* in the list the play button and the bars are not over the logo but at the right edge of the row */
 .grid.list .art .play, .grid.list .art .eq, .grid.list .art::after { display: none; }
-.row-play, .row-eq { display: none; grid-column: -2; grid-row: 1; justify-self: center; place-items: center; width: var(--ctl); height: var(--ctl); }
+.row-play, .row-eq { display: none; grid-column: -2; grid-row: 1; justify-self: end; place-items: center; width: var(--ctl); height: var(--ctl); }
 .grid.list .row-play { display: grid; }
 .row-play svg { width: var(--icon-md); height: var(--icon-md); }
 .grid.list .card.playing .row-play { display: none; }
@@ -128,6 +134,9 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   .list-head, .grid.list .card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3); }
   /* no header bar on a phone: the list is the rows; sorting comes back with the filter button */
   .list-head { display: none; }
+  /* the content of a row stands on the edge of the page, the same line as the title and the buttons above, and the highlight
+     of a row runs to the edge of the screen */
+  .grid.list .card { margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) - var(--hairline)); }  /* less the border */
   .grid.list .name { -webkit-line-clamp: 2; }
 }
 
@@ -155,7 +164,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 :root { --ring-btn: var(--ctl); }
 @media (pointer: coarse) { :root { --ring-btn: var(--ctl-lg); } }  /* the ring goes round a button of the size the button has */
 .art .ring { right: calc(var(--sp-2) - var(--ring-out)); bottom: calc(var(--sp-2) - var(--ring-out)); }
-.row-ring { display: none; grid-column: -2; grid-row: 1; justify-self: center; align-self: center; position: static; }
+.row-ring { display: none; grid-column: -2; grid-row: 1; justify-self: end; align-self: center; position: static; margin-right: calc(-1 * var(--ring-out)); }  /* round the button, which stands at the right end of its column */
 .grid.list .art .ring { display: none; }
 .grid.list .row-ring { display: block; }
 .card.loading .ring, .card.finishing .ring { opacity: 1; }

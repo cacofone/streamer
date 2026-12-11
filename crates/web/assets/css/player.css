@@ -93,7 +93,7 @@
 /* the volume: the speaker, minus, the bar, plus and the number, with round buttons that are always there */
 .volume .m-label .muted { display: none; }
 .meters .btn-frost { width: var(--btn); height: var(--btn); }
-.meters #volume-up, .next .m-act .btn-frost { justify-self: center; }
+.meters #volume-up, .next .m-act .btn-frost { justify-self: end; }  /* the last button ends on the right edge of the page content, as the play buttons and the filter button do */
 .meters .btn-frost svg { width: var(--icon); height: var(--icon); }
 .volume .m-label .btn-frost svg { width: var(--icon-lg); height: var(--icon-lg); }
 .volume .m-label, .volume #volume-down, .volume .vol-hit, .volume #volume-up, .volume .m-val { grid-row: 2; }
@@ -143,7 +143,7 @@
        rows, buttons to the buffer bar, bar to card edge. The playing row is taller than its 44 px buttons (it holds
        two lines of title), so --slack, the part of it above and below the buttons, is taken off the padding and the gap */
       grid-template-columns: var(--cols); gap: var(--sp-4) var(--sp-3); align-items: center;
-    margin: 0; padding: calc(var(--sp-4) - var(--slack)) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+    margin: 0; padding: calc(var(--sp-4) - var(--slack)) var(--gutter) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
     border: 0; border-top: var(--hairline) solid var(--line); border-radius: 0;
   }
   .np { grid-row: 1; grid-column: 1 / 4; align-items: center; }

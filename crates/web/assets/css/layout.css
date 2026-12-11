@@ -30,7 +30,7 @@
   .player .center { align-self: stretch; justify-content: space-between; }
   /* the same space, 16 px, on every side of what the bar holds, and the logo is as tall as the bar's content: a square
      with that space above, below and to the left of it */
-  .shell .player { padding: var(--card-pad); }
+  .shell .player { padding: var(--card-pad) var(--gutter); }  /* and its sides are the page's own edge, where the featured logo and the list start */
   .player .np-art { align-self: stretch; width: auto; height: auto; aspect-ratio: 1 / 1; }
   .player .np-art .initials { font-size: var(--fs-2xl); }
 }
