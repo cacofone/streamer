@@ -64,8 +64,10 @@ function drawSheet() {
       return chip(label, !!active, () => sortBy(by), active ? (sort.dir === "asc" ? "▲" : "▼") : "");
     }),
   );
-  byId("sheet-done").textContent = `Show ${stations.length} station${stations.length === 1 ? "" : "s"}`;
-  byId("sheet-clear").hidden = !types.length && !sort;
+  // "all" is only true while nothing narrows the list: no genre, and nothing typed in the search
+  const narrowed = types.length > 0 || byId("filter").value.trim() !== "";
+  byId("sheet-done").textContent = narrowed ? `Show ${stations.length} station${stations.length === 1 ? "" : "s"}` : "Show all stations";
+  byId("sheet-clear").disabled = !types.length && !sort;
   const badge = byId("filter-badge");
   const on = types.length + (sort ? 1 : 0);
   badge.hidden = !on;

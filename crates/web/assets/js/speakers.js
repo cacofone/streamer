@@ -75,6 +75,7 @@ function drawCeiling() {
   const renderer = view.renderers.find((r) => r.index === ceilingFor);
   if (!renderer) return closeCeiling();
   byId("ceiling-title").textContent = `Settings · ${renderer.name}`;
+  byId("ceiling-about").textContent = [renderer.model, renderer.address].filter(Boolean).join(" · ");
   byId("playback-chips").replaceChildren(
     chip("Relay", renderer.playback === "relay", () => choosePlayback(renderer, "relay"), "Via Streamer"),
     chip("Direct", renderer.playback === "direct", () => choosePlayback(renderer, "direct"), "Speaker fetches"),
@@ -110,7 +111,7 @@ function chooseQuality(renderer, value) {
 function speakerButton(renderer, className) {
   const button = el("button", { type: "button", className: `${className}${renderer.active ? " active" : ""}`.trim() });
   if (className) {
-    const where = [renderer.model, renderer.address].filter(Boolean).join(" · ");
+    const where = renderer.model || "";
     button.append(
       el(
         "span",

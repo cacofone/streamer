@@ -12,8 +12,6 @@
 .sheet-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 /* the sheets open over the speaker list, which is itself an overlay on a phone */
 .scrim.over { z-index: var(--z-overlay); }
-.sheet-clear { color: var(--accent); font-weight: var(--fw-semibold); padding: var(--sp-2); }
-.sheet-actions { display: flex; align-items: center; gap: var(--sp-2); }
 /* the choices stand in three columns of the same width, whatever they say */
 .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
 .chips .chip { justify-content: center; flex-wrap: wrap; gap: 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); text-align: center; line-height: var(--lh-snug); }
@@ -21,7 +19,9 @@
 .chip small { color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-sm); }
 .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) var(--tone-2), transparent); }
 .chip[aria-pressed="true"] small { color: inherit; }
-.pill-btn.solid.sheet-done { align-self: stretch; justify-content: center; margin-top: var(--sp-2); }
+.sheet-foot { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+.sheet-foot .pill-btn { justify-content: center; }
+.sheet-foot .sheet-done { flex: 1; }
 @media (max-width: 760px) {
   /* on a phone it is a sheet from the bottom edge, clear of the floating player */
   .sheet { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: var(--sheet-h); border-radius: var(--radius) var(--radius) 0 0; border-bottom: 0; padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }

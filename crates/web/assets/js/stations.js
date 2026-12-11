@@ -114,7 +114,7 @@ function drawStations() {
   });
 }
 
-const BARS = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+const BARS = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>';
 const PLAY_ICON = '<svg><use href="#i-play"/></svg>';
 
 function card(station) {

@@ -91,16 +91,17 @@
   <div class="scrim" id="scrim" hidden></div>
   <div class="scrim" id="sheet-scrim" hidden></div>
   <div class="sheet" id="sheet" role="dialog" aria-label="Filter and sort" hidden>
-    <div class="sheet-head"><h2>Filter and sort</h2><div class="sheet-actions"><button type="button" class="sheet-clear" id="sheet-clear">Clear</button><button type="button" class="btn-frost sm" id="sheet-close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button></div></div>
+    <div class="sheet-head"><h2>Filter and sort</h2><button type="button" class="btn-frost sm" id="sheet-close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button></div>
     <h3>Type</h3>
     <div class="chips" id="type-chips"></div>
     <h3>Sort by</h3>
     <div class="chips" id="sort-chips"></div>
-    <button type="button" class="pill-btn solid sheet-done" id="sheet-done">Show stations</button>
+    <div class="sheet-foot"><button type="button" class="pill-btn" id="sheet-clear">Clear</button><button type="button" class="pill-btn solid sheet-done" id="sheet-done">Show all stations</button></div>
   </div>
   <div class="scrim over" id="ceiling-scrim" hidden></div>
   <div class="sheet" id="ceiling" role="dialog" aria-labelledby="ceiling-title" hidden>
     <div class="sheet-head"><h2 id="ceiling-title">Speaker settings</h2><button type="button" class="btn-frost sm" id="ceiling-close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button></div>
+    <p class="sheet-note" id="ceiling-about"></p>
     <h3>Playback</h3>
     <div class="chips" id="playback-chips"></div>
     <p class="sheet-note" id="playback-note"></p>
