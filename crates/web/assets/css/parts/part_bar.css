@@ -1,0 +1,6 @@
+.bar { position: relative; flex: 1; height: var(--bar-h); border-radius: var(--pill-radius); background: var(--surface-3); overflow: hidden; }
+.bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--muted); transition: width var(--t-quick), background var(--t-quick); }
+/* how full a buffer is: the accent, dim when it is nearly empty and full strength when it is full */
+.bar i.good { background: var(--accent); }
+.bar i.low { background: color-mix(in srgb, var(--accent) var(--tone-6), var(--surface-3)); }
+.bar i.empty { background: color-mix(in srgb, var(--accent) var(--tone-5), var(--surface-3)); }

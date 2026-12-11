@@ -1,0 +1,3 @@
+#quality-chips .chip, #playback-chips .chip { flex-direction: column; gap: 0; }
+/* the quality part is a wrapper only: its heading and choices keep the same gaps as the rest of the sheet */
+#quality-part:not([hidden]) { display: contents; }

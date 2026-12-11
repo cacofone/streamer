@@ -1,0 +1,3 @@
+/* the arrow stands on the baseline and is as tall as a capital letter, so its point is at the middle of an H */
+.chev { display: inline-block; margin: 0 var(--glyph-gap); color: var(--accent); }
+.chev svg { display: inline-block; width: var(--chev-w); height: var(--chev-h); vertical-align: baseline; }

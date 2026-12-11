@@ -1,4 +1,4 @@
-//! The style sheets keep their numbers in `base.css`: a size, a space, a tone or a time is a token there, and the rest
+//! The style sheets keep their numbers in `tokens.css`: a size, a space, a tone or a time is a token there, and the rest
 //! of the sheets use the token. This reads every sheet and fails on a number with a unit that is not one of the few that
 //! need no name (0, the whole of the parent, the whole of the page), or on a decimal without a unit (an opacity or a
 //! line height). Whole numbers without a unit are grid lines, counts and z-indexes, and stay.
@@ -6,6 +6,30 @@
 
 use std::fs;
 use std::path::Path;
+
+/// Every style sheet of `assets/css` and its folders, with a name to show: `tokens.css`, `parts/part_chip.css`.
+fn sheets() -> Vec<(String, std::path::PathBuf)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/css");
+    let mut found = Vec::new();
+    let mut folders = vec![root.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "css") {
+                let name = path
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                found.push((name, path));
+            }
+        }
+    }
+    found.sort();
+    found
+}
 
 /// Numbers that say what they are: nothing, one of a unit, all of the parent, all of the page, a half.
 const PLAIN: [&str; 11] = [
@@ -121,14 +145,8 @@ fn without_comments(source: &str) -> String {
 
 #[test]
 fn the_style_sheets_have_their_numbers_in_tokens() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/css");
     let mut loose = Vec::new();
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_none_or(|e| e != "css") {
-            continue;
-        }
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+    for (name, path) in sheets() {
         let text = without_comments(&fs::read_to_string(&path).unwrap());
         for (n, line) in text.lines().enumerate() {
             // a rule that only sets tokens (`:root { --side: 0px; }`) is a definition
@@ -144,7 +162,7 @@ fn the_style_sheets_have_their_numbers_in_tokens() {
     }
     assert!(
         loose.is_empty(),
-        "numbers outside the tokens of base.css:\n{}",
+        "numbers outside the tokens of tokens.css:\n{}",
         loose.join("\n")
     );
 }
@@ -222,19 +240,13 @@ fn loose_colours(line: &str) -> Vec<String> {
 
 #[test]
 fn the_style_sheets_have_their_colours_in_tokens() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/css");
     let mut loose = Vec::new();
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_none_or(|e| e != "css") {
-            continue;
-        }
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+    for (name, path) in sheets() {
         let text = without_comments(&fs::read_to_string(&path).unwrap());
         for (n, line) in text.lines().enumerate() {
             let t = line.trim_start();
-            // a colour is written out on a line that defines a token of base.css, and nowhere else
-            if name == "base.css" && t.starts_with("--") {
+            // a colour is written out on a line that defines a token of tokens.css, and nowhere else
+            if name == "tokens.css" && t.starts_with("--") {
                 continue;
             }
             for colour in loose_colours(line) {
@@ -244,15 +256,15 @@ fn the_style_sheets_have_their_colours_in_tokens() {
     }
     assert!(
         loose.is_empty(),
-        "colours outside the tokens of base.css:\n{}",
+        "colours outside the tokens of tokens.css:\n{}",
         loose.join("\n")
     );
 }
 
-/// The colour that the dark theme of base.css gives `--bg`.
+/// The colour that the dark theme of tokens.css gives `--bg`.
 fn dark_background() -> String {
     let base =
-        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/css/base.css"))
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/css/tokens.css"))
             .unwrap();
     let line = base
         .lines()

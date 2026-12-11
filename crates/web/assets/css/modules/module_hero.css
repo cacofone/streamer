@@ -1,0 +1,15 @@
+.hero { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+/* until the featured station is known the hero holds its room, unseen, so the page below does not jump */
+.hero.pending { visibility: hidden; }
+.hero-art { width: var(--logo-lg); flex: none; border-radius: var(--radius-md); }
+/* (a rule here set the initials of a featured station without a logo to --fs-3xl, but `.art .initials` of part_art.css came after it
+   in the old order and won with --fs-2xl, so it never applied; it is left out so that the page stays as it was) */
+.hero-text { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.eyebrow { color: var(--muted); font-size: var(--fs-md); }
+.hero h2 { font-size: var(--fs-2xl); letter-spacing: var(--ls-tight); line-height: var(--lh-tight); }
+.hero-sub { color: var(--muted); margin-bottom: var(--sp-2); }
+@media (max-width: 760px) {
+  .hero-art { width: var(--logo-md); }
+  .hero h2 { font-size: var(--fs-xl); }
+  .eyebrow, .hero-sub { font-size: var(--fs-sm); }
+}

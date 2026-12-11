@@ -1,0 +1,13 @@
+/* There are two round buttons, and no other. The orange one (.btn-orange) starts something: it plays. The frosted one
+   (.btn-frost) is every other action. Frosted is a veil of the text colour over whatever is behind it, without an
+   outline, so that it shows on any surface, the selected card included. Each comes in three sizes: small (.sm), medium
+   (no class) and large (.lg). Where one sits (a card, a row, the filter) is set by the part of the page that has it,
+   never what it looks like. */
+.btn-orange { display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl); }
+.btn-orange.sm { width: var(--ctl-sm); height: var(--ctl-sm); }
+.btn-orange.lg { width: var(--ctl-lg); height: var(--ctl-lg); }
+.btn-orange.sm svg { width: var(--icon); height: var(--icon); }
+.btn-orange.lg svg { width: var(--icon-lg); height: var(--icon-lg); }
+/* what is filled with the brand colour takes the same veil of the text colour when pointed at */
+.btn-orange { color: var(--brand-ink); background: var(--brand); transition: background-color var(--fade) ease; }
+.btn-orange:hover:not(:disabled) { background: color-mix(in srgb, var(--brand), var(--text) var(--tone-2)); }

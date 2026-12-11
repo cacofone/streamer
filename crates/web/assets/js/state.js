@@ -7,7 +7,7 @@
 
 const byId = (id) => document.getElementById(id);
 
-// A phone is the width where the stylesheet changes the layout (760 px: see the list of widths in base.css).
+// A phone is the width where the stylesheet changes the layout (760 px: see the list of widths in tokens.css).
 const PHONE = "(max-width: 760px)";
 const isPhone = () => window.matchMedia(PHONE).matches;
 

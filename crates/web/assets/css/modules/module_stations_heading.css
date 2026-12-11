@@ -1,0 +1,8 @@
+.heading { display: flex; align-items: baseline; gap: var(--sp-3); margin: var(--sp-4) 0; }
+.heading h1 { font-size: var(--fs-2xl); letter-spacing: var(--ls-tight); }
+/* how the stations are shown sits at the right of the row that names them; search and filter, which choose which, are above */
+.heading { align-items: center; }
+.heading .seg { margin-left: auto; }
+@media (max-width: 760px) {
+  .heading h1 { font-size: var(--fs-xl); }
+}

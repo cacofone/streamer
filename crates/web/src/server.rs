@@ -22,18 +22,8 @@ use crate::view::{StationRow, View};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 
-/// The stylesheet, in parts. `/css/all.css` joins them in this order, which is the order of the cascade.
-const STYLES: &[(&str, &str)] = &[
-    ("base", include_str!("../assets/css/base.css")),
-    ("components", include_str!("../assets/css/components.css")),
-    ("layout", include_str!("../assets/css/layout.css")),
-    ("sidebar", include_str!("../assets/css/sidebar.css")),
-    ("head", include_str!("../assets/css/head.css")),
-    ("cards", include_str!("../assets/css/cards.css")),
-    ("player", include_str!("../assets/css/player.css")),
-    ("message", include_str!("../assets/css/message.css")),
-    ("sheet", include_str!("../assets/css/sheet.css")),
-];
+/// The stylesheet: the sheets of `assets/css` joined in the order of the cascade by `build.rs`.
+const ALL_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/all.css"));
 /// The script, in parts. The page loads them in this order, and they share one scope.
 const SCRIPTS: &[(&str, &str)] = &[
     ("state", include_str!("../assets/js/state.js")),
@@ -162,25 +152,13 @@ fn page(body: &'static str, kind: &'static str) -> Response {
         .into_response()
 }
 
-/// All the parts in one file, in the order of the cascade: the page loads this one, so the browser makes one
-/// request instead of nine before it can paint. The parts stay separate files to work on.
-fn all_styles() -> &'static str {
-    static ALL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    ALL.get_or_init(|| {
-        STYLES
-            .iter()
-            .map(|(_, body)| *body)
-            .collect::<Vec<_>>()
-            .join("\n")
-    })
-}
-
-/// A part of the stylesheet, by name.
+/// The stylesheet, in one file: the browser makes one request instead of one for each sheet before it can paint. The
+/// sheets stay separate files to work on, and `build.rs` joins them.
 async fn style(Path(name): Path<String>) -> Response {
     if name == "all.css" {
-        return page(all_styles(), "text/css; charset=utf-8");
+        return page(ALL_CSS, "text/css; charset=utf-8");
     }
-    part(STYLES, &name, ".css", "text/css; charset=utf-8")
+    StatusCode::NOT_FOUND.into_response()
 }
 
 /// A part of the script, by name.
@@ -394,7 +372,7 @@ mod tests {
     }
 
     /// The page and its parts agree: it links the joined stylesheet and every script, each is served, and the joined
-    /// stylesheet holds every part in the order of the cascade.
+    /// stylesheet holds every sheet of `assets/css`, the tokens first.
     #[tokio::test]
     async fn the_page_links_every_part_and_each_is_served() {
         let links = |attribute: &str, folder: &str, extension: &str| -> Vec<String> {
@@ -404,21 +382,38 @@ mod tests {
                 .map(|rest| rest.split(extension).next().unwrap().to_string())
                 .collect()
         };
-        let styles: Vec<&str> = STYLES.iter().map(|(name, _)| *name).collect();
         let scripts: Vec<&str> = SCRIPTS.iter().map(|(name, _)| *name).collect();
         assert_eq!(links("href", "css", ".css"), ["all"]);
-        let joined = all_styles();
-        let mut at = 0;
-        for (name, body) in STYLES {
-            at += joined[at..]
-                .find(body)
-                .unwrap_or_else(|| panic!("{name} is missing or out of order"));
+        let mut sheets = Vec::new();
+        let css = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/css");
+        let mut folders = vec![css];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path.extension().is_some_and(|e| e == "css") {
+                    sheets.push(path);
+                }
+            }
         }
+        assert!(!sheets.is_empty());
+        for sheet in &sheets {
+            let body = std::fs::read_to_string(sheet).unwrap();
+            assert!(
+                ALL_CSS.contains(&body),
+                "{} is not in all.css",
+                sheet.display()
+            );
+        }
+        let tokens = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/css/tokens.css"),
+        )
+        .unwrap();
+        assert!(ALL_CSS.starts_with(&tokens), "the tokens are not first");
         assert_eq!(links("src", "js", ".js"), scripts);
         let (app, _requests) = app();
-        let mut every_css = styles;
-        every_css.push("all");
-        for (folder, extension, names) in [("css", "css", every_css), ("js", "js", scripts)] {
+        for (folder, extension, names) in [("css", "css", vec!["all"]), ("js", "js", scripts)] {
             for name in names {
                 let response = app
                     .clone()

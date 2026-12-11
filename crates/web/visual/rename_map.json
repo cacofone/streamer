@@ -1,0 +1,1663 @@
+{
+ "entries": [
+  {
+   "kind": "class",
+   "old": ".shell",
+   "new": ".frame_shell",
+   "note": "the grid of the four decks",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".main",
+   "new": ".frame_main",
+   "note": "the scrolling page: glow, head deck, library deck. JS: querySelector('.main') x2 in main.js",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".glow",
+   "new": ".frame_glow",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".scrim",
+   "new": ".part_scrim",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".over",
+   "new": ".as_over",
+   "note": "scrim that stands over a sheet (settings)",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#scrim",
+   "new": "#frame_shell__side_scrim",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#sheet-scrim",
+   "new": "#frame_shell__filter_scrim",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#settings-scrim",
+   "new": "#frame_shell__settings_scrim",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#glow",
+   "new": "#frame_glow",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".btn-frost",
+   "new": ".part_button_frost",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".btn-orange",
+   "new": ".part_button_orange",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".pill-btn",
+   "new": ".part_button_pill",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".solid",
+   "new": ".as_solid",
+   "note": "variant of part_button_pill",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".sm",
+   "new": ".as_small",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".lg",
+   "new": ".as_large",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".chip",
+   "new": ".part_chip",
+   "note": "built in sheet.js chip()",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".bar",
+   "new": ".part_bar",
+   "note": "its fill is the <i> inside: selector `.bar i` becomes `.part_bar__fill` (the <i>s get the class)",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".vol-bar",
+   "new": ".module_volume_meter__bar",
+   "note": "a part_bar inside the volume meter",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".art",
+   "new": ".part_art",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".initials",
+   "new": ".part_art__initials",
+   "note": "stations.js setArt()",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".logo",
+   "new": "part_mark OR part_art__logo",
+   "note": "TWO uses: <svg class=logo> (brand mark, 2x in index.html) -> part_mark; <img class=logo> (station picture, stations.js:76) -> part_art__logo. Split when renaming.",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".loaded",
+   "new": ".is_loaded",
+   "note": "station logo image has loaded (stations.js:78)",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".has-logo",
+   "new": ".is_with_logo",
+   "note": "on part_art when the logo shows (stations.js:79)",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".spinner",
+   "new": ".part_spinner",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".bars",
+   "new": ".part_eq",
+   "note": "the three animated <i> bars; BARS constant in stations.js",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".eq",
+   "new": ".module_station_card__eq",
+   "note": "card's position wrapper for the part_eq (also has part_button_orange)",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".row-eq",
+   "new": ".module_station_row__eq",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".ring",
+   "new": ".part_ring",
+   "note": "ring.js uses querySelectorAll('.ring') x3",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".row-ring",
+   "new": ".module_station_row__ring",
+   "note": "also carries part_ring",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".spin",
+   "new": ".is_spinning",
+   "note": "ring.js: classList.toggle('spin')",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".dot",
+   "new": "part_dot OR module_now_playing__separator",
+   "note": "TWO uses: status light in speaker row (speakers.js:121) -> part_dot; the '.' separator in the meta line (player.js:156) -> module_now_playing__separator. Split when renaming.",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".count",
+   "new": ".part_count",
+   "note": "number at the right of a nav item",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".chev",
+   "new": ".part_chevron",
+   "note": "player.js:81",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".toast",
+   "new": ".part_toast",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".show",
+   "new": ".is_shown",
+   "note": "toast; player.js:223 builds 'toast show' + ' error'",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".error",
+   "new": ".is_error",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".path",
+   "new": ".part_path_marker",
+   "note": "player.js:112 and :153",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".bit-perfect",
+   "new": ".as_bit_perfect",
+   "note": "DYNAMIC: path.kind from the server is the class; JS must turn 'bit-perfect' into as_bit_perfect",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".converted",
+   "new": ".as_converted",
+   "note": "DYNAMIC, see bit-perfect",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".direct",
+   "new": ".as_direct",
+   "note": "DYNAMIC, see bit-perfect",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".muted",
+   "new": ".util_muted",
+   "note": "<span class=muted>: text in the muted colour",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".only-small",
+   "new": ".util_only_small",
+   "note": "shown on a phone only",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".side",
+   "new": ".deck_side",
+   "note": "also gets is_open (side.js)",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".open",
+   "new": ".is_open",
+   "note": "drawer of the side deck; side.js",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".brand",
+   "new": ".module_brand",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".brand-id",
+   "new": ".module_brand__id",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".brand-name",
+   "new": ".module_brand__name",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".group",
+   "new": ".module_nav_group",
+   "note": "titled block of the side deck",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".nav",
+   "new": ".module_nav_item",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".lbl",
+   "new": ".module_nav_item__label",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".speakers",
+   "new": ".module_speaker_list",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".speaker",
+   "new": ".module_speaker_row",
+   "note": "the <button> in the list and the <li> hold it; li.active",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".who",
+   "new": ".module_speaker_row__who",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".names",
+   "new": ".module_speaker_row__names",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".limit",
+   "new": ".module_playback_limit",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".limit-text",
+   "new": ".module_playback_limit__text",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".set",
+   "new": ".is_set",
+   "note": "the limit row when a limit is set",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".active",
+   "new": ".is_active",
+   "note": "speaker row, nav item",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".seg",
+   "new": ".module_segmented_switch",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".theme",
+   "new": ".as_theme",
+   "note": "the segmented switch of the theme",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#side",
+   "new": "#deck_side",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#close-side",
+   "new": "#deck_side__close",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#nav-count",
+   "new": "#deck_side__stations_count",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#check-all",
+   "new": "#deck_side__check_all",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#checking",
+   "new": "#deck_side__check_progress",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#refresh-speakers",
+   "new": "#deck_side__refresh_speakers",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#search-status",
+   "new": "#deck_side__search_status",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#speakers",
+   "new": "#deck_side__speakers",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".head",
+   "new": ".deck_head",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".topbar",
+   "new": ".module_topbar",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".topbar-text",
+   "new": ".module_topbar__text",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".topbar-name",
+   "new": ".module_topbar__name",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".topbar-sub",
+   "new": ".module_topbar__sub",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".hero",
+   "new": ".module_hero",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".hero-art",
+   "new": ".module_hero__art",
+   "note": "also carries part_art",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".hero-text",
+   "new": ".module_hero__text",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".hero-sub",
+   "new": ".module_hero__sub",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".eyebrow",
+   "new": ".module_hero__eyebrow",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".pending",
+   "new": ".is_pending",
+   "note": "hero while it loads",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".tools",
+   "new": ".deck_head__tools",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".tools-row",
+   "new": ".deck_head__tools_row",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".search",
+   "new": ".module_search_field",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".filter-btn",
+   "new": ".deck_head__filter_button",
+   "note": "also carries part_button_frost as_large; holds the badge",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#open-side",
+   "new": "#deck_head__open_side",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#topbar-sub",
+   "new": "#deck_head__topbar_sub",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#hero",
+   "new": "#deck_head__hero",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#hero-art",
+   "new": "#deck_head__hero_art",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#hero-eyebrow",
+   "new": "#deck_head__hero_eyebrow",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#hero-title",
+   "new": "#deck_head__hero_title",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#hero-sub",
+   "new": "#deck_head__hero_sub",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#hero-play",
+   "new": "#deck_head__hero_play",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#filter",
+   "new": "#deck_head__search_input",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#open-filter",
+   "new": "#deck_head__open_filter",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#filter-badge",
+   "new": "#deck_head__filter_badge",
+   "note": "the <b> becomes part_badge",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".content",
+   "new": ".deck_library",
+   "note": "JS: querySelector('.content') in main.js",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".callout",
+   "new": ".module_callout",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".pick-list",
+   "new": ".module_callout__list",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".heading",
+   "new": ".module_stations_heading",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".grid",
+   "new": ".deck_library__grid",
+   "note": "the container of cards or rows",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".list",
+   "new": ".as_list",
+   "note": "on the grid: list layout",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".list-head",
+   "new": ".module_sort_header",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".sort",
+   "new": ".module_sort_header__sort",
+   "note": "main.js, sheet.js: '#list-head .sort'",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".arrow",
+   "new": ".module_sort_header__arrow",
+   "note": "sheet.js:23",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".stuck",
+   "new": ".is_stuck",
+   "note": "main.js IntersectionObserver",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".list-sentinel",
+   "new": ".module_sort_header__sentinel",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".no-results",
+   "new": ".module_empty_notice",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".card",
+   "new": ".module_station_card",
+   "note": "also the row in list layout; stations.js: '.card[data-index]'",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".meta",
+   "new": ".module_station_card__meta",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".name",
+   "new": ".module_station_card__name",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".sub",
+   "new": ".module_station_card__sub",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".res",
+   "new": ".is_resolution",
+   "note": "tabular numbers on the format text",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".hi",
+   "new": ".is_hi_res",
+   "note": "stations.js:131",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".play",
+   "new": ".module_station_card__play",
+   "note": "also carries part_button_orange",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".row-play",
+   "new": ".module_station_row__play",
+   "note": "also carries part_button_frost",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".cell",
+   "new": ".module_station_row__cell",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".c-info",
+   "new": ".module_station_row__info",
+   "note": "DYNAMIC: stations.js cell('c-info', ...)",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".c-format",
+   "new": ".module_station_row__format",
+   "note": "DYNAMIC, see c-info",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".c-quality",
+   "new": ".module_station_row__quality",
+   "note": "DYNAMIC, see c-info",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".c-kbps",
+   "new": ".module_station_row__kbps",
+   "note": "DYNAMIC, see c-info",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".picked",
+   "new": ".is_picked",
+   "note": "stations.js:160-161",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".loading",
+   "new": ".is_loading",
+   "note": "card with a loading station; ring.js. Also a state kind of the buffer line (see state)",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".finishing",
+   "new": ".is_finishing",
+   "note": "ring.js",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".fade",
+   "new": ".is_fading",
+   "note": "ring.js",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#pick",
+   "new": "#deck_library__pick",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#pick-list",
+   "new": "#deck_library__pick_list",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#count",
+   "new": "#deck_library__count",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#view-grid",
+   "new": "#deck_library__view_grid",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#view-list",
+   "new": "#deck_library__view_list",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#list-sentinel",
+   "new": "#deck_library__list_sentinel",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#list-head",
+   "new": "#deck_library__list_head",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#grid",
+   "new": "#deck_library__grid",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#empty",
+   "new": "#deck_library__empty",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".sheet",
+   "new": ".module_sheet",
+   "note": "both sheets",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".sheet-head",
+   "new": ".module_sheet__head",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".sheet-foot",
+   "new": ".module_sheet__foot",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".sheet-note",
+   "new": ".module_sheet__note",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".sheet-done",
+   "new": ".module_sheet__done",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".chips",
+   "new": ".module_chip_group",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#sheet",
+   "new": "#deck_filter_sheet",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#sheet-close",
+   "new": "#deck_filter_sheet__close",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#type-chips",
+   "new": "#deck_filter_sheet__type_chips",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#sort-chips",
+   "new": "#deck_filter_sheet__sort_chips",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#sheet-clear",
+   "new": "#deck_filter_sheet__clear",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#sheet-done",
+   "new": "#deck_filter_sheet__done",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#settings",
+   "new": "#deck_settings_sheet",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#settings-title",
+   "new": "#deck_settings_sheet__title",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#settings-close",
+   "new": "#deck_settings_sheet__close",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#settings-about",
+   "new": "#deck_settings_sheet__about",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#playback-chips",
+   "new": "#deck_settings_sheet__playback_chips",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#playback-note",
+   "new": "#deck_settings_sheet__playback_note",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#quality-part",
+   "new": "#deck_settings_sheet__quality_part",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#quality-chips",
+   "new": "#deck_settings_sheet__quality_chips",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#quality-note",
+   "new": "#deck_settings_sheet__quality_note",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#forget-format",
+   "new": "#deck_settings_sheet__forget_format",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".player",
+   "new": ".deck_player",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".center",
+   "new": ".deck_player__center",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".right",
+   "new": ".deck_player__right",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".meters",
+   "new": ".deck_player__meters",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".np",
+   "new": ".module_now_playing",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".np-art",
+   "new": ".module_now_playing__art",
+   "note": "also carries part_art",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".np-text",
+   "new": ".module_now_playing__text",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".np-title",
+   "new": ".module_now_playing__title",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".np-sub",
+   "new": ".module_now_playing__sub",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".np-meta",
+   "new": ".module_now_playing__meta",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".meta-text",
+   "new": ".module_now_playing__meta_text",
+   "note": "player.js:101",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".roll",
+   "new": ".module_now_playing__roll",
+   "note": "player.js:103,161",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".tx",
+   "new": ".module_now_playing__tx",
+   "note": "player.js:159",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".scrolls",
+   "new": ".is_scrolling",
+   "note": "player.js:136",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".transport",
+   "new": ".module_transport",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".line",
+   "new": ".module_buffer_line",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".line-val",
+   "new": ".module_buffer_line__value",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".state",
+   "new": ".module_buffer_line__state",
+   "note": "player.js:42 builds 'state ' + kind",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".playing",
+   "new": ".is_playing",
+   "note": "DYNAMIC: renderer state word is the class (player.js:42); ALSO card/station marker (markPlaying)",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".paused",
+   "new": ".is_paused",
+   "note": "DYNAMIC, see playing",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".stopped",
+   "new": ".is_stopped",
+   "note": "DYNAMIC, see playing",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".resuming",
+   "new": ".is_resuming",
+   "note": "DYNAMIC, see playing",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".is-playing",
+   "new": ".is_playing",
+   "note": "on <body>: connect.js:11; cards.css `body:not(.is-playing) .bars i`",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".next",
+   "new": ".module_next_meter",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".idle",
+   "new": ".is_idle",
+   "note": "next meter when nothing loads",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".volume",
+   "new": ".module_volume_meter",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".vol-hit",
+   "new": ".module_volume_meter__hit",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".muted-on",
+   "new": ".is_muted",
+   "note": "volume meter muted state",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".m-label",
+   "new": ".module_meter__label",
+   "note": "shared by both meters",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".m-name",
+   "new": ".module_meter__name",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".m-val",
+   "new": ".module_meter__value",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".m-act",
+   "new": ".module_meter__actions",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".u",
+   "new": ".module_meter__unit",
+   "note": "the <span class=u> in m-val",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".n",
+   "new": ".module_meter__number",
+   "note": "the <span class=n> in m-val",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".good",
+   "new": ".is_good",
+   "note": "DYNAMIC: player.js:212 level word is the class of the buffer bar fill",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".low",
+   "new": ".is_low",
+   "note": "DYNAMIC, see good",
+   "status": "todo"
+  },
+  {
+   "kind": "class",
+   "old": ".empty",
+   "new": ".is_empty",
+   "note": "DYNAMIC, see good (not the #empty id)",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#player",
+   "new": "#deck_player",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#np-art",
+   "new": "#deck_player__art",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#spinner",
+   "new": "#deck_player__spinner",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#title",
+   "new": "#deck_player__title",
+   "note": "CSS uses #title",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#subtitle",
+   "new": "#deck_player__subtitle",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#meta",
+   "new": "#deck_player__meta",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#stop",
+   "new": "#deck_player__stop",
+   "note": "CSS uses #stop",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#pause",
+   "new": "#deck_player__pause",
+   "note": "CSS uses #pause",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#state",
+   "new": "#deck_player__state",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#buffer-fill",
+   "new": "#deck_player__buffer_fill",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#buffer-val",
+   "new": "#deck_player__buffer_value",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#next",
+   "new": "#deck_player__next",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#next-name",
+   "new": "#deck_player__next_name",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#next-num",
+   "new": "#deck_player__next_number",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#next-unit",
+   "new": "#deck_player__next_unit",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#next-fill",
+   "new": "#deck_player__next_fill",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#cancel",
+   "new": "#deck_player__cancel",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#volume",
+   "new": "#deck_player__volume",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#mute",
+   "new": "#deck_player__mute",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#volume-hit",
+   "new": "#deck_player__volume_hit",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#volume-fill",
+   "new": "#deck_player__volume_fill",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#volume-val",
+   "new": "#deck_player__volume_value",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#volume-down",
+   "new": "#deck_player__volume_down",
+   "note": "CSS uses #volume-down",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#volume-up",
+   "new": "#deck_player__volume_up",
+   "note": "CSS uses #volume-up",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
+   "old": "#notice",
+   "new": "#deck_player__notice",
+   "note": "the toast",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-play",
+   "new": "#icon_play",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-pause",
+   "new": "#icon_pause",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-stop",
+   "new": "#icon_stop",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-search",
+   "new": "#icon_search",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-radio",
+   "new": "#icon_radio",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-speaker",
+   "new": "#icon_speaker",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-vol",
+   "new": "#icon_vol",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-mute",
+   "new": "#icon_mute",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-minus",
+   "new": "#icon_minus",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-plus",
+   "new": "#icon_plus",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-gear",
+   "new": "#icon_gear",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-filter",
+   "new": "#icon_filter",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-grid",
+   "new": "#icon_grid",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-list",
+   "new": "#icon_list",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-refresh",
+   "new": "#icon_refresh",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-check",
+   "new": "#icon_check",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-x",
+   "new": "#icon_x",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-monitor",
+   "new": "#icon_monitor",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-sun",
+   "new": "#icon_sun",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-moon",
+   "new": "#icon_moon",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  },
+  {
+   "kind": "icon",
+   "old": "#i-menu",
+   "new": "#icon_menu",
+   "note": "sprite <symbol id> and every <use href='#...'> and JS string",
+   "status": "todo"
+  }
+ ]
+}

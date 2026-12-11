@@ -1,0 +1,5 @@
+.m-label { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); min-width: 0; white-space: nowrap; }
+.m-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
+.m-val { display: flex; justify-content: flex-end; color: var(--muted); font-variant-numeric: tabular-nums; }
+.m-val .u { width: 1ch; }
+.m-act { display: contents; }

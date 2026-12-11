@@ -1,0 +1,2 @@
+.spinner { width: var(--icon-sm); height: var(--icon-sm); flex: none; border-radius: 50%; border: var(--stroke) solid var(--warn); border-right-color: transparent; animation: spin var(--dur-spin) linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

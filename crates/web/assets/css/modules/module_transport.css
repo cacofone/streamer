@@ -1,0 +1,8 @@
+/* the play button is in the middle of the column, over the middle of the bar; stop is beside it */
+.transport { display: grid; grid-template-columns: 1fr var(--ctl-lg) 1fr; align-items: center; width: 100%; max-width: var(--controls-w); }
+.transport .btn-frost { justify-self: end; margin-right: var(--sp-4); }
+@media (max-width: 760px) {
+  .transport { display: contents; }
+  .transport #stop { grid-row: 1; grid-column: 4; justify-self: center; width: var(--ctl-lg); height: var(--ctl-lg); margin-right: 0; }
+  .transport #pause { grid-row: 1; grid-column: 5; }
+}

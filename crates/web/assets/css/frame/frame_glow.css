@@ -1,0 +1,6 @@
+.glow {
+  --hue: var(--hue-default); position: absolute; inset: 0 0 auto 0; height: var(--glow-h); pointer-events: none;
+  background:
+    radial-gradient(60% 100% at 18% 0%, hsl(var(--hue) 55% 30% / .55), transparent 70%),
+    radial-gradient(50% 90% at 85% 0%, hsl(calc(var(--hue) + 70) 50% 28% / .35), transparent 70%);
+}

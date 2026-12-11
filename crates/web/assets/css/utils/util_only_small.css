@@ -1,0 +1,5 @@
+/* what only a phone has (the buttons that open and close the sidebar) is hidden elsewhere */
+.only-small { display: none !important; }
+@media (max-width: 760px) {
+  .only-small { display: grid !important; }
+}

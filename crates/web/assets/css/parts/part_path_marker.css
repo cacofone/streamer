@@ -1,0 +1,4 @@
+.path { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-3); font-weight: var(--fw-semibold); }
+.path svg { width: var(--icon-sm); height: var(--icon-sm); }
+.path.direct, .path.bit-perfect { color: var(--accent); }
+.path.converted { color: var(--muted); }  /* resampled is not a warning */
