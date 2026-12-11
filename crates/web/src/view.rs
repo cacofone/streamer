@@ -2,6 +2,7 @@
 //! it as it is.
 
 use serde::Serialize;
+use streamer_core::formats::Quality;
 use streamer_core::player::{Incoming, PauseAction, Player, Search, SignalPath};
 use streamer_core::playlist::Station;
 use streamer_core::stream::live::LiveStatus;
@@ -52,9 +53,13 @@ pub(crate) struct RendererRow {
     pub address: String,
     /// Whether it is the one in use.
     pub active: bool,
+    /// `relay` or `direct`.
+    pub playback: &'static str,
+    /// The place in `View::formats` of the fixed quality that was chosen; none is Auto.
+    pub quality: Option<usize>,
     /// The best format it was found to take, when that is less than what is sent otherwise, such as
-    /// `24-bit / 48 kHz`. It is found out when the renderer closes a stream it was sent, and kept.
-    pub limit: Option<String>,
+    /// `24-bit / 48 kHz`. It is found out when the renderer plays less than it was sent, and kept.
+    pub learned: Option<String>,
 }
 
 /// The top of the page: the renderer's state, the station, the meters.
@@ -208,7 +213,14 @@ impl View {
                     model: r.model.clone(),
                     address: r.address.clone(),
                     active: active == Some(index),
-                    limit: player.format_limit(index).map(|f| f.to_string()),
+                    playback: player.speaker_settings(index).playback.as_str(),
+                    quality: match player.speaker_settings(index).quality {
+                        Quality::Fixed(format) => {
+                            OutputFormat::ladder().iter().position(|f| *f == format)
+                        }
+                        Quality::Auto => None,
+                    },
+                    learned: player.format_limit(index).map(|f| f.to_string()),
                 })
                 .collect(),
             search,

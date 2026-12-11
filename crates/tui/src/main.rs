@@ -58,11 +58,6 @@ struct Args {
     #[arg(long, default_value_t = 5, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(0..=60))]
     buffer: u64,
 
-    /// Do not hand a station straight to the renderer when it can play it as it is: every
-    /// station then goes through this computer (decoded, and sent as WAV)
-    #[arg(long)]
-    no_direct: bool,
-
     /// How the renderer is told the station, its logo and the song: `gapless` gives it the
     /// stream again as its next stream at each switch and each new song (no silence, and a
     /// renderer keeps showing the format), `fresh` starts the new station on the renderer at a
@@ -142,7 +137,6 @@ async fn main() -> ExitCode {
     let options = PcmOptions {
         prefill: Duration::from_secs(args.buffer),
         handoff: args.handoff.into(),
-        direct: !args.no_direct,
         ..PcmOptions::default()
     };
     let result = runtime::run(&mut terminal, app, &args.playlist, options).await;

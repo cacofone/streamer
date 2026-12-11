@@ -12,6 +12,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, post};
 use futures_util::Stream;
 use serde::Deserialize;
+use streamer_core::formats::Playback;
 use streamer_core::playlist::{self, Station};
 use tokio::sync::{mpsc, watch};
 use tower_http::compression::CompressionLayer;
@@ -129,7 +130,9 @@ pub(crate) fn router(shared: Shared) -> Router {
         .route("/api/check/{index}", post(check))
         .route("/api/renderers/search", simple(Request::SearchAgain))
         .route("/api/renderers/list", simple(Request::ListRenderers))
-        .route("/api/renderers/{index}/limit/{step}", post(set_limit))
+        .route("/api/renderers/{index}/playback/{mode}", post(set_playback))
+        .route("/api/renderers/{index}/quality/{step}", post(set_quality))
+        .route("/api/renderers/{index}/forget", post(forget_format))
         .route("/api/renderers/{index}", post(choose))
         .with_state(shared)
         .layer(CompressionLayer::new().gzip(true))
@@ -325,8 +328,20 @@ async fn choose(
     send(shared, headers, Request::ChooseRenderer(index)).await
 }
 
-/// `step` is a place on the ladder of formats, or `auto` for the best there is.
-async fn set_limit(
+/// `mode` is `relay` or `direct`.
+async fn set_playback(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Path((index, mode)): Path<(usize, String)>,
+) -> StatusCode {
+    let Some(playback) = Playback::parse(&mode) else {
+        return StatusCode::BAD_REQUEST;
+    };
+    send(shared, headers, Request::SetPlayback(index, playback)).await
+}
+
+/// `step` is a place on the ladder of formats, or `auto`.
+async fn set_quality(
     State(shared): State<Shared>,
     headers: HeaderMap,
     Path((index, step)): Path<(usize, String)>,
@@ -338,7 +353,16 @@ async fn set_limit(
             Err(_) => return StatusCode::BAD_REQUEST,
         },
     };
-    send(shared, headers, Request::SetFormatLimit(index, step)).await
+    send(shared, headers, Request::SetQuality(index, step)).await
+}
+
+/// Forgets the format that was found for a speaker.
+async fn forget_format(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Path(index): Path<usize>,
+) -> StatusCode {
+    send(shared, headers, Request::ForgetFormat(index)).await
 }
 
 /// Hands a request to the player's loop. What comes of it shows in the state.
@@ -621,7 +645,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_format_a_speaker_is_limited_to_is_a_step_or_auto() {
+    async fn the_settings_of_a_speaker_are_a_mode_a_step_or_auto() {
         let (app, mut received) = app();
         let post = |path: &'static str| {
             HttpRequest::post(path)
@@ -629,31 +653,36 @@ mod tests {
                 .body(Body::empty())
                 .unwrap()
         };
-        let reply = app
-            .clone()
-            .oneshot(post("/api/renderers/2/limit/3"))
-            .await
-            .unwrap();
-        assert_eq!(reply.status(), StatusCode::ACCEPTED);
-        assert_eq!(
-            received.recv().await,
-            Some(Request::SetFormatLimit(2, Some(3)))
-        );
-        let reply = app
-            .clone()
-            .oneshot(post("/api/renderers/0/limit/auto"))
-            .await
-            .unwrap();
-        assert_eq!(reply.status(), StatusCode::ACCEPTED);
-        assert_eq!(
-            received.recv().await,
-            Some(Request::SetFormatLimit(0, None))
-        );
-        let reply = app
-            .oneshot(post("/api/renderers/0/limit/loud"))
-            .await
-            .unwrap();
-        assert_eq!(reply.status(), StatusCode::BAD_REQUEST);
+        for (path, request) in [
+            (
+                "/api/renderers/2/quality/3",
+                Request::SetQuality(2, Some(3)),
+            ),
+            (
+                "/api/renderers/0/quality/auto",
+                Request::SetQuality(0, None),
+            ),
+            (
+                "/api/renderers/1/playback/direct",
+                Request::SetPlayback(1, Playback::Direct),
+            ),
+            (
+                "/api/renderers/1/playback/relay",
+                Request::SetPlayback(1, Playback::Relay),
+            ),
+            ("/api/renderers/4/forget", Request::ForgetFormat(4)),
+        ] {
+            let reply = app.clone().oneshot(post(path)).await.unwrap();
+            assert_eq!(reply.status(), StatusCode::ACCEPTED, "{path}");
+            assert_eq!(received.recv().await, Some(request));
+        }
+        for path in [
+            "/api/renderers/0/quality/loud",
+            "/api/renderers/0/playback/fast",
+        ] {
+            let reply = app.clone().oneshot(post(path)).await.unwrap();
+            assert_eq!(reply.status(), StatusCode::BAD_REQUEST, "{path}");
+        }
         assert!(received.try_recv().is_err());
     }
 }

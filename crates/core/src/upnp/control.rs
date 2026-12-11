@@ -6,15 +6,19 @@
 
 use std::time::Duration;
 
-use tokio::time::{Instant, sleep};
-
 use url::Url;
 
 use super::error::DescriptionError;
 
 use super::http::{HttpClient, RequestOptions};
 
+use super::attempt::{Failure, attempt};
+
 use super::state::TransportState;
+
+use crate::budget::Budget;
+
+use crate::stream::wavrelay::Meter;
 
 use super::types::{Service, ServiceKind};
 
@@ -63,13 +67,37 @@ pub enum ControlError {
         /// The description sent by the device, cleaned and shortened.
         description: String,
     },
-    /// The renderer did not start playing, even after asking again.
-    #[error("the renderer did not start playing")]
-    DidNotStart,
+    /// The renderer never asked for the stream (relay), or never played it (direct).
+    #[error("the renderer did not take the stream")]
+    Stuck,
+    /// The renderer took the stream and did not play it.
+    #[error("the renderer would not play the stream")]
+    Refused,
     /// The device answered with an unexpected HTTP status.
     #[error("HTTP status {0}")]
     Status(u16),
 }
+
+impl ControlError {
+    /// 701 (transition not available) and 705 (transport locked): the renderer is still busy.
+    pub(crate) fn is_busy(&self) -> bool {
+        matches!(
+            self,
+            ControlError::Fault {
+                code: 701 | 705,
+                ..
+            }
+        )
+    }
+
+    /// The device did not answer in time.
+    pub(crate) fn is_timeout(&self) -> bool {
+        matches!(self, ControlError::Transport(DescriptionError::Timeout))
+    }
+}
+
+/// How long one call to the renderer may take during a start.
+pub(crate) const CALL: Duration = Duration::from_secs(1);
 
 fn describe(description: &str) -> String {
     if description.is_empty() {
@@ -108,10 +136,19 @@ impl Soap {
     }
 
     async fn action(&self, name: &str, arguments: &str) -> Result<Vec<u8>, ControlError> {
+        self.action_within(name, arguments, self.timeout).await
+    }
+
+    async fn action_within(
+        &self,
+        name: &str,
+        arguments: &str,
+        timeout: Duration,
+    ) -> Result<Vec<u8>, ControlError> {
         let body = soap_envelope(&self.service_type, name, arguments);
         let soap_action = format!("\"{}#{name}\"", self.service_type);
         let options = RequestOptions {
-            total_timeout: self.timeout,
+            total_timeout: timeout,
             max_body_bytes: MAX_RESPONSE_BYTES,
             read_error_bodies: true,
         };
@@ -135,36 +172,6 @@ impl Soap {
                 Some((code, description)) => Err(ControlError::Fault { code, description }),
                 None => Err(ControlError::Status(response.status)),
             },
-        }
-    }
-}
-
-/// How long [`AvTransport::play_stream_with`] waits at each step.
-#[derive(Debug, Clone, Copy)]
-pub struct PlayTiming {
-    /// How often the state of the renderer is read. Default 300 ms.
-    pub poll: Duration,
-    /// How long the renderer may take to load a new stream before `Play` is sent anyway.
-    /// Default 3 s.
-    pub load_timeout: Duration,
-    /// How long, after each `Play`, the renderer may take to start playing (a lossless stream
-    /// can take seconds to buffer). Default 8 s.
-    pub start_timeout: Duration,
-    /// How long the renderer may stay stopped after `Play` before `Play` is sent again.
-    /// Default 1.5 s.
-    pub stalled_after: Duration,
-    /// How many times `Play` is sent. Default 3.
-    pub attempts: u32,
-}
-
-impl Default for PlayTiming {
-    fn default() -> PlayTiming {
-        PlayTiming {
-            poll: Duration::from_millis(300),
-            load_timeout: Duration::from_secs(3),
-            start_timeout: Duration::from_secs(8),
-            stalled_after: Duration::from_millis(1500),
-            attempts: 3,
         }
     }
 }
@@ -199,11 +206,13 @@ impl AvTransport {
         didl_for_stream(stream_url, &local)
     }
 
-    /// Tells the renderer what to play, and what to show about it: see [`StreamMeta`].
-    pub(crate) async fn set_stream_meta(
+    /// Tells the renderer what to play, and what to show about it: see [`StreamMeta`]. The
+    /// call may take `within`.
+    pub(crate) async fn set_stream_meta_within(
         &self,
         stream_url: &str,
         meta: &StreamMeta<'_>,
+        within: Duration,
     ) -> Result<(), ControlError> {
         let metadata = self.didl_for(stream_url, meta);
         let arguments = format!(
@@ -211,7 +220,10 @@ impl AvTransport {
             escape(stream_url),
             escape(&metadata)
         );
-        self.instance_action("SetAVTransportURI", &arguments).await
+        self.soap
+            .action_within("SetAVTransportURI", &arguments, within)
+            .await
+            .map(drop)
     }
 
     /// Tells the renderer what to play when the track that plays has ended: the address and what
@@ -232,117 +244,54 @@ impl AvTransport {
             .await
     }
 
-    /// Loads a stream and plays it, and makes sure that it really plays.
-    ///
-    /// Sending `Play` right after `SetAVTransportURI` is a race: while the renderer is still
-    /// loading (`TRANSITIONING`) it may refuse `Play` or ignore it and stay stopped. So this
-    /// waits for the load to finish, sends `Play`, watches the state, and sends `Play` again if
-    /// the renderer stays stopped. It fails with [`ControlError::DidNotStart`] if it never
-    /// plays.
+    /// Loads a stream and plays it, and makes sure that it really plays, within one start
+    /// budget (see [`crate::budget`]). The renderer fetches the stream itself.
     pub async fn play_stream(
         &self,
         stream_url: &str,
         title: &str,
         logo: Option<&str>,
     ) -> Result<(), ControlError> {
-        self.play_stream_with(stream_url, title, logo, PlayTiming::default())
-            .await
-    }
-
-    /// Like [`play_stream`](Self::play_stream), with other waiting times.
-    pub async fn play_stream_with(
-        &self,
-        stream_url: &str,
-        title: &str,
-        logo: Option<&str>,
-        timing: PlayTiming,
-    ) -> Result<(), ControlError> {
-        self.play_stream_typed(stream_url, title, logo, None, timing)
-            .await
-    }
-
-    /// Like [`play_stream_with`](Self::play_stream_with), telling the renderer the MIME type of
-    /// the stream.
-    pub(crate) async fn play_stream_typed(
-        &self,
-        stream_url: &str,
-        title: &str,
-        logo: Option<&str>,
-        mime: Option<&str>,
-        timing: PlayTiming,
-    ) -> Result<(), ControlError> {
         let meta = StreamMeta {
             station: title,
             logo,
-            mime,
+            mime: None,
             track: None,
             audio: None,
         };
-        self.play_stream_meta(stream_url, &meta, timing).await
+        self.start_stream(stream_url, &meta, None, Budget::start())
+            .await
     }
 
-    /// Like [`play_stream_typed`](Self::play_stream_typed), telling the renderer what to show
-    /// about the stream, the song included (see [`StreamMeta`]).
-    pub(crate) async fn play_stream_meta(
+    /// One attempt to start a stream, telling the renderer what to show about it (see
+    /// [`StreamMeta`]). With the `relay` meter the renderer's connection to the relay is
+    /// watched. When it fails, `Stop` is sent without waiting for its answer, so that the
+    /// renderer is not left loading a stream it will not play.
+    pub(crate) async fn start_stream(
         &self,
         stream_url: &str,
         meta: &StreamMeta<'_>,
-        timing: PlayTiming,
+        relay: Option<Meter>,
+        budget: Budget,
     ) -> Result<(), ControlError> {
-        self.set_stream_meta(stream_url, meta).await?;
-        // wait until the renderer has taken the new address
-        let deadline = Instant::now() + timing.load_timeout;
-        while Instant::now() < deadline {
-            match self.state().await {
-                Ok(state) if state.is_transitioning() => sleep(timing.poll).await,
-                _ => break,
-            }
-        }
-        let played = self.play_until_playing(timing).await;
-        if played.is_err() {
-            // do not leave the renderer loading a stream it will not play
-            let _ = self.stop().await;
-        }
-        played
+        let played = attempt(self, stream_url, meta, relay, budget).await;
+        self.stop_after(played).map_err(ControlError::from)
     }
 
-    /// Sends `Play` and watches the state until the renderer plays; asks again when it stays
-    /// stopped.
-    pub(crate) async fn play_until_playing(&self, timing: PlayTiming) -> Result<(), ControlError> {
-        for attempt in 1..=timing.attempts.max(1) {
-            match self.play().await {
-                Ok(()) => {}
-                // 701 (transition not available): the renderer is busy, so try again
-                Err(ControlError::Fault { code: 701, .. }) if attempt < timing.attempts => {
-                    tracing::debug!(attempt, "Play refused: the renderer is busy");
-                    sleep(timing.poll).await;
-                    continue;
-                }
-                Err(error) => return Err(error),
-            }
-            let started = Instant::now();
-            let mut stopped_since: Option<Instant> = None;
-            while started.elapsed() < timing.start_timeout {
-                sleep(timing.poll).await;
-                let state = self.state().await.unwrap_or_default();
-                tracing::debug!(attempt, %state, "waiting for playback");
-                match state {
-                    TransportState::Playing => return Ok(()),
-                    TransportState::Stopped
-                    | TransportState::NoMediaPresent
-                    | TransportState::Paused => {
-                        let since = *stopped_since.get_or_insert_with(Instant::now);
-                        if since.elapsed() >= timing.stalled_after {
-                            tracing::debug!(attempt, "still stopped: sending Play again");
-                            break;
-                        }
-                    }
-                    // loading or buffering: give it time
-                    _ => stopped_since = None,
-                }
-            }
+    /// Passes `result` on; after a failure, sends `Stop` in the background.
+    pub(crate) fn stop_after<T>(&self, result: Result<T, Failure>) -> Result<T, Failure> {
+        if result.is_err() {
+            self.stop_in_background();
         }
-        Err(ControlError::DidNotStart)
+        result
+    }
+
+    /// Sends `Stop` without waiting for its answer.
+    pub(crate) fn stop_in_background(&self) {
+        let transport = self.clone();
+        tokio::spawn(async move {
+            let _ = transport.stop_within(CALL).await;
+        });
     }
 
     /// The transport state; [`TransportState::Unknown`] when the answer has none.
@@ -354,6 +303,75 @@ impl AvTransport {
         Ok(TransportState::parse(
             &field(&info, "CurrentTransportState").unwrap_or_default(),
         ))
+    }
+
+    /// Like [`state`](Self::state), with a limit for the call.
+    pub(crate) async fn state_within(
+        &self,
+        within: Duration,
+    ) -> Result<TransportState, ControlError> {
+        let info = self
+            .soap
+            .action_within("GetTransportInfo", "<InstanceID>0</InstanceID>", within)
+            .await?;
+        Ok(TransportState::parse(
+            &field(&info, "CurrentTransportState").unwrap_or_default(),
+        ))
+    }
+
+    /// `Play`, with a limit for the call.
+    pub(crate) async fn play_within(&self, within: Duration) -> Result<(), ControlError> {
+        self.soap
+            .action_within("Play", "<InstanceID>0</InstanceID><Speed>1</Speed>", within)
+            .await
+            .map(drop)
+    }
+
+    /// `Stop`, with a limit for the call.
+    pub(crate) async fn stop_within(&self, within: Duration) -> Result<(), ControlError> {
+        self.soap
+            .action_within("Stop", "<InstanceID>0</InstanceID>", within)
+            .await
+            .map(drop)
+    }
+
+    /// The actions the renderer accepts now, in lower case; `None` when it has no
+    /// `GetCurrentTransportActions` (UPnP error 401, invalid action).
+    pub(crate) async fn allowed_actions(
+        &self,
+        within: Duration,
+    ) -> Result<Option<Vec<String>>, ControlError> {
+        let body = "<InstanceID>0</InstanceID>";
+        match self
+            .soap
+            .action_within("GetCurrentTransportActions", body, within)
+            .await
+        {
+            // a renderer that lists no actions says nothing: the state has to do
+            Ok(answer) => Ok(Some(
+                field(&answer, "Actions")
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(|action| action.trim().to_ascii_lowercase())
+                    .filter(|action| !action.is_empty())
+                    .collect::<Vec<_>>(),
+            )
+            .filter(|actions| !actions.is_empty())),
+            Err(ControlError::Fault { code: 401, .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Forgets a next address that an earlier stream left (gapless songs are queued there), so
+    /// that the renderer does not jump to it when the transport starts. A renderer without
+    /// `SetNextAVTransportURI` has nothing to forget: errors are ignored.
+    pub(crate) async fn clear_next(&self, within: Duration) {
+        let arguments =
+            "<InstanceID>0</InstanceID><NextURI></NextURI><NextURIMetaData></NextURIMetaData>";
+        let _ = self
+            .soap
+            .action_within("SetNextAVTransportURI", arguments, within)
+            .await;
     }
 
     /// Starts playing, or resumes after a pause.
@@ -372,23 +390,6 @@ impl AvTransport {
     pub async fn stop(&self) -> Result<(), ControlError> {
         self.instance_action("Stop", "<InstanceID>0</InstanceID>")
             .await
-    }
-
-    /// Takes the renderer out of a state it is stuck in: a renderer that was given a stream it
-    /// cannot play (a television, say) stays in `TRANSITIONING`, and refuses the next `Play` as
-    /// busy. This sends `Stop`, which ends it, and waits a little for the renderer to leave the
-    /// state. Nothing here is an error: a renderer that does not answer is tried anyway.
-    pub async fn release(&self) {
-        if matches!(self.state().await, Ok(state) if state.is_transitioning()) {
-            tracing::debug!("the renderer is stuck loading: stopping it");
-            let _ = self.stop().await;
-            for _ in 0..10 {
-                sleep(Duration::from_millis(300)).await;
-                if !matches!(self.state().await, Ok(state) if state.is_transitioning()) {
-                    break;
-                }
-            }
-        }
     }
 
     /// Skips to the next track of the renderer's queue.

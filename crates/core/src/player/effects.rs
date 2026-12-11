@@ -9,8 +9,10 @@ use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
 
+use crate::budget::Budget;
 use crate::check::{self, CheckOptions, check_stations, today};
 use crate::formats::FormatCaps;
+use crate::formats::Playback;
 use crate::playlist::{self, Station};
 use crate::renderer::{self, Renderer, discover_renderers};
 use crate::session::{PcmOptions, PcmSession};
@@ -23,16 +25,13 @@ const SCAN_TIME: Duration = Duration::from_secs(4);
 /// How long the saved renderer is waited for at its saved address, before searching for it.
 const CONNECT_TIME: Duration = Duration::from_secs(3);
 
-/// How many times the automatic start of the last station is tried, and how long to wait between
-/// tries. A renderer that was asleep answers on the network a few seconds before its player is
+/// How many times the automatic start of the last station is tried, each with a budget of its
+/// own. A renderer that was asleep answers on the network a few seconds before its player is
 /// ready, and the first try can find it in that window.
 const AUTOSTART_TRIES: u32 = 3;
-const AUTOSTART_RETRY_AFTER: Duration = Duration::from_secs(5);
-/// A start by hand is tried again once, and only when the renderer took the stream and then
-/// stayed stopped: that is what a renderer does that went back to sleep while the program ran.
-/// Other failures (the station is down, the format is not played) are reported at once.
-const MANUAL_TRIES: u32 = 2;
-const MANUAL_RETRY_AFTER: Duration = Duration::from_secs(3);
+/// How long an automatic start waits for a renderer that is waking up to answer, outside any
+/// start.
+const AUTOSTART_WAKE: Duration = Duration::from_secs(30);
 
 /// How often the state of the renderer is read.
 const REFRESH_EVERY: Duration = Duration::from_secs(2);
@@ -278,21 +277,20 @@ async fn start_station(
     caps: &FormatCaps,
     playing: Option<&Arc<PcmSession>>,
     events: &UnboundedSender<Msg>,
+    budget: Budget,
 ) -> Result<Msg, renderer::PlayError> {
-    // A station that the renderer plays as it is, is given to it. If it will not start it, the
-    // stream goes through this computer instead.
-    if options.direct && renderer.plays_directly(station, caps).await {
-        match renderer.play_direct(station, caps).await {
-            Ok(()) => {
-                return Ok(Msg::PlayingDirect {
-                    station: station.name.clone(),
-                    station_url: station.url.clone(),
-                });
-            }
-            Err(error) => {
-                tracing::debug!(%error, "player: the renderer would not play the station itself: relaying it");
-            }
-        }
+    // A speaker that is set to Direct is given the station's own address, and nothing else is
+    // tried: when it will not play it, that is told, with the way out.
+    if playing.is_none() && caps.settings(&renderer.uuid).playback == Playback::Direct {
+        return match renderer.play_direct(station, budget).await {
+            Ok(()) => Ok(Msg::PlayingDirect {
+                station: station.name.clone(),
+                station_url: station.url.clone(),
+            }),
+            Err(error) => Err(renderer::PlayError::Unsupported(format!(
+                "{error}. Try setting this speaker to Relay"
+            ))),
+        };
     }
     // the buffer of the station is filling from now on, and is shown from now on
     let on_loading = |live| {
@@ -311,7 +309,7 @@ async fn start_station(
         }
         None => {
             let session = renderer
-                .start_pcm(station, options, caps, &on_loading)
+                .start_pcm(station, options, caps, budget, &on_loading)
                 .await?;
             Ok(Msg::Playing {
                 station: station.name.clone(),
@@ -322,45 +320,6 @@ async fn start_station(
     }
 }
 
-/// Runs `attempt` up to `tries` times, waiting `wait` after each failure that `retry_if` accepts
-/// (`before_retry` is told of it first); the last error is returned when it is not retried or
-/// every try has failed.
-async fn retried<T, E, F, Fut>(
-    tries: u32,
-    wait: Duration,
-    retry_if: impl Fn(&E) -> bool,
-    mut before_retry: impl FnMut(u32, &E),
-    mut attempt: F,
-) -> Result<T, E>
-where
-    E: std::fmt::Display,
-    F: FnMut() -> Fut,
-    Fut: std::future::Future<Output = Result<T, E>>,
-{
-    let mut done = 1;
-    loop {
-        match attempt().await {
-            Ok(value) => return Ok(value),
-            Err(error) if done < tries && retry_if(&error) => {
-                tracing::debug!(attempt = done, %error, "player: the start failed, trying again");
-                before_retry(done, &error);
-                tokio::time::sleep(wait).await;
-                done += 1;
-            }
-            Err(error) => return Err(error),
-        }
-    }
-}
-
-/// Whether a failed start looks like a renderer that was not ready: it took the stream and stayed
-/// stopped.
-fn renderer_stayed_stopped(error: &renderer::PlayError) -> bool {
-    matches!(
-        error,
-        renderer::PlayError::Control(crate::upnp::ControlError::DidNotStart)
-    )
-}
-
 /// Tells the player that a start is being tried again.
 fn tell_retry(events: &UnboundedSender<Msg>, station: &Station) {
     let _ = events.send(Msg::Retrying {
@@ -368,28 +327,41 @@ fn tell_retry(events: &UnboundedSender<Msg>, station: &Station) {
     });
 }
 
-/// Starts a station, again if the renderer was not ready: `tries` is how many times, and how long
-/// between them; `retry` says which failures are worth another try.
+/// Waits until the renderer answers and is idle, for at most `limit`: a renderer that is waking
+/// up answers before its player is ready.
+async fn wait_until_ready(renderer: &Renderer, limit: Duration) {
+    let until = tokio::time::Instant::now() + limit;
+    while tokio::time::Instant::now() < until {
+        if matches!(renderer.transport.state().await, Ok(state) if state.is_idle()) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+/// Starts a station, with a budget of 15 s. `tries` is how many starts, each with a budget of
+/// its own: a renderer is waited for between them, outside any budget.
 async fn play(
     renderer: &Renderer,
     station: &Station,
     options: &PcmOptions,
     caps: &FormatCaps,
     events: &UnboundedSender<Msg>,
-    tries: (u32, Duration),
-    retry: fn(&renderer::PlayError) -> bool,
+    tries: u32,
 ) -> Msg {
-    let started = retried(
-        tries.0,
-        tries.1,
-        retry,
-        |_, _| tell_retry(events, station),
-        || start_station(renderer, station, options, caps, None, events),
-    )
-    .await;
-    match started {
-        Ok(msg) => msg,
-        Err(e) => failed(Action::Play, &e),
+    let mut done = 1;
+    loop {
+        let budget = Budget::start();
+        match start_station(renderer, station, options, caps, None, events, budget).await {
+            Ok(msg) => return msg,
+            Err(error) if done < tries => {
+                tracing::debug!(attempt = done, %error, "player: the start failed, trying again");
+                tell_retry(events, station);
+                wait_until_ready(renderer, AUTOSTART_WAKE).await;
+                done += 1;
+            }
+            Err(error) => return failed(Action::Play, &error),
+        }
     }
 }
 
@@ -404,7 +376,16 @@ async fn switch(
 ) -> Msg {
     let asked = std::time::Instant::now();
     tracing::debug!(station = %station.name, "player: switch asked");
-    let started = start_station(renderer, station, options, caps, session, events).await;
+    let started = start_station(
+        renderer,
+        station,
+        options,
+        caps,
+        session,
+        events,
+        Budget::start(),
+    )
+    .await;
     tracing::debug!(
         station = %station.name,
         ok = started.is_ok(),
@@ -467,25 +448,12 @@ async fn execute(
         tracing::debug!(command = %what.chars().take(40).collect::<String>(), "player: command");
     }
     match command {
-        Command::Play(station) => {
-            let tries = (MANUAL_TRIES, MANUAL_RETRY_AFTER);
-            play(
-                &renderer,
-                &station,
-                &options,
-                caps,
-                events,
-                tries,
-                renderer_stayed_stopped,
-            )
-            .await
-        }
+        Command::Play(station) => play(&renderer, &station, &options, caps, events, 1).await,
         Command::Switch(station) => {
             switch(&renderer, &station, &options, caps, control.session, events).await
         }
         Command::AutoPlay(station) => {
-            let tries = (AUTOSTART_TRIES, AUTOSTART_RETRY_AFTER);
-            play(&renderer, &station, &options, caps, events, tries, |_| true).await
+            play(&renderer, &station, &options, caps, events, AUTOSTART_TRIES).await
         }
         Command::Pause => match transport.pause().await {
             Ok(()) => {

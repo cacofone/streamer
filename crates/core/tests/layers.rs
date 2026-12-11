@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 /// The modules of the core, from the lowest layer to the highest. A module may use the ones in
 /// the layers before its own, and itself.
 const LAYERS: &[&[&str]] = &[
-    &["logos", "playlist", "ssdp", "stream"],
+    &["budget", "logos", "playlist", "ssdp", "stream"],
     &["upnp", "check", "formats"],
     &["renderer"],
     &["session", "config"],

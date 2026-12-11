@@ -1,36 +1,82 @@
-//! What is found out about each renderer: the best audio format it plays, and whether it plays an
-//! `https` address that it is given.
+//! What is found out about each renderer, and what a person chose for it.
 //!
 //! A renderer does not say what it takes (its list of types does not hold sample rates or bit
-//! depths), so it is found out: the best format is tried first, and when the renderer closes the
-//! stream without playing it, the next one down. What worked is kept for this renderer, in the
-//! configuration file, and used from the first station on the next run.
+//! depths), so it is found out: the best format is tried first, and when the renderer does not
+//! play it, 16-bit/44.1 kHz. What worked is kept for this renderer, in the configuration file,
+//! and used from the first station on the next run.
 //!
-//! [`FormatCaps`] is the memory of this. The player owns one and hands a copy of the handle to
+//! A person sets two things per speaker, the [`SpeakerSettings`]: whether the stream goes
+//! through this computer ([`Playback::Relay`], the default) or the speaker fetches the station
+//! itself ([`Playback::Direct`]), and the streaming [`Quality`]: Auto, or one fixed format that
+//! is never lowered.
+//!
+//! [`FormatCaps`] is the memory of all this. The player owns one and hands a copy of the handle to
 //! whatever starts a stream; all copies share the same memory. Nothing here is global: two players
 //! (two tests, say) do not see each other's renderers.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use serde::{Deserialize, Serialize};
+
 use crate::stream::pcm::OutputFormat;
 
-/// What was found out about a renderer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How a speaker is played to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Playback {
+    /// The stream goes through this computer, as WAV.
+    #[default]
+    Relay,
+    /// The speaker is given the station's own address and fetches it itself.
+    Direct,
+}
+
+impl Playback {
+    /// `relay` or `direct`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Playback::Relay => "relay",
+            Playback::Direct => "direct",
+        }
+    }
+
+    /// Reads `relay` or `direct`.
+    pub fn parse(text: &str) -> Option<Playback> {
+        match text {
+            "relay" => Some(Playback::Relay),
+            "direct" => Some(Playback::Direct),
+            _ => None,
+        }
+    }
+}
+
+/// The format of the stream sent through this computer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Quality {
+    /// The best format, and 16-bit/44.1 kHz when the speaker does not play it; what works is
+    /// remembered.
+    #[default]
+    Auto,
+    /// This format, never lowered.
+    Fixed(OutputFormat),
+}
+
+/// What a person chose for one speaker.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SpeakerSettings {
+    /// Relay or direct.
+    pub playback: Playback,
+    /// Auto, or a fixed format.
+    pub quality: Quality,
+}
+
+/// What was found out about a renderer, and what was chosen for it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Learned {
     /// The best format it plays; none is known.
     cap: Option<OutputFormat>,
-    /// Whether it plays an `https` address it is given.
-    https: bool,
-}
-
-impl Default for Learned {
-    fn default() -> Learned {
-        Learned {
-            cap: None,
-            https: true,
-        }
-    }
+    settings: SpeakerSettings,
 }
 
 /// What each renderer (by its uuid) was found to take, and which of these are new.
@@ -47,6 +93,17 @@ impl Known {
             self.changed.push(uuid.to_string());
         }
     }
+
+    /// Changes one renderer's entry, and marks it as changed when `change` made a difference.
+    fn update(&mut self, uuid: &str, change: impl FnOnce(&mut Learned)) {
+        let old = self.by_uuid.get(uuid).copied().unwrap_or_default();
+        let mut new = old;
+        change(&mut new);
+        if new != old {
+            self.by_uuid.insert(uuid.to_string(), new);
+            self.mark_changed(uuid);
+        }
+    }
 }
 
 /// What a renderer is known to take: a handle on memory that is shared by all its copies.
@@ -55,9 +112,16 @@ pub struct FormatCaps {
     known: Arc<Mutex<Known>>,
 }
 
-/// One renderer's entry as it is kept in the configuration file: its uuid, the best format that
-/// is known (none when it takes the best there is), and whether `https` addresses are played.
-pub(crate) type Entry = (String, Option<OutputFormat>, bool);
+/// One renderer's entry as it is kept in the configuration file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Entry<'a> {
+    /// Its uuid.
+    pub uuid: &'a str,
+    /// The best format that is known (none when it takes the best there is).
+    pub cap: Option<OutputFormat>,
+    /// What was chosen for it.
+    pub settings: SpeakerSettings,
+}
 
 impl FormatCaps {
     /// An empty memory: nothing is known about any renderer.
@@ -69,22 +133,26 @@ impl FormatCaps {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Tells what the configuration file says renderers take.
-    pub fn seed(&self, entries: impl IntoIterator<Item = Entry>) {
-        self.known().by_uuid.extend(
-            entries
-                .into_iter()
-                .map(|(uuid, cap, https)| (uuid, Learned { cap, https })),
-        );
+    /// Tells what the configuration file says about renderers.
+    pub(crate) fn seed<'a>(&self, entries: impl IntoIterator<Item = Entry<'a>>) {
+        self.known().by_uuid.extend(entries.into_iter().map(|e| {
+            (
+                e.uuid.to_string(),
+                Learned {
+                    cap: e.cap,
+                    settings: e.settings,
+                },
+            )
+        }));
     }
 
-    /// What was found out since the last call, to be written to the configuration file.
-    pub(crate) fn take_changed(&self) -> Vec<Entry> {
+    /// What changed since the last call, to be written to the configuration file.
+    pub(crate) fn take_changed(&self) -> Vec<(String, Option<OutputFormat>, SpeakerSettings)> {
         let mut known = self.known();
         let changed = std::mem::take(&mut known.changed);
         changed
             .into_iter()
-            .filter_map(|uuid| known.by_uuid.get(&uuid).map(|l| (uuid, l.cap, l.https)))
+            .filter_map(|uuid| known.by_uuid.get(&uuid).map(|l| (uuid, l.cap, l.settings)))
             .collect()
     }
 
@@ -94,23 +162,31 @@ impl FormatCaps {
         self.known().by_uuid.get(uuid).and_then(|l| l.cap)
     }
 
-    /// Sets the limit of a renderer to what a person chose, whatever was found before: `None`
-    /// goes back to trying the best format (and finding the limit out again). It is part of what
-    /// [`FormatCaps::take_changed`] reports, when it is a change.
-    pub(crate) fn set_limit(&self, uuid: &str, cap: Option<OutputFormat>) {
-        let mut known = self.known();
-        let old = known.by_uuid.get(uuid).copied().unwrap_or_default();
-        if old.cap != cap {
-            known
-                .by_uuid
-                .insert(uuid.to_string(), Learned { cap, ..old });
-            known.mark_changed(uuid);
-        }
+    /// What was chosen for a renderer; the defaults when nothing was.
+    pub fn settings(&self, uuid: &str) -> SpeakerSettings {
+        self.known()
+            .by_uuid
+            .get(uuid)
+            .map(|l| l.settings)
+            .unwrap_or_default()
     }
 
-    /// Whether a renderer is thought to play an `https` address that it is given.
-    pub(crate) fn takes_https(&self, uuid: &str) -> bool {
-        self.known().by_uuid.get(uuid).is_none_or(|l| l.https)
+    /// Forgets the format that was found for a renderer: the best one is tried again, and the
+    /// limit found out again. It is part of what [`FormatCaps::take_changed`] reports, when it
+    /// is a change.
+    pub fn forget_limit(&self, uuid: &str) {
+        self.known().update(uuid, |l| l.cap = None);
+    }
+
+    /// Chooses how a renderer is played to.
+    pub fn set_playback(&self, uuid: &str, playback: Playback) {
+        self.known()
+            .update(uuid, |l| l.settings.playback = playback);
+    }
+
+    /// Chooses the quality that is sent to a renderer.
+    pub fn set_quality(&self, uuid: &str, quality: Quality) {
+        self.known().update(uuid, |l| l.settings.quality = quality);
     }
 
     /// Records that a renderer plays `cap` at most, if that is less than what is known. Returns
@@ -125,33 +201,8 @@ impl FormatCaps {
             },
             None => cap,
         };
-        if old.cap != Some(merged) {
-            known.by_uuid.insert(
-                uuid.to_string(),
-                Learned {
-                    cap: Some(merged),
-                    ..old
-                },
-            );
-            known.mark_changed(uuid);
-        }
+        known.update(uuid, |l| l.cap = Some(merged));
         merged
-    }
-
-    /// Records that a renderer does not play an `https` address that it is given.
-    pub(crate) fn learn_no_https(&self, uuid: &str) {
-        let mut known = self.known();
-        let old = known.by_uuid.get(uuid).copied().unwrap_or_default();
-        if old.https {
-            known.by_uuid.insert(
-                uuid.to_string(),
-                Learned {
-                    https: false,
-                    ..old
-                },
-            );
-            known.mark_changed(uuid);
-        }
     }
 }
 
@@ -173,58 +224,56 @@ pub(crate) fn below(format: OutputFormat) -> Option<OutputFormat> {
         .find(|l| l.rate < format.rate || l.bits < format.bits)
 }
 
-/// The step to try after `step` did not work, which sent `sent`: the first one below that changes
-/// what is sent. None when `sent` is as low as the ladder goes.
-pub(crate) fn lower_step(step: usize, sent: OutputFormat) -> Option<usize> {
-    (step + 1..OutputFormat::LADDER.len()).find(|&i| {
-        let next = OutputFormat::LADDER[i];
-        next.rate < sent.rate || next.bits < sent.bits
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const UUID: &str = "renderer-1";
 
+    fn at(rate: u32, bits: u16) -> OutputFormat {
+        OutputFormat { rate, bits }
+    }
+
     #[test]
-    fn a_limit_can_be_cleared_and_the_file_is_told() {
+    fn a_limit_can_be_forgotten_and_the_file_is_told() {
         let caps = FormatCaps::new();
-        let limit = OutputFormat {
-            rate: 48_000,
-            bits: 24,
-        };
-        caps.learn_cap(UUID, limit);
-        assert_eq!(caps.limit(UUID), Some(limit));
+        caps.learn_cap(UUID, at(48_000, 24));
+        assert_eq!(caps.limit(UUID), Some(at(48_000, 24)));
         caps.take_changed();
-        caps.set_limit(UUID, None);
+        caps.forget_limit(UUID);
         assert_eq!(caps.limit(UUID), None);
         assert_eq!(step_for(caps.limit(UUID)), 0);
-        assert_eq!(caps.take_changed(), vec![(UUID.to_string(), None, true)]);
+        assert_eq!(
+            caps.take_changed(),
+            vec![(UUID.to_string(), None, SpeakerSettings::default())]
+        );
         // nothing is written when there was no limit
-        caps.set_limit(UUID, None);
+        caps.forget_limit(UUID);
         assert!(caps.take_changed().is_empty());
     }
 
     #[test]
-    fn a_limit_that_is_chosen_replaces_what_was_found_and_is_learned_down_from_there() {
+    fn the_choices_are_kept_apart_from_what_is_found_and_written_once() {
         let caps = FormatCaps::new();
-        let at = |rate, bits| OutputFormat { rate, bits };
+        assert_eq!(caps.settings(UUID), SpeakerSettings::default());
         caps.learn_cap(UUID, at(48_000, 24));
         caps.take_changed();
-        // a person can raise it as well as lower it
-        caps.set_limit(UUID, Some(at(96_000, 24)));
-        assert_eq!(caps.limit(UUID), Some(at(96_000, 24)));
+        caps.set_playback(UUID, Playback::Direct);
+        caps.set_quality(UUID, Quality::Fixed(at(96_000, 24)));
+        let settings = SpeakerSettings {
+            playback: Playback::Direct,
+            quality: Quality::Fixed(at(96_000, 24)),
+        };
+        assert_eq!(caps.settings(UUID), settings);
+        // what was found is not touched, and a choice is reported once
+        assert_eq!(caps.limit(UUID), Some(at(48_000, 24)));
         assert_eq!(
             caps.take_changed(),
-            vec![(UUID.to_string(), Some(at(96_000, 24)), true)]
+            vec![(UUID.to_string(), Some(at(48_000, 24)), settings)]
         );
         // the same choice again changes nothing
-        caps.set_limit(UUID, Some(at(96_000, 24)));
+        caps.set_playback(UUID, Playback::Direct);
         assert!(caps.take_changed().is_empty());
-        // a renderer that then refuses more is found out as before
-        assert_eq!(caps.learn_cap(UUID, at(48_000, 24)), at(48_000, 24));
     }
 
     #[test]
@@ -250,26 +299,15 @@ mod tests {
         assert_eq!(lower, OutputFormat::LADDER[3]);
         assert_eq!(
             caps.take_changed(),
-            vec![(UUID.to_string(), Some(OutputFormat::LADDER[3]), true)]
+            vec![(
+                UUID.to_string(),
+                Some(OutputFormat::LADDER[3]),
+                SpeakerSettings::default()
+            )]
         );
         assert!(caps.take_changed().is_empty());
         assert_eq!(below(OutputFormat::HI_RES), Some(OutputFormat::LADDER[1]));
         assert_eq!(below(OutputFormat::LADDER[4]), None);
-    }
-
-    #[test]
-    fn a_renderer_that_refused_an_https_address_is_not_asked_again_and_it_is_kept() {
-        let caps = FormatCaps::new();
-        assert!(caps.takes_https(UUID));
-        caps.learn_no_https(UUID);
-        assert!(!caps.takes_https(UUID));
-        // the format found later does not bring it back
-        caps.learn_cap(UUID, OutputFormat::LADDER[3]);
-        assert!(!caps.takes_https(UUID));
-        assert_eq!(
-            caps.take_changed(),
-            vec![(UUID.to_string(), Some(OutputFormat::LADDER[3]), false)]
-        );
     }
 
     #[test]
@@ -285,22 +323,18 @@ mod tests {
     #[test]
     fn what_the_file_says_is_known_from_the_start() {
         let caps = FormatCaps::new();
-        caps.seed([(UUID.to_string(), Some(OutputFormat::LADDER[3]), false)]);
+        let settings = SpeakerSettings {
+            playback: Playback::Direct,
+            quality: Quality::Auto,
+        };
+        caps.seed([Entry {
+            uuid: UUID,
+            cap: Some(OutputFormat::LADDER[3]),
+            settings,
+        }]);
         assert_eq!(caps.limit(UUID), Some(OutputFormat::LADDER[3]));
-        assert!(!caps.takes_https(UUID));
+        assert_eq!(caps.settings(UUID), settings);
         // what was read is not written back
         assert!(caps.take_changed().is_empty());
-    }
-
-    #[test]
-    fn the_format_steps_down_only_where_it_changes_what_is_sent() {
-        let hi = OutputFormat::HI_RES;
-        // from 24/192: 24/96 is next
-        assert_eq!(lower_step(0, hi), Some(1));
-        // a 16-bit/44.1 station has nothing below it
-        assert_eq!(lower_step(0, OutputFormat::LADDER[4]), None);
-        // a 16-bit/48 station does not change at 24/48, but at 44.1 kHz
-        assert_eq!(lower_step(0, OutputFormat::LADDER[3]), Some(4));
-        assert_eq!(lower_step(4, OutputFormat::LADDER[4]), None);
     }
 }

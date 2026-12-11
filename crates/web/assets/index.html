@@ -100,9 +100,16 @@
   </div>
   <div class="scrim over" id="ceiling-scrim" hidden></div>
   <div class="sheet" id="ceiling" role="dialog" aria-labelledby="ceiling-title" hidden>
-    <div class="sheet-head"><h2 id="ceiling-title">Ceiling</h2><button type="button" class="btn-frost sm" id="ceiling-close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button></div>
-    <p class="sheet-note" id="ceiling-note"></p>
-    <div class="chips" id="ceiling-chips"></div>
+    <div class="sheet-head"><h2 id="ceiling-title">Speaker settings</h2><button type="button" class="btn-frost sm" id="ceiling-close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button></div>
+    <h3>Playback</h3>
+    <div class="chips" id="playback-chips"></div>
+    <p class="sheet-note" id="playback-note"></p>
+    <div id="quality-part">
+      <h3>Quality</h3>
+      <div class="chips" id="ceiling-chips"></div>
+      <p class="sheet-note" id="ceiling-note"></p>
+      <button type="button" class="pill-btn" id="forget-format" hidden></button>
+    </div>
   </div>
 
   <main class="main">

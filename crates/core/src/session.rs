@@ -31,7 +31,8 @@ use std::time::{Duration, Instant};
 
 use tokio::task::JoinHandle;
 
-use crate::formats::{FormatCaps, below, lower_step, step_for};
+use crate::budget::Budget;
+use crate::formats::{FormatCaps, Quality, below, step_for};
 use crate::playlist::Station;
 use crate::renderer::{PlayError, Renderer};
 use crate::stream::StreamError;
@@ -41,7 +42,8 @@ use crate::stream::pcm::OutputFormat;
 use crate::stream::probe::Container;
 use crate::stream::tags::TrackInfo;
 use crate::stream::wavrelay::{Cut, Meter, PcmRelay, RelayOptions, Spliced};
-use crate::upnp::{AudioInfo, AvTransport, ControlError, PlayTiming, StreamMeta, TransportState};
+use crate::upnp::attempt::{Failure, attempt_with_retry};
+use crate::upnp::{AudioInfo, AvTransport, ControlError, StreamMeta, TransportState};
 
 /// The audio between the station and the listener: what waits to be sent, and what the renderer
 /// holds (the lag, though never more than was sent on this connection).
@@ -91,20 +93,15 @@ pub struct PcmOptions {
     pub relay: RelayOptions,
     /// How the renderer is told about a new station.
     pub handoff: HandoffMode,
-    /// Whether a station that the renderer can play as it is (it lists the container of the
-    /// stream) is simply given to it: the renderer fetches the stream itself, and this computer
-    /// does nothing for it. Everything else goes through this computer.
-    pub direct: bool,
 }
 
 impl Default for PcmOptions {
     fn default() -> PcmOptions {
         PcmOptions {
-            prefill: Duration::from_secs(5),
-            load_limit: Duration::from_secs(15),
+            prefill: Duration::from_secs(2),
+            load_limit: Duration::from_secs(10),
             relay: RelayOptions::default(),
             handoff: HandoffMode::default(),
-            direct: true,
         }
     }
 }
@@ -277,28 +274,9 @@ pub(crate) fn takes_wav(sink: &[String]) -> bool {
 }
 
 impl Renderer {
-    /// Whether the renderer plays this station's stream as it is: the playlist says what the
-    /// stream is, and the renderer lists a type for it. A station whose container is not known
-    /// is not played directly.
-    pub async fn plays_directly(&self, station: &Station, caps: &FormatCaps) -> bool {
-        let container = Container::from_label(station.container.as_deref().unwrap_or(""));
-        if container == Container::Unknown {
-            return false;
-        }
-        // a renderer that has refused an https address is not asked again
-        if station.url.starts_with("https:") && !caps.takes_https(&self.uuid) {
-            return false;
-        }
-        let sink = self.supported_types().await;
-        container
-            .mime_types()
-            .iter()
-            .any(|mime| sink.iter().any(|m| m == mime))
-    }
-
     /// Gives the renderer the station's own address, with its name and logo, and plays it. The
     /// renderer fetches the stream itself.
-    pub async fn play_direct(&self, station: &Station, caps: &FormatCaps) -> Result<(), PlayError> {
+    pub async fn play_direct(&self, station: &Station, budget: Budget) -> Result<(), PlayError> {
         let container = Container::from_label(station.container.as_deref().unwrap_or(""));
         let meta = StreamMeta {
             station: &station.name,
@@ -307,22 +285,9 @@ impl Renderer {
             track: None,
             audio: None,
         };
-        // a renderer that is still stuck on an earlier stream would refuse this one as busy
-        self.transport.release().await;
-        let played = self
-            .transport
-            .play_stream_meta(&station.url, &meta, PlayTiming::default())
-            .await;
-        if let Err(error) = played {
-            // 716: the renderer has no such resource: it cannot open an https address
-            if station.url.starts_with("https:")
-                && matches!(error, ControlError::Fault { code: 716, .. })
-            {
-                tracing::debug!("session: the renderer does not play an https address itself");
-                caps.learn_no_https(&self.uuid);
-            }
-            return Err(error.into());
-        }
+        self.transport
+            .start_stream(&station.url, &meta, None, budget)
+            .await?;
         Ok(())
     }
 
@@ -351,59 +316,77 @@ impl Renderer {
 
     /// Plays `station` on this renderer through a new session. `on_loading` is called with the
     /// station's buffer as soon as it exists, so that the caller can show how it fills.
+    ///
+    /// The best format the renderer is known to take is tried first. A renderer that takes the
+    /// stream and does not play it is given 16-bit/44.1 kHz, once, when there is time left; that
+    /// format is remembered only if it plays.
     pub async fn start_pcm(
         &self,
         station: &Station,
         options: &PcmOptions,
         caps: &FormatCaps,
+        budget: Budget,
         on_loading: &(dyn Fn(Arc<Live>) + Sync),
     ) -> Result<PcmSession, PlayError> {
         let (options, mime, address) = self.prepare(options).await?;
         let options = &options;
-        // What a renderer takes is not in its list of types, so it is found out: the best format
-        // is tried first, and when the renderer does not start it, the next one down. What worked
-        // is remembered for this renderer.
-        // a renderer that is still stuck on an earlier stream would refuse this one as busy
-        self.transport.release().await;
-        let mut step = step_for(caps.limit(&self.uuid));
+        let quality = caps.settings(&self.uuid).quality;
+        // a fixed quality is sent as it is, and never lowered
+        let mut max_format = match quality {
+            Quality::Fixed(format) => format,
+            Quality::Auto => OutputFormat::LADDER[step_for(caps.limit(&self.uuid))],
+        };
+        let mut lowered = false;
         loop {
-            let max_format = OutputFormat::LADDER[step];
-            // A station is sent in its own format, because each connection has a header of its
-            // own; without hand-offs the stream is one connection, and has one format.
-            let live = load(station, options, max_format, on_loading).await?;
-            // what the renderer is told about the station, and its first song when it is known
-            let format = live.format().unwrap_or(max_format);
-            let named = Named::of(station, options.handoff, format, mime);
-            // a song is told only when the renderer is told each new one: it would stay on the
-            // screen of the renderer for the whole station
-            let song = if options.handoff == HandoffMode::Gapless {
-                live.wait_for_track(FIRST_SONG_WAIT).await
-            } else {
-                None
-            };
-            let lower = lower_step(step, format);
-            let timing = PlayTiming {
-                // a step that has a lower one behind it is not asked as long
-                attempts: if lower.is_some() {
-                    2
+            // The relay serves the stream at once, and the station fills behind it: the renderer
+            // gets silence until the buffer holds the prefill. The header has to name a format
+            // before the station is decoded, so it is the one the playlist recorded for the
+            // station, up to what the renderer takes; the station is converted to it.
+            let format = first_format(station, max_format);
+            let live = Arc::new(Live::start(
+                &station.url,
+                if options.handoff == HandoffMode::Off {
+                    LiveConfig::new(max_format, options.prefill)
                 } else {
-                    PlayTiming::default().attempts
+                    LiveConfig::new(format, options.prefill)
                 },
-                ..PlayTiming::default()
+            ));
+            on_loading(Arc::clone(&live));
+            let format = live.format().unwrap_or(format);
+            // the song is not known yet: the renderer is told it at the next song
+            let named = Named::of(station, options.handoff, format, mime);
+            let mut relay_options = options.relay;
+            relay_options.silence_first = true;
+            let relay = Arc::new(PcmRelay::start(address, Arc::clone(&live), relay_options).await?);
+            let meta = named.meta(None);
+            let attempt = attempt_with_retry(
+                &self.transport,
+                relay.url(),
+                &meta,
+                Some(relay.meter()),
+                budget,
+                2,
+            );
+            let fill = live.wait_until_ready(budget.cap(options.load_limit));
+            let played = match start_while_filling(attempt, fill).await {
+                Some(played) => played,
+                None => {
+                    // the station did not fill in time: it is down
+                    self.transport.stop_in_background();
+                    return Err(StreamError::Timeout.into());
+                }
             };
-            let relay = Arc::new(PcmRelay::start(address, live, options.relay).await?);
-            let played = self
-                .transport
-                .play_stream_meta(relay.url(), &named.meta(song.as_ref()), timing)
-                .await;
-            match (played, lower) {
-                (Ok(()), _) => {
+            match self.transport.stop_after(played) {
+                Ok(()) => {
+                    if lowered {
+                        caps.learn_cap(&self.uuid, max_format);
+                    }
                     return Ok(PcmSession::new(
                         relay,
                         self.transport.clone(),
                         *options,
                         named,
-                        song,
+                        None,
                         max_format,
                         Learning {
                             uuid: self.uuid.clone(),
@@ -411,14 +394,17 @@ impl Renderer {
                         },
                     ));
                 }
-                (Err(error), Some(next)) => {
-                    tracing::debug!(%error, from = %format.label(), "player: the renderer would not play this format: trying a lower one");
+                Err(Failure::Refused)
+                    if quality == Quality::Auto
+                        && max_format != OutputFormat::SAFE
+                        && budget.room_for_an_attempt() =>
+                {
+                    tracing::debug!(from = %format.label(), "player: the renderer would not play this format: trying 16-bit/44.1 kHz");
                     drop(relay);
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                    caps.learn_cap(&self.uuid, OutputFormat::LADDER[next]);
-                    step = next;
+                    max_format = OutputFormat::SAFE;
+                    lowered = true;
                 }
-                (Err(error), None) => return Err(error.into()),
+                Err(failure) => return Err(ControlError::from(failure).into()),
             }
         }
     }
@@ -704,7 +690,12 @@ impl PcmSession {
         *lock(&self.told.started_at) = self.relay.timeline();
         let started = self
             .transport
-            .play_stream_meta(&url, &named.meta(None), PlayTiming::default())
+            .start_stream(
+                &url,
+                &named.meta(None),
+                Some(self.relay.meter()),
+                Budget::start(),
+            )
             .await;
         if let Err(error) = started {
             self.relay.cancel_handoff();
@@ -794,10 +785,11 @@ impl PcmSession {
         let named = lock(&self.told.named).clone();
         let song = lock(&self.told.song).clone();
         self.transport
-            .play_stream_meta(
+            .start_stream(
                 &self.relay.fresh_url(),
                 &named.meta(song.as_ref()),
-                PlayTiming::default(),
+                Some(self.relay.meter()),
+                Budget::start(),
             )
             .await
     }
@@ -819,27 +811,41 @@ impl Drop for PcmSession {
     }
 }
 
-/// Starts reading a station, and waits until its buffer is full enough. `on_loading` gets the
-/// buffer at once.
-async fn load(
-    station: &Station,
-    options: &PcmOptions,
-    max_format: OutputFormat,
-    on_loading: &(dyn Fn(Arc<Live>) + Sync),
-) -> Result<Arc<Live>, PlayError> {
-    // A station is sent in its own format, because each connection has a header of its own;
-    // without hand-offs the stream is one connection, and has one format.
-    let config = if options.handoff == HandoffMode::Off {
-        LiveConfig::new(max_format, options.prefill)
-    } else {
-        LiveConfig::native(max_format, options.prefill)
-    };
-    let live = Arc::new(Live::start(&station.url, config));
-    on_loading(Arc::clone(&live));
-    if !live.wait_until_ready(options.load_limit).await {
-        return Err(StreamError::Timeout.into());
+/// The format of a stream's first connection: what the playlist recorded for the station, up to
+/// `max`. A station with no recorded quality is taken as CD quality.
+fn first_format(station: &Station, max: OutputFormat) -> OutputFormat {
+    OutputFormat::native(
+        station.sample_rate().unwrap_or(44_100),
+        station.bit_depth(),
+        max,
+    )
+}
+
+/// Runs the start on the renderer and the station's fill side by side. The start ends the
+/// moment it has played; but the station must have filled as well, and a station that has not
+/// when its time is up is down: `None`. A station that fills while the renderer is still
+/// starting is waited for no more.
+async fn start_while_filling<T>(
+    attempt: impl std::future::Future<Output = T>,
+    fill: impl std::future::Future<Output = bool>,
+) -> Option<T> {
+    tokio::pin!(attempt, fill);
+    let mut filled = false;
+    let mut played = None;
+    loop {
+        tokio::select! {
+            ok = &mut fill, if !filled => {
+                if !ok {
+                    return None;
+                }
+                filled = true;
+            }
+            result = &mut attempt, if played.is_none() => played = Some(result),
+        }
+        if filled && played.is_some() {
+            return played;
+        }
     }
-    Ok(live)
 }
 
 #[cfg(test)]

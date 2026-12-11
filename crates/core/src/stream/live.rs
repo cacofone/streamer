@@ -247,14 +247,18 @@ impl Live {
         self.fifo.wake();
     }
 
+    /// Whether the buffer is ready now: full enough, or released with something in it.
+    pub(crate) fn is_ready(&self) -> bool {
+        self.fifo.buffered() >= self.config.prefill
+            || (self.released.load(Ordering::SeqCst) && !self.fifo.is_empty())
+    }
+
     /// Waits until the buffer is ready (full enough, or released), or `limit` has passed. Says
     /// whether it is ready. A released buffer with nothing in it waits for the first audio.
     pub(crate) async fn wait_until_ready(&self, limit: Duration) -> bool {
         let ready = async {
             loop {
-                if self.fifo.buffered() >= self.config.prefill
-                    || (self.released.load(Ordering::SeqCst) && !self.fifo.is_empty())
-                {
+                if self.is_ready() {
                     return;
                 }
                 self.fifo.wait_for_change().await;

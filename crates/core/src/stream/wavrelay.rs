@@ -64,6 +64,10 @@ pub struct RelayOptions {
     pub silence_after: Duration,
     /// How long a new connection waits for the buffer to fill before it starts anyway.
     pub ready_limit: Duration,
+    /// Whether a new connection is served at once, without waiting for the buffer: it is sent
+    /// silence until the station has filled the buffer, and then the station, in the same
+    /// stream. The renderer loads and starts while the station is filling.
+    pub silence_first: bool,
     /// The MIME type the stream is served as: `audio/wav`, or `audio/x-wav` for a renderer that
     /// lists only that one (some televisions).
     pub mime: &'static str,
@@ -75,6 +79,7 @@ impl Default for RelayOptions {
             port: DEFAULT_PORT,
             silence_after: Duration::from_secs(2),
             ready_limit: Duration::from_secs(15),
+            silence_first: false,
             mime: "audio/wav",
         }
     }

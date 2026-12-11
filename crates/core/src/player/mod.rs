@@ -215,13 +215,12 @@ impl Player {
         self,
         formats: std::collections::BTreeMap<String, crate::config::SavedFormat>,
     ) -> Player {
-        self.format_caps.seed(formats.into_iter().map(|(uuid, f)| {
-            let cap = match (f.rate, f.bits) {
-                (Some(rate), Some(bits)) => Some(crate::stream::pcm::OutputFormat { rate, bits }),
-                _ => None,
-            };
-            (uuid, cap, f.https)
-        }));
+        self.format_caps
+            .seed(formats.iter().map(|(uuid, f)| crate::formats::Entry {
+                uuid,
+                cap: f.cap(),
+                settings: f.settings(),
+            }));
         self
     }
 
@@ -238,16 +237,35 @@ impl Player {
             .and_then(|r| self.format_caps.limit(&r.uuid))
     }
 
-    /// Sets the best format that is sent to the renderer with this index, from the next station
-    /// that is started on: `None` is the best there is (a renderer that does not take it is
-    /// found out as before). The file is told when the player saves.
-    pub fn set_format_limit(
-        &mut self,
-        index: usize,
-        limit: Option<crate::stream::pcm::OutputFormat>,
-    ) {
+    /// What was chosen for the renderer with this index: how it is played to, and the quality.
+    pub fn speaker_settings(&self, index: usize) -> crate::formats::SpeakerSettings {
+        self.renderers
+            .get(index)
+            .map(|r| self.format_caps.settings(&r.uuid))
+            .unwrap_or_default()
+    }
+
+    /// Chooses how the renderer with this index is played to, from the next station that is
+    /// started on. The file is told when the player saves.
+    pub fn set_playback(&mut self, index: usize, playback: crate::formats::Playback) {
         if let Some(renderer) = self.renderers.get(index) {
-            self.format_caps.set_limit(&renderer.uuid, limit);
+            self.format_caps.set_playback(&renderer.uuid, playback);
+        }
+    }
+
+    /// Chooses the quality that is sent to the renderer with this index, from the next station
+    /// that is started on. The file is told when the player saves.
+    pub fn set_quality(&mut self, index: usize, quality: crate::formats::Quality) {
+        if let Some(renderer) = self.renderers.get(index) {
+            self.format_caps.set_quality(&renderer.uuid, quality);
+        }
+    }
+
+    /// Forgets the format that was found for the renderer with this index: the best format is
+    /// tried again, and the limit found out again.
+    pub fn forget_format_limit(&mut self, index: usize) {
+        if let Some(renderer) = self.renderers.get(index) {
+            self.format_caps.forget_limit(&renderer.uuid);
         }
     }
 
@@ -642,12 +660,8 @@ impl Player {
         let Some(path) = self.config_path.clone() else {
             return;
         };
-        for (uuid, format, https) in self.format_caps.take_changed() {
-            let saved = crate::config::SavedFormat {
-                rate: format.map(|f| f.rate),
-                bits: format.map(|f| f.bits),
-                https,
-            };
+        for (uuid, format, settings) in self.format_caps.take_changed() {
+            let saved = crate::config::SavedFormat::of(format, settings);
             if let Err(error) = crate::config::save_format(&path, &uuid, &saved) {
                 tracing::debug!(%error, "the configuration could not be written");
                 self.emit(Event::SaveFailed {

@@ -187,7 +187,6 @@ fn quick() -> PcmOptions {
             ..Default::default()
         },
         handoff: HandoffMode::Gapless,
-        direct: true,
     }
 }
 
@@ -209,143 +208,6 @@ async fn a_stream_that_is_not_in_the_playlist_is_reloaded_from_what_the_renderer
             .unwrap()
             .contains(&"SetAVTransportURI".to_string())
     );
-}
-
-#[tokio::test]
-async fn a_start_that_works_the_first_time_is_not_repeated() {
-    let tries = std::sync::atomic::AtomicU32::new(0);
-    let started = std::time::Instant::now();
-    let result: Result<&str, String> = super::retried(
-        3,
-        Duration::from_millis(300),
-        |_: &String| true,
-        |_, _| {},
-        || {
-            tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            async { Ok("playing") }
-        },
-    )
-    .await;
-    assert_eq!(result, Ok("playing"));
-    assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 1);
-    assert!(
-        started.elapsed() < Duration::from_millis(200),
-        "no waiting after a success"
-    );
-}
-
-#[tokio::test]
-async fn a_start_that_fails_is_tried_again_after_a_wait_until_it_works() {
-    // the renderer was asleep: the first two tries fail, the third works
-    let tries = std::sync::atomic::AtomicU32::new(0);
-    let started = std::time::Instant::now();
-    let result: Result<u32, String> = super::retried(
-        3,
-        Duration::from_millis(60),
-        |_: &String| true,
-        |_, _| {},
-        || {
-            let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-            async move {
-                if n < 3 {
-                    Err(format!("not ready ({n})"))
-                } else {
-                    Ok(n)
-                }
-            }
-        },
-    )
-    .await;
-    assert_eq!(result, Ok(3));
-    assert!(
-        started.elapsed() >= Duration::from_millis(120),
-        "it waited after each of the two failures: {:?}",
-        started.elapsed()
-    );
-}
-
-#[tokio::test]
-async fn a_start_that_never_works_gives_up_after_the_tries_with_the_last_error() {
-    let tries = std::sync::atomic::AtomicU32::new(0);
-    let result: Result<(), String> = super::retried(
-        3,
-        Duration::from_millis(5),
-        |_: &String| true,
-        |_, _| {},
-        || {
-            let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-            async move { Err(format!("failure {n}")) }
-        },
-    )
-    .await;
-    assert_eq!(result, Err("failure 3".to_string()));
-    assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 3);
-}
-
-#[tokio::test]
-async fn only_the_failures_that_are_accepted_are_tried_again_and_each_retry_is_announced() {
-    // a failure that is not "stayed stopped" (the station is down, say) is reported at once
-    let tries = std::sync::atomic::AtomicU32::new(0);
-    let told = std::sync::atomic::AtomicU32::new(0);
-    let result: Result<(), String> = super::retried(
-        2,
-        Duration::from_millis(5),
-        |e: &String| e == "stayed stopped",
-        |_, _| {
-            told.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        },
-        || {
-            tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            async { Err("the station is down".to_string()) }
-        },
-    )
-    .await;
-    assert_eq!(result, Err("the station is down".to_string()));
-    assert_eq!(
-        tries.load(std::sync::atomic::Ordering::SeqCst),
-        1,
-        "not repeated"
-    );
-    assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 0);
-
-    // one that is accepted is tried again once, and the player is told before the wait
-    let tries = std::sync::atomic::AtomicU32::new(0);
-    let told = std::sync::atomic::AtomicU32::new(0);
-    let result: Result<u32, String> = super::retried(
-        2,
-        Duration::from_millis(5),
-        |e: &String| e == "stayed stopped",
-        |_, _| {
-            told.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        },
-        || {
-            let n = tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-            async move {
-                if n == 1 {
-                    Err("stayed stopped".to_string())
-                } else {
-                    Ok(n)
-                }
-            }
-        },
-    )
-    .await;
-    assert_eq!(result, Ok(2));
-    assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 1);
-}
-
-#[test]
-fn only_a_renderer_that_took_the_stream_and_stayed_stopped_counts_as_not_ready() {
-    use crate::upnp::ControlError;
-    assert!(super::renderer_stayed_stopped(
-        &renderer::PlayError::Control(ControlError::DidNotStart)
-    ));
-    assert!(!super::renderer_stayed_stopped(
-        &renderer::PlayError::Unsupported("no".to_string())
-    ));
-    assert!(!super::renderer_stayed_stopped(
-        &renderer::PlayError::Stream(crate::stream::StreamError::Timeout)
-    ));
 }
 
 #[tokio::test]
@@ -422,7 +284,8 @@ async fn a_station_tells_about_its_buffer_the_moment_it_starts_loading() {
 }
 
 #[tokio::test]
-async fn a_station_that_cannot_be_reached_does_not_touch_the_renderer_that_plays() {
+async fn a_station_that_is_down_is_given_to_the_renderer_with_silence_and_the_renderer_is_stopped()
+{
     let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
     let (events, _received) = tokio::sync::mpsc::unbounded_channel();
     let msg = super::execute(
@@ -445,13 +308,20 @@ async fn a_station_that_cannot_be_reached_does_not_touch_the_renderer_that_plays
         ),
         "{msg:?}"
     );
+    // the stream is served at once, so that the renderer starts while the station fills; a
+    // station that does not fill ends the start, and the renderer is stopped
+    let position = |name: &str| actions.lock().unwrap().iter().rposition(|a| a == name);
+    assert!(position("SetAVTransportURI").is_some());
+    for _ in 0..20 {
+        if position("Stop") > position("SetAVTransportURI") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     assert!(
-        !actions
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|a| a == "SetAVTransportURI"),
-        "the renderer was not told about the station"
+        position("Stop") > position("SetAVTransportURI"),
+        "the renderer is stopped after the failed start: {:?}",
+        actions.lock().unwrap()
     );
 }
 
@@ -641,8 +511,8 @@ async fn a_switch_tells_the_renderer_the_next_address_of_the_same_stream() {
     assert!(first_meta.contains("/stream.wav</res>"), "{first_meta}");
     assert_eq!(
         count("SetNextAVTransportURI"),
-        1,
-        "and the next one for the new station: {actions:?}"
+        2,
+        "the clearing at the start, and the next one for the new station: {actions:?}"
     );
     // the renderer was told the station and its logo, not a name of our own
     let told = actions
@@ -699,7 +569,8 @@ async fn a_switch_starts_the_new_station_afresh_so_the_renderer_shows_everything
     let actions = actions.lock().unwrap();
     let count = |name: &str| actions.iter().filter(|a| a.as_str() == name).count();
     assert_eq!(count("SetAVTransportURI"), 2, "a start for each station");
-    assert_eq!(count("SetNextAVTransportURI"), 0, "and no next stream");
+    // each start clears what an earlier stream left; none sets a next stream
+    assert_eq!(count("SetNextAVTransportURI"), 2, "and no next stream");
     let uris: Vec<_> = actions.iter().filter(|a| a.starts_with("uri=")).collect();
     assert!(
         uris[1].contains("/stream.wav?start="),
@@ -714,8 +585,10 @@ async fn a_switch_starts_the_new_station_afresh_so_the_renderer_shows_everything
 }
 
 #[tokio::test]
-async fn a_station_the_renderer_plays_as_it_is_is_given_to_it_without_a_stream_of_ours() {
+async fn a_speaker_set_to_direct_is_given_the_station_without_a_stream_of_ours() {
     let (renderer, actions) = fake_renderer("http://127.0.0.1:1/x.flac").await;
+    let caps = FormatCaps::new();
+    caps.set_playback(&renderer.uuid, crate::formats::Playback::Direct);
     let (events, mut received) = tokio::sync::mpsc::unbounded_channel();
     // plain FLAC: the fake renderer lists audio/flac
     let mut station = served_station().await;
@@ -726,7 +599,7 @@ async fn a_station_the_renderer_plays_as_it_is_is_given_to_it_without_a_stream_o
         &[],
         Control { session: None },
         quick(),
-        &FormatCaps::new(),
+        &caps,
         &events,
     )
     .await;
@@ -743,7 +616,7 @@ async fn a_station_the_renderer_plays_as_it_is_is_given_to_it_without_a_stream_o
 }
 
 #[tokio::test]
-async fn without_direct_a_station_the_renderer_plays_itself_still_goes_through_this_computer() {
+async fn by_default_a_station_the_renderer_plays_itself_goes_through_this_computer() {
     let (renderer, _) = fake_renderer("http://127.0.0.1:1/x.flac").await;
     let (events, _received) = tokio::sync::mpsc::unbounded_channel();
     let mut station = served_station().await;
@@ -753,10 +626,7 @@ async fn without_direct_a_station_the_renderer_plays_itself_still_goes_through_t
         renderer,
         &[],
         Control { session: None },
-        PcmOptions {
-            direct: false,
-            ..quick()
-        },
+        quick(),
         &FormatCaps::new(),
         &events,
     )

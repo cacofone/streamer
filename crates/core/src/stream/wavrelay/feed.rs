@@ -59,7 +59,9 @@ async fn begin(shared: &Shared, continuing: bool) -> (Arc<Live>, u64) {
         if shared.started.swap(generation, Ordering::SeqCst) == generation {
             live.fifo().clear();
         }
-        live.wait_until_ready(shared.options.ready_limit).await;
+        if !shared.options.silence_first {
+            live.wait_until_ready(shared.options.ready_limit).await;
+        }
     }
     (live, generation)
 }
@@ -129,7 +131,25 @@ pub(super) async fn stream(
         .await
         .map_err(|e| StreamError::Io(e.kind().to_string()))?;
     let mut starved = Duration::ZERO;
+    // A connection that was served at once is sent silence until the station has filled the
+    // buffer: first a good lead, so that the renderer can start, then in real time.
+    let mut filling = shared.options.silence_first && !continuing;
+    let mut lead = Duration::from_secs(2);
     loop {
+        if filling && live.is_ready() {
+            filling = false;
+        }
+        if filling && shared.generation.load(Ordering::SeqCst) == generation {
+            let bytes = format.silence(lead);
+            lead = Duration::from_millis(250);
+            let frames = out.write(socket, &bytes).await?;
+            shared.silent.fetch_add(frames, Ordering::SeqCst);
+            tokio::select! {
+                () = tokio::time::sleep(POLL) => {}
+                () = peer_closed(socket) => return Ok(()),
+            }
+            continue;
+        }
         if shared.generation.load(Ordering::SeqCst) != generation {
             match switch(socket, shared, format).await {
                 Switched::End => return Ok(()),

@@ -13,6 +13,7 @@
 //! URLs are resolved by [`url::resolve`], which keeps every URL on the host of the location (see the
 //! module docs of [`url`] for the policy).
 
+pub(crate) mod attempt;
 pub mod control;
 pub mod error;
 pub mod fetch;
@@ -21,11 +22,11 @@ pub mod parse;
 pub mod state;
 pub mod types;
 pub mod url;
+pub(crate) mod wait;
 
 pub use control::{AudioInfo, PlaybackStatus};
 pub use control::{
-    AvTransport, ConnectionManager, ControlError, PlayTiming, RenderingControl, StreamMeta,
-    VolumeChange,
+    AvTransport, ConnectionManager, ControlError, RenderingControl, StreamMeta, VolumeChange,
 };
 pub use error::DescriptionError;
 pub use fetch::{DescriptionClient, FetchConfig};

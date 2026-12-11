@@ -4,9 +4,8 @@
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use streamer_core::upnp::{AvTransport, ControlError, PlayTiming, Service, ServiceKind};
+use streamer_core::upnp::{AvTransport, ControlError, Service, ServiceKind};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -173,19 +172,9 @@ fn answer(sim: &Mutex<Sim>, action: &str) -> String {
     http("200 OK", &envelope("<u:Response xmlns:u=\"x\"/>"))
 }
 
-fn quick() -> PlayTiming {
-    PlayTiming {
-        poll: Duration::from_millis(10),
-        load_timeout: Duration::from_millis(500),
-        start_timeout: Duration::from_millis(400),
-        stalled_after: Duration::from_millis(50),
-        attempts: 3,
-    }
-}
-
 async fn play(transport: &AvTransport) -> Result<(), ControlError> {
     transport
-        .play_stream_with("http://example.org/s", "Station", None, quick())
+        .play_stream("http://example.org/s", "Station", None)
         .await
 }
 
@@ -211,22 +200,6 @@ async fn play_waits_until_the_stream_is_loaded() {
 }
 
 #[tokio::test]
-async fn a_busy_renderer_is_asked_again() {
-    // loading takes longer than the wait for it, so the first Play is refused with 701
-    let (transport, sim) = renderer(Quirk::RefusesPlayWhileLoading, 40).await;
-    let timing = PlayTiming {
-        load_timeout: Duration::from_millis(30),
-        attempts: 50,
-        ..quick()
-    };
-    transport
-        .play_stream_with("http://example.org/s", "S", None, timing)
-        .await
-        .unwrap();
-    assert!(sim.lock().unwrap().plays > 1);
-}
-
-#[tokio::test]
 async fn an_ignored_play_is_sent_again() {
     let (transport, sim) = renderer(Quirk::IgnoresFirstPlay, 1).await;
     play(&transport).await.unwrap();
@@ -238,7 +211,7 @@ async fn an_ignored_play_is_sent_again() {
 #[tokio::test]
 async fn a_renderer_that_never_plays_is_an_error() {
     let (transport, sim) = renderer(Quirk::NeverPlays, 1).await;
-    assert_eq!(play(&transport).await, Err(ControlError::DidNotStart));
+    assert_eq!(play(&transport).await, Err(ControlError::Refused));
     assert_eq!(sim.lock().unwrap().plays, 3, "Play was sent three times");
 }
 
@@ -266,7 +239,7 @@ async fn the_next_track_is_set_without_touching_the_one_that_plays() {
         .await
         .unwrap();
     let sim = sim.lock().unwrap();
-    assert_eq!(sim.next_uris, 1);
+    assert_eq!(sim.next_uris, 2, "one clearing at the start, and this one");
     assert_eq!(sim.set_uris, 1, "the current track was not set again");
     assert_eq!(sim.state, "PLAYING", "and it goes on playing");
 }

@@ -17,7 +17,7 @@
 /* the choices stand in three columns of the same width, whatever they say */
 .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
 .chips .chip { justify-content: center; flex-wrap: wrap; gap: 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); text-align: center; line-height: var(--lh-snug); }
-#ceiling-chips .chip { flex-direction: column; gap: 0; }
+#ceiling-chips .chip, #playback-chips .chip { flex-direction: column; gap: 0; }
 .chip small { color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-sm); }
 .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) var(--tone-2), transparent); }
 .chip[aria-pressed="true"] small { color: inherit; }

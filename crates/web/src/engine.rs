@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use streamer_core::formats::{Playback, Quality};
 use streamer_core::player::{Command, Effects, Event, Player};
 use streamer_core::stream::pcm::OutputFormat;
 use tokio::sync::{mpsc, watch};
@@ -37,7 +38,12 @@ pub(crate) enum Request {
     ChooseRenderer(usize),
     /// Send the renderer with this index at most the format at this step of the ladder
     /// ([`OutputFormat::ladder`]); `None` is the best there is.
-    SetFormatLimit(usize, Option<usize>),
+    /// A speaker's playback: relay or direct.
+    SetPlayback(usize, Playback),
+    /// A speaker's quality: a place on the ladder of formats, or `None` for Auto.
+    SetQuality(usize, Option<usize>),
+    /// Forget the format that was found for a speaker.
+    ForgetFormat(usize),
 }
 
 impl Request {
@@ -56,11 +62,21 @@ impl Request {
             Request::SearchAgain => player.search_again(),
             Request::ListRenderers => player.list_renderers(),
             Request::ChooseRenderer(index) => player.choose_renderer(index),
-            Request::SetFormatLimit(index, step) => {
+            Request::SetPlayback(index, playback) => {
+                player.set_playback(index, playback);
+                Vec::new()
+            }
+            Request::SetQuality(index, step) => {
                 let ladder = OutputFormat::ladder();
-                // the best step is no limit: a renderer that cannot take it is found out as before
-                let limit = step.filter(|&s| s > 0).and_then(|s| ladder.get(s).copied());
-                player.set_format_limit(index, limit);
+                let quality = match step.and_then(|s| ladder.get(s).copied()) {
+                    Some(format) => Quality::Fixed(format),
+                    None => Quality::Auto,
+                };
+                player.set_quality(index, quality);
+                Vec::new()
+            }
+            Request::ForgetFormat(index) => {
+                player.forget_format_limit(index);
                 Vec::new()
             }
         }

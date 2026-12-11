@@ -507,3 +507,40 @@ async fn the_port_is_fixed_unless_it_is_taken() {
         relay.url()
     );
 }
+
+#[tokio::test]
+async fn a_stream_served_at_once_is_silent_until_the_station_has_filled_and_then_the_station() {
+    let first = Arc::new(live());
+    let relay = PcmRelay::start_on(
+        "127.0.0.1".parse().unwrap(),
+        Arc::clone(&first),
+        RelayOptions {
+            silence_first: true,
+            ..options()
+        },
+    )
+    .await
+    .unwrap();
+    let mut socket = connect(&relay).await;
+    // the header comes although the buffer is empty
+    read_head(&mut socket).await;
+    let silence = read_bytes(&mut socket, 960).await;
+    assert!(silence.iter().all(|b| *b == 0), "silence, not the station");
+    // a part of the prefill is not enough: still silence
+    fill(&first, 7, 5).await;
+    let still = read_bytes(&mut socket, 960).await;
+    assert!(still.iter().all(|b| *b == 0));
+    // the prefill is reached: the station follows in the same stream
+    fill(&first, 7, 20).await;
+    let mut heard = false;
+    // the silence that was sent ahead is read first
+    for _ in 0..2000 {
+        let bytes = read_bytes(&mut socket, 960).await;
+        if bytes.contains(&7) {
+            heard = true;
+            break;
+        }
+    }
+    assert!(heard, "the station was never sent");
+    assert_eq!(relay.connections(), 1, "one connection all the way");
+}

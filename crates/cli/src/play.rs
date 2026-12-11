@@ -4,6 +4,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
+use streamer_core::budget::Budget;
 
 use clap::Args;
 use streamer_core::formats::FormatCaps;
@@ -49,10 +50,10 @@ pub(crate) struct PlayArgs {
     #[arg(long, default_value_t = 5, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(0..=60))]
     pub buffer: u64,
 
-    /// Do not hand a station straight to the renderer when it can play it as it is: it is then
-    /// decoded here and sent as WAV, like every other station
+    /// Give the renderer the station's own address, and let it fetch the stream itself, instead
+    /// of sending it through this computer as WAV
     #[arg(long)]
-    pub no_direct: bool,
+    pub direct: bool,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -129,23 +130,22 @@ pub(crate) async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), C
             // the command line keeps nothing between runs: what is found out lives for this one
             let caps = FormatCaps::new();
             // a station that the renderer plays as it is, is given to it
-            if !args.no_direct && renderer.plays_directly(station, &caps).await {
-                match renderer.play_direct(station, &caps).await {
+            if args.direct {
+                match renderer.play_direct(station, Budget::start()).await {
                     Ok(()) => {
                         writeln!(out, "Playing {}", station.name)?;
                         writeln!(out, "Note: the renderer fetches the stream itself.")?;
                         return Ok(());
                     }
                     Err(error) => {
-                        writeln!(
-                            out,
-                            "The renderer would not play it itself ({error}): relaying it"
-                        )?;
+                        return Err(fail(format!(
+                            "the renderer would not play it itself ({error}); leave out --direct to send it through this computer"
+                        )));
                     }
                 }
             }
             let session = renderer
-                .start_pcm(station, &options, &caps, &|_| {})
+                .start_pcm(station, &options, &caps, Budget::start(), &|_| {})
                 .await
                 .map_err(|e| fail(format!("cannot start playback: {e}")))?;
             writeln!(out, "Playing {}", station.name)?;

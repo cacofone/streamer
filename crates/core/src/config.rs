@@ -24,15 +24,18 @@
 //! ```
 //!
 //! The program also writes what it finds out about a renderer, so that the next start does not
-//! have to find it out again: the best format that is sent to it, and whether it plays an
-//! `https` address that it is given (a renderer that does not gets such stations through this
-//! computer). Delete the table of a renderer to find it out again:
+//! have to find it out again: the best format that is sent to it (`rate` and `bits`). Delete
+//! them to find it out again. What a person chose for the speaker is kept there too: `playback`
+//! is `relay` (the default) or `direct`, and `quality_rate` with `quality_bits` fix the format
+//! that is sent, which is then never lowered (without them the quality is Auto):
 //!
 //! ```toml
 //! [formats."ac691ba0-54f7-4f60-8693-4655f9c95309"]
 //! rate = 48000
 //! bits = 16
-//! https = false
+//! playback = "direct"
+//! quality_rate = 96000
+//! quality_bits = 24
 //! ```
 //!
 //! A missing file is an empty configuration. A file that cannot be read as TOML is an error, and
@@ -130,17 +133,13 @@ pub struct SavedStation {
     pub state: SavedState,
 }
 
-fn yes() -> bool {
-    true
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
-fn is_yes(value: &bool) -> bool {
-    *value
-}
-
-/// What a renderer was found to take: the best format that is sent to it, and whether it plays
-/// an `https` address that it is given.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// What a renderer was found to take: the best format that is sent to it; and what a person
+/// chose for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SavedFormat {
     /// Samples per second at most; no limit is known when it is missing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -148,10 +147,57 @@ pub struct SavedFormat {
     /// Bits per sample at most.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bits: Option<u16>,
-    /// Whether the renderer plays an `https` address itself. When it does not, such stations
-    /// are always sent through this computer.
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub https: bool,
+    /// Relay (the default) or direct.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub playback: crate::formats::Playback,
+    /// The fixed format's samples per second; with `quality_bits`. Missing is Auto.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_rate: Option<u32>,
+    /// The fixed format's bits per sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_bits: Option<u16>,
+}
+
+impl SavedFormat {
+    /// What the memory is told at the start.
+    pub(crate) fn cap(&self) -> Option<crate::stream::pcm::OutputFormat> {
+        match (self.rate, self.bits) {
+            (Some(rate), Some(bits)) => Some(crate::stream::pcm::OutputFormat { rate, bits }),
+            _ => None,
+        }
+    }
+
+    /// The choices.
+    pub(crate) fn settings(&self) -> crate::formats::SpeakerSettings {
+        let quality = match (self.quality_rate, self.quality_bits) {
+            (Some(rate), Some(bits)) => {
+                crate::formats::Quality::Fixed(crate::stream::pcm::OutputFormat { rate, bits })
+            }
+            _ => crate::formats::Quality::Auto,
+        };
+        crate::formats::SpeakerSettings {
+            playback: self.playback,
+            quality,
+        }
+    }
+
+    /// What is written for a renderer.
+    pub(crate) fn of(
+        cap: Option<crate::stream::pcm::OutputFormat>,
+        settings: crate::formats::SpeakerSettings,
+    ) -> SavedFormat {
+        let fixed = match settings.quality {
+            crate::formats::Quality::Fixed(format) => Some(format),
+            crate::formats::Quality::Auto => None,
+        };
+        SavedFormat {
+            rate: cap.map(|f| f.rate),
+            bits: cap.map(|f| f.bits),
+            playback: settings.playback,
+            quality_rate: fixed.map(|f| f.rate),
+            quality_bits: fixed.map(|f| f.bits),
+        }
+    }
 }
 
 /// What the configuration file says.
@@ -422,12 +468,15 @@ mod tests {
         let tv = SavedFormat {
             rate: Some(48_000),
             bits: Some(16),
-            https: false,
+            playback: crate::formats::Playback::Direct,
+            ..SavedFormat::default()
         };
         let hifi = SavedFormat {
             rate: Some(96_000),
             bits: Some(24),
-            https: true,
+            quality_rate: Some(96_000),
+            quality_bits: Some(24),
+            ..SavedFormat::default()
         };
         save_format(&path, "tv-uuid", &tv).unwrap();
         save_format(&path, "amp-uuid", &hifi).unwrap();
@@ -440,7 +489,8 @@ mod tests {
         assert_eq!(config.formats["amp-uuid"], hifi);
         let text = std::fs::read_to_string(&path).unwrap();
         // what is the usual is not written
-        assert_eq!(text.matches("https").count(), 1, "{text}");
+        assert_eq!(text.matches("playback").count(), 1, "{text}");
+        assert_eq!(text.matches("quality_rate").count(), 1, "{text}");
     }
 
     #[test]

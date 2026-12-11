@@ -45,6 +45,9 @@ impl OutputFormat {
 
     /// The formats to step down through, best first, for a renderer that cannot take the one
     /// before.
+    /// The format every renderer takes: 16-bit/44.1 kHz.
+    pub(crate) const SAFE: OutputFormat = OutputFormat::LADDER[4];
+
     pub(crate) const LADDER: [OutputFormat; 5] = [
         OutputFormat {
             rate: 192_000,
