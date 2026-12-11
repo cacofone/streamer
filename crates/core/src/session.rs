@@ -327,6 +327,7 @@ impl Renderer {
         caps: &FormatCaps,
         budget: Budget,
         on_loading: &(dyn Fn(Arc<Live>) + Sync),
+        on_lower: &(dyn Fn() + Sync),
     ) -> Result<PcmSession, PlayError> {
         let (options, mime, address) = self.prepare(options).await?;
         let options = &options;
@@ -401,6 +402,7 @@ impl Renderer {
                 {
                     tracing::debug!(from = %format.label(), "player: the renderer would not play this format: trying 16-bit/44.1 kHz");
                     drop(relay);
+                    on_lower();
                     max_format = OutputFormat::SAFE;
                     lowered = true;
                 }

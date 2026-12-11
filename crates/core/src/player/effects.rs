@@ -288,13 +288,25 @@ async fn start_station(
                 station_url: station.url.clone(),
             }),
             Err(error) => Err(renderer::PlayError::Unsupported(format!(
-                "{error}. Try setting this speaker to Relay"
+                "{} is set to Direct, so it was given the station's own address ({}) and had to play it itself, which it could not: {error}. {}Set Playback to Relay in the settings of this speaker",
+                renderer.name,
+                station.url,
+                if station.url.starts_with("https:") {
+                    "Many speakers cannot play an https address. "
+                } else {
+                    ""
+                }
             ))),
         };
     }
     // the buffer of the station is filling from now on, and is shown from now on
     let on_loading = |live| {
         let _ = events.send(Msg::Loading(live));
+    };
+    let on_lower = || {
+        let _ = events.send(Msg::LowerQuality {
+            station: station.name.clone(),
+        });
     };
     match playing {
         Some(session) => {
@@ -309,7 +321,7 @@ async fn start_station(
         }
         None => {
             let session = renderer
-                .start_pcm(station, options, caps, budget, &on_loading)
+                .start_pcm(station, options, caps, budget, &on_loading, &on_lower)
                 .await?;
             Ok(Msg::Playing {
                 station: station.name.clone(),
@@ -317,6 +329,29 @@ async fn start_station(
                 station_url: station.url.clone(),
             })
         }
+    }
+}
+
+/// Why a start failed, in words that say what to do: which side did not answer, and where a
+/// setting of the speaker is the way out.
+fn explain(error: &renderer::PlayError, quality: crate::formats::Quality) -> String {
+    use crate::upnp::ControlError;
+    match error {
+        renderer::PlayError::Stream(crate::stream::StreamError::Timeout) => {
+            "the station did not start in time: it may be down".to_string()
+        }
+        renderer::PlayError::Control(ControlError::Stuck) => {
+            "the renderer did not ask for the stream: it may be asleep or not reachable".to_string()
+        }
+        renderer::PlayError::Control(ControlError::Refused) => match quality {
+            crate::formats::Quality::Fixed(_) => {
+                "the renderer took the stream and would not play it. Set the quality of this speaker to Auto".to_string()
+            }
+            crate::formats::Quality::Auto => {
+                "the renderer took the stream and would not play it, not even at 16-bit/44.1 kHz".to_string()
+            }
+        },
+        other => other.to_string(),
     }
 }
 
@@ -360,7 +395,10 @@ async fn play(
                 wait_until_ready(renderer, AUTOSTART_WAKE).await;
                 done += 1;
             }
-            Err(error) => return failed(Action::Play, &error),
+            Err(error) => {
+                let quality = caps.settings(&renderer.uuid).quality;
+                return failed(Action::Play, &explain(&error, quality));
+            }
         }
     }
 }
@@ -401,7 +439,7 @@ async fn switch(
         },
         Err(e) => Msg::SwitchFailed {
             station: station.name.clone(),
-            failure: SwitchFailure::Renderer(e.to_string()),
+            failure: SwitchFailure::Renderer(explain(&e, caps.settings(&renderer.uuid).quality)),
         },
     }
 }

@@ -32,6 +32,11 @@ pub(crate) fn event_text(event: &Event) -> Option<String> {
         Event::Retrying { station } => {
             format!("{station} did not start: trying again (the renderer may have been asleep)")
         }
+        Event::LowerQuality { station } => {
+            format!(
+                "The renderer would not play {station} at the best quality: trying 16-bit/44.1 kHz"
+            )
+        }
         Event::SwitchFailed { station, failure } => match failure {
             SwitchFailure::Station(error) => {
                 format!("Cannot start {station}: {error}. The station that was playing goes on")

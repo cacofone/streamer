@@ -88,6 +88,13 @@ impl AudioInfo {
 /// DIDL-Lite metadata for a stream: the station, and the song when it is known.
 pub(crate) fn didl_for_stream(stream_url: &str, meta: &StreamMeta<'_>) -> String {
     let mime = meta.mime.map_or_else(|| "*".to_string(), escape);
+    // the relay's stream (the only one that is told its audio) is live: the same value that its
+    // response carries, so that a renderer does not probe it as if it could seek
+    let features = if meta.audio.is_some() {
+        crate::stream::wavrelay::LIVE_FEATURES
+    } else {
+        "*"
+    };
     let audio = meta.audio.map(AudioInfo::attributes).unwrap_or_default();
     // Some renderers show "PCM 24-bit 192 kHz" from this entry, which they
     // add themselves to a stream they start but not to one they are given as the next stream
@@ -128,7 +135,7 @@ xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
 xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\
 <item id=\"0\" parentID=\"-1\" restricted=\"1\">{fields}\
 <upnp:class>object.item.audioItem.audioBroadcast</upnp:class>\
-<res protocolInfo=\"http-get:*:{mime}:*\"{audio}>{}</res>{denon}</item></DIDL-Lite>",
+<res protocolInfo=\"http-get:*:{mime}:{features}\"{audio}>{}</res>{denon}</item></DIDL-Lite>",
         escape(stream_url)
     )
 }

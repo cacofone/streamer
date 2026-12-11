@@ -75,7 +75,7 @@ pub(super) async fn serve(mut socket: TcpStream, shared: &Shared) -> Result<(), 
     }
     // A range request (`bytes=0-`) is answered as a plain one: the stream has no length.
     let headers = format!(
-        "HTTP/1.0 200 OK\r\nContent-Type: {}\r\nCache-Control: no-cache\r\nAccept-Ranges: none\r\ntransferMode.dlna.org: Streaming\r\ncontentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\nConnection: close\r\n\r\n",
+        "HTTP/1.0 200 OK\r\nContent-Type: {}\r\nCache-Control: no-cache\r\nAccept-Ranges: none\r\ntransferMode.dlna.org: Streaming\r\ncontentFeatures.dlna.org: {LIVE_FEATURES}\r\nConnection: close\r\n\r\n",
         shared.options.mime
     );
     match method {

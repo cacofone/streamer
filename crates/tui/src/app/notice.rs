@@ -81,6 +81,11 @@ pub(super) fn event_text(event: &Event) -> String {
         Event::Retrying { station } => {
             format!("{station} did not start: trying again (the renderer may have been asleep)")
         }
+        Event::LowerQuality { station } => {
+            format!(
+                "The renderer would not play {station} at the best quality: trying 16-bit/44.1 kHz"
+            )
+        }
         Event::SwitchFailed { station, failure } => switch_failure_text(failure, station),
         Event::Done(done) => done_text(*done),
         Event::Failed(failure) => failure_text(failure),

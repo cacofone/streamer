@@ -71,6 +71,12 @@ pub enum Event {
         /// The station.
         station: String,
     },
+    /// The renderer would not play the best format: the station is started again at
+    /// 16-bit/44.1 kHz.
+    LowerQuality {
+        /// The station.
+        station: String,
+    },
     /// A station could not be switched to.
     SwitchFailed {
         /// The station that was asked for.

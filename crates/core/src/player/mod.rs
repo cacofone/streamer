@@ -146,6 +146,8 @@ pub struct Player {
     /// The stream the renderer is played to, kept for as long as it plays. Every station goes
     /// through it, so the renderer's own report never says which one is heard.
     session: Option<Arc<PcmSession>>,
+    /// Whether the station that plays was given to the renderer to play by itself (Direct).
+    direct: bool,
     /// What happened, for the front end to show; taken by [`Player::take_events`].
     events: Vec<Event>,
     /// Set when the renderer's state should be read again at once.
@@ -187,6 +189,7 @@ impl Player {
             track: None,
             checking: None,
             session: None,
+            direct: false,
             events: Vec::new(),
             refresh_wanted: false,
             refresh_in_flight: false,

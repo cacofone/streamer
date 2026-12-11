@@ -9,7 +9,7 @@ A simpler way from clicking Play to the renderer playing or refusing. It replace
 
 It also takes over seven measures from other open-source DLNA senders, each marked where it is used; how those programs start playback is in [dlna-senders-findings.md](dlna-senders-findings.md).
 
-Built in part: the budget, `wait_for`, the attempt and the retry rule. The speaker settings (Relay/Direct, quality, in the web page) are built too. Silence first is built, with the first song told at the next song. Not built yet: the live flags and the page messages.
+Built in part: the budget, `wait_for`, the attempt and the retry rule. The speaker settings (Relay/Direct, quality, in the web page) are built too. Silence first is built, with the first song told at the next song. The live-stream flags and the messages for each step and failure are built too; the flags (example 9) still have to be tried on the Marantz and the television, as the open questions say.
 
 ![Proposed play flow](play-flow-proposal.svg)
 

@@ -45,6 +45,12 @@ pub(crate) const DEFAULT_PORT: u16 = 49173;
 /// The path of the stream.
 pub(crate) const STREAM_PATH: &str = "/stream.wav";
 
+/// What the stream says about itself: no seeking; live (it grows at the start and at the end:
+/// `s0` and `sN` increasing), streaming and background transfer, stalling allowed, DLNA 1.5. The
+/// response and the metadata given to the renderer say the same.
+pub(crate) const LIVE_FEATURES: &str =
+    "DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=0d700000000000000000000000000000";
+
 /// How long a renderer that asks for its next stream early is kept waiting for it.
 const NEXT_STREAM_WAIT: Duration = Duration::from_secs(40);
 

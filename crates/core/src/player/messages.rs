@@ -98,6 +98,12 @@ pub enum Msg {
         /// The name of the station.
         station: String,
     },
+    /// The renderer would not play the best format, and the station is started again at
+    /// 16-bit/44.1 kHz.
+    LowerQuality {
+        /// The name of the station.
+        station: String,
+    },
     /// A start behind a station that plays failed: that one plays on.
     SwitchFailed {
         /// The name of the station that was asked for.
@@ -224,13 +230,17 @@ impl Player {
                 station,
                 session,
                 station_url,
-            } => self.apply_started(&station, session, station_url),
+            } => {
+                self.direct = false;
+                self.apply_started(&station, session, station_url)
+            }
             Msg::PlayingDirect {
                 station,
                 station_url,
             } => {
                 // whatever stream of ours there was is not needed any more
                 self.session = None;
+                self.direct = true;
                 self.apply_switched(&station, station_url, "direct")
             }
             Msg::Switched {
@@ -250,6 +260,10 @@ impl Player {
             Msg::Stopped => self.on_stopped(),
             Msg::Retrying { station } => {
                 self.emit(Event::Retrying { station });
+                Vec::new()
+            }
+            Msg::LowerQuality { station } => {
+                self.emit(Event::LowerQuality { station });
                 Vec::new()
             }
             Msg::SwitchFailed { station, failure } => {
@@ -385,7 +399,9 @@ impl Player {
         }
         // a renderer that has stopped is not hidden by what is shown meanwhile; it is told on every
         // read, and a front end that shows it already leaves it as it is
-        if playing.state.is_idle() {
+        // not for a speaker that plays a station by itself (Direct): the start of the next one
+        // stops it, which is no reason to warn
+        if playing.state.is_idle() && !self.direct {
             self.emit(Event::IdleWhileLoading(playing.state.clone()));
         }
     }

@@ -145,7 +145,7 @@ pub(crate) async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), C
                 }
             }
             let session = renderer
-                .start_pcm(station, &options, &caps, Budget::start(), &|_| {})
+                .start_pcm(station, &options, &caps, Budget::start(), &|_| {}, &|| {})
                 .await
                 .map_err(|e| fail(format!("cannot start playback: {e}")))?;
             writeln!(out, "Playing {}", station.name)?;

@@ -101,7 +101,12 @@ fn the_format_of_the_audio_is_told_in_the_res_when_it_is_known() {
     assert_eq!(res.attribute("bitrate"), Some("1152000"));
     assert_eq!(
         res.attribute("protocolInfo"),
-        Some("http-get:*:audio/wav:*")
+        Some(
+            &format!(
+                "http-get:*:audio/wav:{}",
+                crate::stream::wavrelay::LIVE_FEATURES
+            )[..]
+        )
     );
     // without it, the res has only the protocol
     let plain = didl_for_stream(
