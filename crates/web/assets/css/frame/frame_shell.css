@@ -15,9 +15,7 @@
   /* below the card is the page, not the bar: it does not go on to the edge any more */
   html { background: var(--bg); }
   .frame_shell { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "main"; }
-  @supports (height: 100dvh) {
-    /* the page is as tall as what is visible: when the browser hides its address bar the screen grows, and 100% of the
+  /* the page is as tall as what is visible: when the browser hides its address bar the screen grows, and 100% of the
      page would keep the old height, leaving the card that far above the bottom edge with the list showing under it */
-    .frame_shell { height: 100dvh; }
-  }
+  .frame_shell { height: 100dvh; }
 }

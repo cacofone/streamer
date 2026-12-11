@@ -28,9 +28,7 @@
     width: min(var(--drawer-w), var(--edge-vw)); transform: translateX(-100%); transition: transform var(--t-quick);
     overscroll-behavior: contain; padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
   }
-  @supports (height: 100dvh) {
-    .deck_side { height: 100dvh; }
-  }
+  .deck_side { height: 100dvh; }
   /* on a wide screen the sidebar is docked and has no shadow; the drawer casts one only while it is open */
   .deck_side.is_open { transform: none; box-shadow: var(--shadow-float); }
 }

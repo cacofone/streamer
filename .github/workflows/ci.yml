@@ -49,6 +49,22 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked --no-fail-fast
 
+  css:
+    name: stylelint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: crates/web/package-lock.json
+      - name: Lint the style sheets
+        working-directory: crates/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint:css
+
   deny:
     name: cargo-deny
     runs-on: ubuntu-latest

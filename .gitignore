@@ -1,6 +1,9 @@
 # Rust
 /target/
 
+# Lint tools of the web page
+crates/web/node_modules/
+
 # Native app build output
 apps/android/.gradle/
 apps/android/build/

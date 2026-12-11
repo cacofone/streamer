@@ -23,7 +23,7 @@ run = "cargo deny check"
 
 [tasks.check]
 description = "Format check, lint and tests (what CI runs)"
-depends = ["fmt", "lint", "test"]
+depends = ["fmt", "lint", "test", "lint-css"]
 
 [tasks.cli]
 description = "Run the CLI"
@@ -32,6 +32,11 @@ run = "cargo run -p cacofone-streamer-cli --"
 [tasks.tui]
 description = "Run the TUI"
 run = "cargo run -p cacofone-streamer-tui --"
+
+[tasks.lint-css]
+description = "Lint the style sheets of the web page (needs node; installs the lint tools on first use)"
+dir = "crates/web"
+run = "npm install --no-audit --no-fund && npm run lint:css"
 
 [tasks.web]
 description = "Run the web interface (http://127.0.0.1:8080/)"
