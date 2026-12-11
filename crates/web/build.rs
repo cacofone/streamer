@@ -2,6 +2,14 @@
 //! script, `$OUT_DIR/all.js`. The server serves them as `/css/all.css` and `/js/all.js`: the page makes one request for
 //! each. The files stay separate to work on, one for each component.
 //!
+//! The style sheet is also made small by lightningcss, and in a release build `$OUT_DIR/served.css` is that one (in any
+//! other build it is the joined sheet, which is what the pictures of `visual/` are taken of, and easy to read in the
+//! browser). The same pass runs in every build and reads every rule, so a sheet with a mistake in it stops the build.
+//! The script is sent as it is: it is about 15 kB once compressed, and the server compresses it.
+//!
+//! The small sheet is not the same to the last bit: lightningcss writes `rgb(0 0 0 / .35)` as `#00000059`, which is
+//! 89/255 and not 0.35, so some pixels of a picture are one level off. Nothing else was found to differ.
+//!
 //! The order is the order of the cascade for the styles: the tokens, the base (font and reset), then the folders `utils`,
 //! `parts`, `modules`, `decks` and `frame`. For the script it is: the state (shared by all), then the folders `parts`,
 //! `modules`, `decks` and `frame`, then `start.js`, which starts the page and so loads last. In a folder the files are
@@ -46,12 +54,35 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let assets = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets");
     for kind in KINDS {
-        join(&assets, kind);
+        let joined = join(&assets, kind);
+        if kind.name == "css" {
+            let small = minify(&joined);
+            let release = env::var("PROFILE").is_ok_and(|profile| profile == "release");
+            let out = Path::new(&env::var("OUT_DIR").unwrap()).join("served.css");
+            fs::write(out, if release { small } else { joined }).unwrap();
+        }
     }
 }
 
-/// Writes `$OUT_DIR/all.<name>`.
-fn join(assets: &Path, kind: &Kind) {
+/// The style sheet, small. No browser is aimed at: nothing is rewritten for an old one, the rules are only read, merged
+/// where that cannot change the cascade, and written without what is not needed.
+fn minify(css: &str) -> String {
+    use lightningcss::stylesheet::{MinifyOptions, ParserOptions, PrinterOptions, StyleSheet};
+    let mut sheet = StyleSheet::parse(css, ParserOptions::default())
+        .unwrap_or_else(|e| panic!("the style sheet has a mistake: {e}"));
+    sheet.minify(MinifyOptions::default()).unwrap();
+    let printer = PrinterOptions {
+        minify: true,
+        ..PrinterOptions::default()
+    };
+    sheet
+        .to_css(printer)
+        .unwrap_or_else(|e| panic!("the style sheet cannot be written: {e}"))
+        .code
+}
+
+/// Writes `$OUT_DIR/all.<name>` and gives back what it holds.
+fn join(assets: &Path, kind: &Kind) -> String {
     let root = assets.join(kind.name);
     println!("cargo:rerun-if-changed={}", root.display());
 
@@ -90,8 +121,10 @@ fn join(assets: &Path, kind: &Kind) {
                 .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
         })
         .collect();
+    let joined = bodies.join("\n");
     let out = Path::new(&env::var("OUT_DIR").unwrap()).join(format!("all.{}", kind.name));
-    fs::write(out, bodies.join("\n")).unwrap();
+    fs::write(out, &joined).unwrap();
+    joined
 }
 
 /// Every file with this extension under `dir`.

@@ -31,3 +31,7 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 cacofone-streamer-core = { workspace = true, features = ["testing"] }
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
+
+[build-dependencies]
+# joins the style sheets into one and makes it small (see build.rs); a pre-release, as all of its versions are
+lightningcss = { version = "1.0.0-alpha.72", default-features = false }

@@ -22,8 +22,12 @@ use crate::view::{StationRow, View};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 
-/// The stylesheet: the sheets of `assets/css` joined in the order of the cascade by `build.rs`.
-const ALL_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/all.css"));
+/// The stylesheet: the sheets of `assets/css` joined in the order of the cascade by `build.rs`, and in a release build
+/// made small.
+const ALL_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/served.css"));
+/// The same, joined and not made small: the tests look in it for every sheet.
+#[cfg(test)]
+const JOINED_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/all.css"));
 /// The script: the files of `assets/js` joined in their order by `build.rs`.
 const ALL_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/all.js"));
 const LOGO_SVG: &str = include_str!("../assets/logo.svg");
@@ -376,7 +380,7 @@ mod tests {
         for sheet in &sheets {
             let body = std::fs::read_to_string(sheet).unwrap();
             assert!(
-                ALL_CSS.contains(&body),
+                JOINED_CSS.contains(&body),
                 "{} is not in all.css",
                 sheet.display()
             );
@@ -385,7 +389,18 @@ mod tests {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/css/tokens.css"),
         )
         .unwrap();
-        assert!(ALL_CSS.starts_with(&tokens), "the tokens are not first");
+        assert!(JOINED_CSS.starts_with(&tokens), "the tokens are not first");
+        // what is served is the joined sheet, and in a release build the joined sheet made small
+        if cfg!(debug_assertions) {
+            assert_eq!(ALL_CSS, JOINED_CSS);
+        } else {
+            assert!(ALL_CSS.len() < JOINED_CSS.len());
+            assert!(
+                ALL_CSS.starts_with(":root{"),
+                "the small sheet starts with the tokens"
+            );
+            assert!(ALL_CSS.contains("@property --p"));
+        }
         // the script: every file of `assets/js` is in all.js, the state first and the start last
         let js = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/js");
         let mut scripts = Vec::new();

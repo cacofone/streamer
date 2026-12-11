@@ -17,6 +17,10 @@ the pictures before and after must be **bit-identical**.
 
 ## The loop
 
+The pictures are taken of a debug build, which serves the joined style sheet. A release build serves it made small by
+lightningcss, which writes `rgb(0 0 0 / .35)` as `#00000059` (89/255): 9 of the 32 pictures then differ by one level in a
+few pixels (checked once, nothing else differs), so the check is not run on a release build.
+
 ```bash
 python3 visual.py capture /tmp/after            # builds streamer-web (the page is compiled into it), takes 32 pictures
 python3 visual.py compare baseline /tmp/after   # exit 0 and "32/32 pictures bit-identical" + "32/32 scenes have identical computed styles"
