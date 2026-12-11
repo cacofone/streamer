@@ -16,11 +16,11 @@ function drawSpeakers() {
     speakersKey = key;
     byId("speakers").replaceChildren(
       ...view.renderers.map((r) => {
-        return el("li", { className: r.active ? "active" : "" }, speakerButton(r, "speaker"), limitPicker(r));
+        return el("li", { className: r.active ? "active" : "" }, speakerButton(r, "speaker"), settingsRow(r));
       }),
     );
     byId("pick-list").replaceChildren(...view.renderers.map((r) => speakerButton(r, "")));
-    if (ceilingFor !== null) drawCeiling();
+    if (settingsFor !== null) drawSettings();
   }
   // no speaker is in use: the page asks for one, as soon as there is one to pick
   const ask = !active && view.renderers.length > 0;
@@ -37,13 +37,13 @@ function settingsSummary(renderer) {
   return renderer.learned ? `Relay · Auto (${renderer.learned})` : "Relay · Auto";
 }
 
-function limitPicker(renderer) {
+function settingsRow(renderer) {
   const open = el("button", {
     type: "button",
     className: "btn-frost sm",
     title: "Settings of this speaker",
     attrs: { "aria-haspopup": "dialog", "aria-label": `Settings for ${renderer.name}` },
-    on: { click: () => openCeiling(renderer.index) },
+    on: { click: () => openSettings(renderer.index) },
   });
   open.innerHTML = '<svg><use href="#i-gear"/></svg>';
   const set = renderer.playback === "direct" || renderer.quality !== null || renderer.learned;
@@ -57,27 +57,27 @@ function limitPicker(renderer) {
 
 // ---- the settings sheet ----
 
-let ceilingFor = null;
+let settingsFor = null;
 
-function openCeiling(index) {
-  ceilingFor = index;
-  drawCeiling();
-  byId("ceiling").hidden = false;
-  byId("ceiling-scrim").hidden = false;
+function openSettings(index) {
+  settingsFor = index;
+  drawSettings();
+  byId("settings").hidden = false;
+  byId("settings-scrim").hidden = false;
   byId("playback-chips").querySelector("[aria-pressed=true]")?.focus();
 }
 
-function closeCeiling() {
-  ceilingFor = null;
-  byId("ceiling").hidden = true;
-  byId("ceiling-scrim").hidden = true;
+function closeSettings() {
+  settingsFor = null;
+  byId("settings").hidden = true;
+  byId("settings-scrim").hidden = true;
 }
 
-function drawCeiling() {
-  const renderer = view.renderers.find((r) => r.index === ceilingFor);
-  if (!renderer) return closeCeiling();
-  byId("ceiling-title").textContent = `Settings · ${renderer.name}`;
-  byId("ceiling-about").textContent = [renderer.model, renderer.address].filter(Boolean).join(" · ");
+function drawSettings() {
+  const renderer = view.renderers.find((r) => r.index === settingsFor);
+  if (!renderer) return closeSettings();
+  byId("settings-title").textContent = `Settings · ${renderer.name}`;
+  byId("settings-about").textContent = [renderer.model, renderer.address].filter(Boolean).join(" · ");
   byId("playback-chips").replaceChildren(
     chip("Relay", renderer.playback === "relay", () => choosePlayback(renderer, "relay"), "Via Streamer"),
     chip("Direct", renderer.playback === "direct", () => choosePlayback(renderer, "direct"), "Speaker fetches"),
@@ -91,8 +91,8 @@ function drawCeiling() {
   const two = (f) => f.split(" / ");
   const options = [["auto", "Auto", "best"], ...view.formats.map((f, i) => [String(i), ...two(f)])];
   const current = renderer.quality === null ? "auto" : String(renderer.quality);
-  byId("ceiling-chips").replaceChildren(...options.map(([value, label, extra]) => chip(label, value === current, () => chooseQuality(renderer, value), extra)));
-  byId("ceiling-note").textContent =
+  byId("quality-chips").replaceChildren(...options.map(([value, label, extra]) => chip(label, value === current, () => chooseQuality(renderer, value), extra)));
+  byId("quality-note").textContent =
     renderer.quality === null
       ? "Auto sends the best format, and 16-bit/44.1 kHz to a speaker that does not play it. What works is remembered."
       : "This format is always sent. If the speaker will not play it, the start fails.";

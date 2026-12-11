@@ -41,6 +41,7 @@ const SCRIPTS: &[(&str, &str)] = &[
     ("speakers", include_str!("../assets/js/speakers.js")),
     ("player", include_str!("../assets/js/player.js")),
     ("stations", include_str!("../assets/js/stations.js")),
+    ("ring", include_str!("../assets/js/ring.js")),
     ("side", include_str!("../assets/js/side.js")),
     ("volume", include_str!("../assets/js/volume.js")),
     ("sheet", include_str!("../assets/js/sheet.js")),

@@ -29,8 +29,8 @@ function wire() {
   byId("sheet-done").addEventListener("click", closeSheet);
   byId("sheet-close").addEventListener("click", closeSheet);
   byId("sheet-scrim").addEventListener("click", closeSheet);
-  byId("ceiling-scrim").addEventListener("click", closeCeiling);
-  byId("ceiling-close").addEventListener("click", closeCeiling);
+  byId("settings-scrim").addEventListener("click", closeSettings);
+  byId("settings-close").addEventListener("click", closeSettings);
   byId("sheet-clear").addEventListener("click", clearFilters);
   byId("view-grid").addEventListener("click", () => setLayout("grid"));
   byId("view-list").addEventListener("click", () => setLayout("list"));
@@ -63,7 +63,7 @@ function onKey(event) {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const typing = event.target === byId("filter");
   if (event.key === "Escape") {
-    if (!byId("ceiling").hidden) return closeCeiling();
+    if (!byId("settings").hidden) return closeSettings();
     if (!byId("sheet").hidden) return closeSheet();
     if (byId("side").classList.contains("open")) return closeSide();
     if (view && view.now.can_cancel) return send("/api/cancel");
@@ -101,15 +101,15 @@ new IntersectionObserver(
   { root: document.querySelector(".main") },
 ).observe(byId("list-sentinel"));
 
-fitBars();
-// a change of zoom or of screen changes the scale
 // the player is outside the scrolling page, so it needs to know how wide the page's scrollbar is to end where the list ends
 function fitScrollbar() {
   const main = document.querySelector(".main");
   document.documentElement.style.setProperty("--sbw", `${main.offsetWidth - main.clientWidth}px`);
 }
-window.addEventListener("resize", fitScrollbar);
 new ResizeObserver(fitScrollbar).observe(document.querySelector(".content"));
+window.addEventListener("resize", fitScrollbar);
+// a change of zoom or of screen changes the scale of the equaliser bars
+fitBars();
 window.addEventListener("resize", fitBars);
 wire();
 loadFeatured();

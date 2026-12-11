@@ -47,7 +47,7 @@
   /* type scale: font sizes take their values from here; weights too */
   --fs-xs: 11px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 28px; --fs-3xl: 40px;
   --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
-  /* the sizes of round buttons: small (the ceiling), medium (the volume) and large (the play button); --pill-h is for pills */
+  /* the sizes of round buttons: small (the settings), medium (the volume) and large (the play button); --pill-h is for pills */
   --icon-sm: 14px; --icon: 16px; --icon-md: 18px; --icon-lg: 20px;   /* the sizes of an icon */
   --logo-sm: 48px; --logo-md: 64px; --logo-lg: 132px;   /* the sizes of a station logo: a row, the player, the head */
   --quality-col: 108px;      /* the quality column of a list that has lost its other columns */

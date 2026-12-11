@@ -2,7 +2,7 @@
 .toast {
   position: absolute; right: var(--gutter); bottom: calc(100% + var(--sp-4)); z-index: var(--z-toast); max-width: min(var(--toast-w), var(--edge-vw));
   padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); border: var(--hairline) solid var(--outline);
-  /* test: frosted glass, the same as the player bar and the sidebar */
+  /* frosted glass, the same as the player bar and the sidebar */
   --outline: color-mix(in srgb, var(--text) var(--tone-2), transparent);
   background: color-mix(in srgb, var(--surface) var(--glass), transparent);
   -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));

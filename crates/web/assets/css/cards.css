@@ -89,14 +89,11 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   background: var(--surface-2); border: var(--hairline) solid var(--line); border-radius: var(--radius);
   color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--ls-caps); text-transform: uppercase;
 }
-/* floating: flat, as wide as the page, with only a line underneath */
 .list-head .sort { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-1); justify-self: start; padding: var(--sp-2) 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 .list-head .sort:hover, .list-head .sort.active { color: var(--text); }
 .list-head .arrow { font-style: normal; font-size: var(--fs-xs); }
-.list-head.stuck {
-  margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) + var(--card-pad));
-  border-radius: 0; border-top: 0; border-left: 0; border-right: 0;
-}
+/* stuck at the top, the header is flat and as wide as the page, with only a line underneath */
+.list-head.stuck { border-radius: 0; border-top: 0; border-left: 0; border-right: 0; }
 .grid.list { grid-template-columns: 1fr; gap: var(--sp-1); }
 /* the content of a row stands on the edge of the page, where the featured logo and the player's logo stand: the logo on
    the left, the play button on the right. The highlight of a row (and the header) hangs out by the space round the content */
@@ -129,7 +126,7 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
 }
 
 @media (max-width: 760px) {
-  .grid { grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr)); gap: var(--sp-3); }
+  .grid { gap: var(--sp-3); }
   /* the list on a phone: the logo, the name, the quality and the play button */
   .list-head, .grid.list .card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3); }
   /* no header bar on a phone: the list is the rows; sorting comes back with the filter button */
@@ -148,12 +145,12 @@ body:not(.is-playing) .bars i { animation-play-state: paused; }
   .card .play, .row-play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
 }
 
-/* the station that loads has an orange ring round the place of its play button, a little clear of it. The first half fills
-   clockwise as the buffer does, the second half counts down to the station playing, and the ring fades. It is a conic gradient cut to a ring, so that the
-   line is 2 px whatever the size of the button. */
+/* the station that loads has an orange ring round its play button. The first half fills clockwise as the buffer does,
+   the second half counts down to the station playing, and the ring fades. It is a conic gradient cut to a ring, so that
+   the line is the same width whatever the size of the button. */
 @property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
 .ring {
-  /* the edges of the line are soft: a 3 px line whose inner and outer edges are lighter, so that the circle is smooth and not stepped */
+  /* the edges of the line are soft: its inner and outer edges are lighter, so that the circle is smooth and not stepped */
   --ring-mask: radial-gradient(farthest-side, transparent calc(100% - var(--ring-w)), var(--mask-soft) calc(100% - var(--ring-w) + var(--ring-feather)), var(--mask-on) calc(100% - var(--ring-w) + 2 * var(--ring-feather)), var(--mask-on) calc(100% - 2 * var(--ring-feather)), var(--mask-soft) calc(100% - var(--ring-feather)), transparent 100%);
   --p: 0; position: absolute; z-index: var(--z-raised); width: calc(var(--ring-btn) + 2 * var(--ring-out)); height: calc(var(--ring-btn) + 2 * var(--ring-out)); border-radius: 50%;
   pointer-events: none; opacity: 0; transition: --p var(--dur-ring-fill) linear, opacity var(--dur-ring-fade) ease;

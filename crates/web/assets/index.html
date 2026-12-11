@@ -25,6 +25,7 @@
 <script src="js/speakers.js" defer></script>
 <script src="js/player.js" defer></script>
 <script src="js/stations.js" defer></script>
+<script src="js/ring.js" defer></script>
 <script src="js/side.js" defer></script>
 <script src="js/volume.js" defer></script>
 <script src="js/sheet.js" defer></script>
@@ -66,7 +67,7 @@
 
     <nav class="group" aria-label="Library">
       <h2>Library</h2>
-      <button class="nav active" type="button" id="nav-stations"><span class="lbl"><svg><use href="#i-radio"/></svg><span>Stations</span></span><span class="count" id="nav-count"></span></button>
+      <button class="nav active" type="button"><span class="lbl"><svg><use href="#i-radio"/></svg><span>Stations</span></span><span class="count" id="nav-count"></span></button>
       <button class="nav" type="button" id="check-all"><span class="lbl"><svg><use href="#i-check"/></svg><span>Check all streams</span></span><span class="count" id="checking"></span></button>
     </nav>
 
@@ -95,17 +96,17 @@
     <div class="chips" id="sort-chips"></div>
     <div class="sheet-foot"><button type="button" class="pill-btn" id="sheet-clear">Clear</button><button type="button" class="pill-btn solid sheet-done" id="sheet-done">Show all stations</button></div>
   </div>
-  <div class="scrim over" id="ceiling-scrim" hidden></div>
-  <div class="sheet" id="ceiling" role="dialog" aria-labelledby="ceiling-title" hidden>
-    <div class="sheet-head"><h2 id="ceiling-title">Speaker settings</h2><button type="button" class="btn-frost sm" id="ceiling-close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button></div>
-    <p class="sheet-note" id="ceiling-about"></p>
+  <div class="scrim over" id="settings-scrim" hidden></div>
+  <div class="sheet" id="settings" role="dialog" aria-labelledby="settings-title" hidden>
+    <div class="sheet-head"><h2 id="settings-title">Speaker settings</h2><button type="button" class="btn-frost sm" id="settings-close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button></div>
+    <p class="sheet-note" id="settings-about"></p>
     <h3>Playback</h3>
     <div class="chips" id="playback-chips"></div>
     <p class="sheet-note" id="playback-note"></p>
     <div id="quality-part">
       <h3>Quality</h3>
-      <div class="chips" id="ceiling-chips"></div>
-      <p class="sheet-note" id="ceiling-note"></p>
+      <div class="chips" id="quality-chips"></div>
+      <p class="sheet-note" id="quality-note"></p>
       <button type="button" class="pill-btn" id="forget-format" hidden></button>
     </div>
   </div>
@@ -142,8 +143,8 @@
     <div class="content">
       <section class="callout" id="pick" hidden>
         <div>
-          <strong id="pick-title">Choose a speaker</strong>
-          <p id="pick-text">Pick the speaker or receiver to play on.</p>
+          <strong>Choose a speaker</strong>
+          <p>Pick the speaker or receiver to play on.</p>
         </div>
         <div class="pick-list" id="pick-list"></div>
       </section>

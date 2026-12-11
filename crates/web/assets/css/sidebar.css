@@ -1,17 +1,17 @@
 /* ---------- sidebar ----------
    The bar is one grid of four columns: a gutter, the text, one slot for a round button, a gutter. Every row hangs off
    it (a row that has things in more than one column is a subgrid of it), so what is in a column stands on the same
-   line in every row: the text starts at one line, the round buttons and the count end on another. The slot is as wide as a small button, which is enough for a count of three digits. Nothing here is placed by
-   a measure of its own. */
+   line in every row: the text starts at one line, and the round buttons and the count stand on another. The slot is as
+   wide as a small button, which is enough for a count of three digits. Nothing here is placed by a measure of its own. */
 .side {
   --gutter: var(--sp-3);
   display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr) var(--ctl-sm) var(--gutter); grid-template-rows: auto auto 1fr auto;
   align-content: start; row-gap: var(--sp-6); overflow-y: auto;
   padding: var(--sp-4) var(--gutter); border-right: var(--hairline) solid color-mix(in srgb, var(--text) var(--tone-2), transparent);
-  /* test: frosted glass, the same as the player bar (player.css): the page colour at 70% over a blur, and an outline that
-     is a veil of the text colour, not a fixed colour */
+  /* frosted glass, the same as the player bar (player.css): the page colour over a blur, and an outline that is a veil of
+     the text colour, not a fixed colour */
   background: color-mix(in srgb, var(--surface) var(--glass), transparent);
-  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); box-shadow: var(--shadow-float);
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
 }
 .side > *, .group, .nav, .speakers, .speakers > li, .speaker, .limit { display: grid; grid-template-columns: subgrid; }
 .side > *, .group > *, .speakers > li, .speaker { grid-column: 1 / -1; }
@@ -32,10 +32,10 @@
 .nav { align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); color: var(--muted); font-weight: var(--fw-semibold); text-align: left; }
 .nav .lbl { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .nav .lbl > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* a label is one line: a longer one is cut, it never makes the row taller */
-.nav .count { grid-column: 3; justify-self: center; }  /* on the centre line of the button column, as the buttons are */
 .nav:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .nav.active { background: var(--surface-3); color: var(--text); }
-.nav .count { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* the count stands on the centre line of the button column, as the buttons do */
+.nav .count { grid-column: 3; justify-self: center; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .speakers { grid-column: 1 / -1; row-gap: var(--sp-1); list-style: none; margin: 0; padding: 0; }
 /* a speaker is a card: its name, and under a line the best format it is sent */
@@ -58,11 +58,6 @@
 .speaker .names b { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .speaker .names small { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* on a wide screen the sidebar is docked, on the same level as the player bar: no shadow */
-@media (min-width: 761px) {
-  .side { box-shadow: none; }
-}
-
 @media (max-width: 760px) {
   .side {
     /* as tall as what is visible: on a phone the address bar takes some of the screen, and 100vh
@@ -72,8 +67,6 @@
     overscroll-behavior: contain; padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
   }
   @supports (height: 100dvh) { .side { height: 100dvh; } }
-  .side.open { transform: none; }
-  /* shut, the drawer is off the screen, and its shadow would still show at the edge: only an open one casts it */
-  .side { box-shadow: none; }
-  .side.open { box-shadow: var(--shadow-float); }
+  /* on a wide screen the sidebar is docked and has no shadow; the drawer casts one only while it is open */
+  .side.open { transform: none; box-shadow: var(--shadow-float); }
 }
