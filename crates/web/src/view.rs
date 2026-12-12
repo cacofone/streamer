@@ -348,6 +348,21 @@ fn now(player: &Player) -> Now {
         headline: track.headline(),
         details: track.details(),
     });
+    if playing.state.is_idle() {
+        // a speaker that is stopped (or has nothing loaded) plays no station, whatever it still holds: the page
+        // asks for one, the same for every speaker
+        now.title = None;
+        now.logo = None;
+        now.quality = None;
+        now.container = None;
+        now.stream = None;
+        now.sent = None;
+        now.path = None;
+        now.track = None;
+    } else if now.title.is_none() && player.session().is_none() {
+        // it plays or holds something that this program did not start, and that says nothing about itself
+        now.title = Some("Another source".to_string());
+    }
     now
 }
 
@@ -455,6 +470,33 @@ mod tests {
         assert_eq!(view.now.phase, "loading");
         assert_eq!(view.now.title.as_deref(), Some("Jazz"));
         assert_eq!(view.now.quality.as_deref(), Some("24-bit/192 kHz"));
+    }
+
+    #[test]
+    fn a_stopped_speaker_shows_no_station_whatever_it_holds() {
+        let mut player = Player::new(vec![station("Jazz")], None);
+        *player.playing_mut() = Some(Playing {
+            state: TransportState::Stopped,
+            title: Some("Jazz".to_string()),
+            station_url: Some(station("Jazz").url),
+            ..Playing::default()
+        });
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(view.now.phase, "state");
+        assert_eq!(view.now.state.as_deref(), Some("stopped"));
+        assert_eq!(view.now.title, None);
+        assert_eq!(view.now.logo, None);
+    }
+
+    #[test]
+    fn a_speaker_that_plays_something_unnamed_that_is_not_ours_says_so() {
+        let mut player = Player::new(vec![station("Jazz")], None);
+        *player.playing_mut() = Some(Playing {
+            state: TransportState::Playing,
+            ..Playing::default()
+        });
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(view.now.title.as_deref(), Some("Another source"));
     }
 
     #[test]
