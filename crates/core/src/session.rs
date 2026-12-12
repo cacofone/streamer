@@ -38,7 +38,7 @@ use crate::renderer::{PlayError, Renderer};
 use crate::stream::StreamError;
 use crate::stream::lag::LagTracker;
 use crate::stream::live::{Live, LiveConfig, LiveStatus};
-use crate::stream::pcm::OutputFormat;
+use crate::stream::pcm::{ModeSet, OutputFormat};
 use crate::stream::probe::Container;
 use crate::stream::tags::TrackInfo;
 use crate::stream::wavrelay::{Cut, Meter, PcmRelay, RelayOptions, Spliced};
@@ -117,6 +117,14 @@ pub struct Switched {
     pub lag_samples: usize,
     /// When the new station is heard.
     pub heard_at: Instant,
+}
+
+/// What a renderer is sent: the best format it takes, and for a device of this computer the exact
+/// modes it opens (empty for a speaker).
+#[derive(Debug, Clone, Copy)]
+struct Target {
+    max_format: OutputFormat,
+    modes: ModeSet,
 }
 
 /// What a session writes down about its renderer as it goes: who it is, and the memory that
@@ -204,6 +212,8 @@ pub struct PcmSession {
     options: PcmOptions,
     /// The best format the renderer takes: a station is sent in its own, up to this.
     max_format: Arc<Mutex<OutputFormat>>,
+    /// The exact modes of a device of this computer; empty for a speaker.
+    modes: ModeSet,
 }
 
 /// The MIME type to send WAV as to a renderer: `audio/wav`, unless the renderer lists only
@@ -301,6 +311,10 @@ impl Renderer {
         let mime = wav_mime(&sink);
         let mut options = *options;
         options.relay.mime = mime;
+        if self.is_local() {
+            // a change of format reopens the device, which is a short gap, as a speaker's fresh start
+            options.handoff = HandoffMode::FreshStart;
+        }
         if !takes_wav(&sink) {
             return Err(PlayError::Unsupported(
                 "this renderer does not say it plays WAV, which is how everything is sent to it"
@@ -331,6 +345,7 @@ impl Renderer {
     ) -> Result<PcmSession, PlayError> {
         let (options, mime, address) = self.prepare(options).await?;
         let options = &options;
+        let modes = self.modes().map_or_else(ModeSet::default, ModeSet::new);
         let quality = caps.settings(&self.uuid).quality;
         // a fixed quality is sent as it is, and never lowered
         let mut max_format = match quality {
@@ -343,7 +358,7 @@ impl Renderer {
             // gets silence until the buffer holds the prefill. The header has to name a format
             // before the station is decoded, so it is the one the playlist recorded for the
             // station, up to what the renderer takes; the station is converted to it.
-            let format = first_format(station, max_format);
+            let format = first_format(station, max_format, modes);
             let live = Arc::new(Live::start(
                 &station.url,
                 if options.handoff == HandoffMode::Off {
@@ -358,7 +373,13 @@ impl Renderer {
             let named = Named::of(station, options.handoff, format, mime);
             let mut relay_options = options.relay;
             relay_options.silence_first = true;
-            let relay = Arc::new(PcmRelay::start(address, Arc::clone(&live), relay_options).await?);
+            let relay = Arc::new(match &self.local {
+                // a sound card of this computer is reached in memory, a speaker over the network
+                Some(local) => {
+                    PcmRelay::start_pipe(&local.pipes, Arc::clone(&live), relay_options)?
+                }
+                None => PcmRelay::start(address, Arc::clone(&live), relay_options).await?,
+            });
             let meta = named.meta(None);
             let attempt = attempt_with_retry(
                 &self.transport,
@@ -388,15 +409,18 @@ impl Renderer {
                         *options,
                         named,
                         None,
-                        max_format,
-                        Learning {
+                        Target { max_format, modes },
+                        // what a device of this computer refuses is never learned as a ceiling
+                        (!self.is_local()).then(|| Learning {
                             uuid: self.uuid.clone(),
                             caps: caps.clone(),
-                        },
+                        }),
                     ));
                 }
+                // a device of this computer is never given a lower ceiling because it refused
                 Err(Failure::Refused)
-                    if quality == Quality::Auto
+                    if !self.is_local()
+                        && quality == Quality::Auto
                         && max_format != OutputFormat::SAFE
                         && budget.room_for_an_attempt() =>
                 {
@@ -495,9 +519,10 @@ impl PcmSession {
         options: PcmOptions,
         named: Named,
         song: Option<TrackInfo>,
-        max_format: OutputFormat,
-        learning: Learning,
+        target: Target,
+        learning: Option<Learning>,
     ) -> PcmSession {
+        let Target { max_format, modes } = target;
         let max_format = Arc::new(Mutex::new(max_format));
         let lag = Arc::new(Mutex::new(LagTracker::new()));
         let told = Arc::new(Told {
@@ -518,12 +543,16 @@ impl PcmSession {
                 Arc::clone(&told),
             )));
         }
-        tasks.push(tokio::spawn(watch_format(
-            relay.meter(),
-            transport.clone(),
-            learning,
-            Arc::clone(&max_format),
-        )));
+        // a device of this computer is never sent less because it dropped a stream: it is told
+        // exactly what it opens, and a failure is an error, not a lesson
+        if let Some(learning) = learning {
+            tasks.push(tokio::spawn(watch_format(
+                relay.meter(),
+                transport.clone(),
+                learning,
+                Arc::clone(&max_format),
+            )));
+        }
         PcmSession {
             relay,
             transport,
@@ -532,6 +561,7 @@ impl PcmSession {
             tasks,
             options,
             max_format,
+            modes,
         }
     }
 
@@ -569,11 +599,14 @@ impl PcmSession {
             options,
             Named::generic(OutputFormat::HI_RES, "audio/wav"),
             None,
-            OutputFormat::HI_RES,
-            Learning {
+            Target {
+                max_format: OutputFormat::HI_RES,
+                modes: ModeSet::default(),
+            },
+            Some(Learning {
                 uuid: String::new(),
                 caps: FormatCaps::new(),
-            },
+            }),
         )
     }
 
@@ -725,7 +758,7 @@ impl PcmSession {
             HandoffMode::Gapless => self.hands_off(),
         };
         if own {
-            LiveConfig::native(*lock(&self.max_format), self.options.prefill)
+            LiveConfig::native(*lock(&self.max_format), self.modes, self.options.prefill)
         } else {
             LiveConfig::new(self.format(), self.options.prefill)
         }
@@ -815,11 +848,12 @@ impl Drop for PcmSession {
 
 /// The format of a stream's first connection: what the playlist recorded for the station, up to
 /// `max`. A station with no recorded quality is taken as CD quality.
-fn first_format(station: &Station, max: OutputFormat) -> OutputFormat {
-    OutputFormat::native(
+fn first_format(station: &Station, max: OutputFormat, modes: ModeSet) -> OutputFormat {
+    OutputFormat::native_in(
         station.sample_rate().unwrap_or(44_100),
         station.bit_depth(),
         max,
+        modes,
     )
 }
 

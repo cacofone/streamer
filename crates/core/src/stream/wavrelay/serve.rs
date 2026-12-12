@@ -3,16 +3,16 @@
 
 use super::*;
 
-pub(super) async fn accept(listener: TcpListener, shared: Arc<Shared>) {
+pub(super) async fn accept(mut carrier: Box<dyn Carrier>, shared: Arc<Shared>) {
     // the connections are tasks of this set: they end when this task is aborted
     let mut connections = JoinSet::new();
     loop {
         tokio::select! {
-            accepted = listener.accept() => {
-                let Ok((socket, peer)) = accepted else { continue };
+            accepted = carrier.accept() => {
+                let Some((link, peer)) = accepted else { return };
                 let shared = Arc::clone(&shared);
                 connections.spawn(async move {
-                    if let Err(error) = serve(socket, &shared).await {
+                    if let Err(error) = serve(link, &shared).await {
                         tracing::debug!(%peer, %error, "relay: a connection ended");
                     }
                 });
@@ -38,51 +38,22 @@ impl Drop for OpenGuard<'_> {
     }
 }
 
-pub(super) async fn read_request(socket: &mut TcpStream) -> Result<String, StreamError> {
-    let mut data = Vec::new();
-    let mut buffer = [0u8; 1024];
-    while !data.windows(4).any(|w| w == b"\r\n\r\n") {
-        if data.len() > MAX_REQUEST {
-            return Err(StreamError::Protocol("request too large".into()));
-        }
-        let n = socket
-            .read(&mut buffer)
-            .await
-            .map_err(|e| StreamError::Io(e.kind().to_string()))?;
-        if n == 0 {
-            break;
-        }
-        data.extend_from_slice(&buffer[..n]);
-    }
-    Ok(String::from_utf8_lossy(&data).into_owned())
-}
-
-pub(super) async fn serve(mut socket: TcpStream, shared: &Shared) -> Result<(), StreamError> {
-    let io = |e: std::io::Error| StreamError::Io(e.kind().to_string());
-    let request = tokio::time::timeout(REQUEST_TIMEOUT, read_request(&mut socket))
+pub(super) async fn serve(mut link: Box<dyn Link>, shared: &Shared) -> Result<(), StreamError> {
+    let mime = shared.options.mime;
+    let request = tokio::time::timeout(REQUEST_TIMEOUT, link.request())
         .await
         .map_err(|_| StreamError::Timeout)??;
-    let mut words = request.lines().next().unwrap_or("").split_whitespace();
-    let (method, target) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+    let target = request.target.as_str();
     // a query (`?start=2`) only makes the address new to the renderer
     let path = target.split('?').next().unwrap_or("");
     if path != STREAM_PATH {
-        socket
-            .write_all(b"HTTP/1.0 404 Not Found\r\nConnection: close\r\n\r\n")
-            .await
-            .map_err(io)?;
+        link.reply(Reply::NotFound, mime).await?;
         return Ok(());
     }
-    // A range request (`bytes=0-`) is answered as a plain one: the stream has no length.
-    let headers = format!(
-        "HTTP/1.0 200 OK\r\nContent-Type: {}\r\nCache-Control: no-cache\r\nAccept-Ranges: none\r\ntransferMode.dlna.org: Streaming\r\ncontentFeatures.dlna.org: {LIVE_FEATURES}\r\nConnection: close\r\n\r\n",
-        shared.options.mime
-    );
-    match method {
-        "HEAD" => socket.write_all(headers.as_bytes()).await.map_err(io),
-        "GET" => {
-            let asked = request.lines().skip(1).collect::<Vec<_>>().join(" | ");
-            tracing::debug!(headers = %asked, "relay: a request from the renderer");
+    match request.method {
+        Method::Head => link.reply(Reply::Stream, mime).await,
+        Method::Get => {
+            tracing::debug!(headers = %request.details, "relay: a request from the renderer");
             // an address that was handed over as the next stream: asked for at once by a renderer
             // that gets ready early, and let in when the stream that plays has ended
             let next = query_number(target, "next").or_else(|| announced_next(shared));
@@ -100,19 +71,13 @@ pub(super) async fn serve(mut socket: TcpStream, shared: &Shared) -> Result<(), 
                 && !wait_for_turn(shared, number).await
             {
                 tracing::debug!(number, "relay: the next stream was not wanted any more");
-                return socket
-                    .write_all(b"HTTP/1.0 410 Gone\r\nConnection: close\r\n\r\n")
-                    .await
-                    .map_err(io);
+                return link.reply(Reply::Gone, mime).await;
             }
             let _open = OpenGuard::new(shared);
-            socket.write_all(headers.as_bytes()).await.map_err(io)?;
-            stream(&mut socket, shared, successor).await
+            link.reply(Reply::Stream, mime).await?;
+            stream(link.io(), shared, successor).await
         }
-        _ => socket
-            .write_all(b"HTTP/1.0 405 Method Not Allowed\r\nConnection: close\r\n\r\n")
-            .await
-            .map_err(io),
+        Method::Other => link.reply(Reply::NotAllowed, mime).await,
     }
 }
 
@@ -181,7 +146,7 @@ pub(super) async fn wait_for_turn(shared: &Shared, number: u64) -> bool {
 }
 
 /// Ends this connection where a hand-off says, and lets the renderer's next one in.
-pub(super) async fn end_for_handoff(socket: &mut TcpStream, shared: &Shared, number: u64) {
+pub(super) async fn end_for_handoff(socket: &mut dyn Io, shared: &Shared, number: u64) {
     shared
         .handoff_frames
         .store(shared.sent_frames.load(Ordering::SeqCst), Ordering::SeqCst);
@@ -200,18 +165,14 @@ pub(super) async fn end_for_handoff(socket: &mut TcpStream, shared: &Shared, num
 
 /// Resolves when the other end closes the connection. A renderer sends nothing after its
 /// request, so anything that is read is ignored.
-pub(super) async fn peer_closed(socket: &TcpStream) {
+pub(super) async fn peer_closed(socket: &mut dyn Io) {
     let mut scratch = [0u8; 64];
     loop {
-        if socket.readable().await.is_err() {
-            return;
-        }
-        match socket.try_read(&mut scratch) {
+        match socket.read(&mut scratch).await {
             // closed, or broken
-            Ok(0) => return,
-            Err(error) if error.kind() != std::io::ErrorKind::WouldBlock => return,
-            // something that was sent anyway, or nothing to read after all
-            _ => {}
+            Ok(0) | Err(_) => return,
+            // something that was sent anyway
+            Ok(_) => {}
         }
     }
 }

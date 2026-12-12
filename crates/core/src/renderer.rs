@@ -4,15 +4,19 @@
 //! answered, and returns one [`Renderer`] for each device that has an `AVTransport` service.
 //! Front ends use it instead of putting the pieces together themselves.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use crate::local::{Card, LocalHandler, UsbCard};
 use crate::playlist::Station;
 use crate::ssdp::discovery::discover_once;
 use crate::ssdp::{DeviceKind, DiscoveryConfig, SearchTarget, SsdpError};
 use crate::stream::StreamError;
+use crate::stream::pcm::OutputFormat;
+use crate::stream::wavrelay::PipeHub;
 use crate::upnp::{
-    AvTransport, ConnectionManager, ControlError, DescriptionClient, FetchConfig, RenderingControl,
-    ServiceKind,
+    AvTransport, ConnectionManager, ControlError, DescriptionClient, FetchConfig, LocalControl,
+    RenderingControl, ServiceKind,
 };
 
 /// A renderer that can be controlled.
@@ -35,6 +39,55 @@ pub struct Renderer {
     pub volume: Option<RenderingControl>,
     /// What the renderer can play; `None` if it has no `ConnectionManager` service.
     pub connection: Option<ConnectionManager>,
+    /// What makes this a device of this computer (a sound card) and not a speaker on the network;
+    /// `None` for every speaker.
+    pub local: Option<LocalDevice>,
+}
+
+/// What is special about a device of the computer that runs the program.
+#[derive(Debug, Clone)]
+pub struct LocalDevice {
+    /// The exact (rate, depth) modes the device opens, read from the device.
+    pub modes: Arc<[OutputFormat]>,
+    /// Where the relay's stream reaches the device: in memory, with no network in between.
+    pub pipes: PipeHub,
+}
+
+/// A sound card of this computer as a renderer: the player talks to it like to a speaker, and
+/// the calls are answered in the process (see [`crate::local`]). Its uuid is made of its USB id,
+/// so it is the same device after it is plugged in again.
+pub fn local_renderer(card: &UsbCard, io: Card) -> Renderer {
+    let modes: Arc<[OutputFormat]> = card.modes.clone().into();
+    let pipes = PipeHub::new();
+    let handler: Arc<dyn LocalControl> = LocalHandler::new(io, Arc::clone(&modes), pipes.clone());
+    Renderer {
+        name: card.name.clone(),
+        model: None,
+        uuid: card.uuid(),
+        // the relay of this device serves in memory: the address is only a name
+        address: "127.0.0.1".to_string(),
+        location: card.location(),
+        transport: AvTransport::local(Arc::clone(&handler)),
+        volume: Some(RenderingControl::local(Arc::clone(&handler))),
+        connection: Some(ConnectionManager::local(handler)),
+        local: Some(LocalDevice { modes, pipes }),
+    }
+}
+
+/// The sound cards of this computer that play, as renderers: the USB cards that are plugged in
+/// now. Empty on a system where they cannot be read.
+pub fn local_renderers() -> Vec<Renderer> {
+    #[cfg(target_os = "linux")]
+    {
+        crate::local::usb_cards(&crate::local::ProcAsound::new())
+            .iter()
+            .map(|card| local_renderer(card, crate::local::alsa_card(card)))
+            .collect()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Vec::new()
+    }
 }
 
 /// Why a station could not be played.
@@ -59,6 +112,23 @@ impl Renderer {
             Some(connection) => connection.supported_types().await.unwrap_or_default(),
             None => Vec::new(),
         }
+    }
+
+    /// Where it is, for showing: the address of a speaker, nothing for a card of this computer
+    /// (its name says that).
+    pub fn place(&self) -> Option<&str> {
+        (!self.is_local()).then_some(self.address.as_str())
+    }
+
+    /// Whether this is a device of the computer that runs the program (a sound card), answered
+    /// in the process, and not a speaker on the network.
+    pub fn is_local(&self) -> bool {
+        self.local.is_some()
+    }
+
+    /// The exact modes of a device of this computer; `None` for a speaker.
+    pub fn modes(&self) -> Option<&[OutputFormat]> {
+        self.local.as_ref().map(|local| &*local.modes)
     }
 
     /// Whether `query` is this renderer's uuid, or part of its name (ignoring case).
@@ -98,6 +168,7 @@ async fn renderers_of(client: &DescriptionClient, location: &str, address: &str)
             location: location.to_string(),
             transport,
             volume,
+            local: None,
         });
     }
     renderers
@@ -127,6 +198,13 @@ pub async fn fetch_renderer(
     uuid: &str,
     timeout: Duration,
 ) -> Result<Renderer, FetchRendererError> {
+    if location.starts_with("local:") {
+        // a card of this computer is found again by its USB id, not by an address
+        return local_renderers()
+            .into_iter()
+            .find(|r| r.uuid == uuid)
+            .ok_or(FetchRendererError::Unreachable);
+    }
     let url =
         url::Url::parse(location).map_err(|e| FetchRendererError::BadAddress(e.to_string()))?;
     let address = match url.host() {
@@ -154,6 +232,24 @@ pub async fn fetch_renderer(
 /// `interfaces` limits the search to these network interfaces (name or IPv4 address); `None`
 /// uses the default selection. A renderer whose description cannot be fetched is left out.
 pub async fn discover_renderers(
+    timeout: Duration,
+    interfaces: Option<Vec<String>>,
+) -> Result<Vec<Renderer>, SsdpError> {
+    let local = local_renderers();
+    match discover_speakers(timeout, interfaces).await {
+        Ok(mut found) => {
+            found.extend(local);
+            found.sort_by_key(|r| r.name.to_lowercase());
+            Ok(found)
+        }
+        // a computer with no network still has its own sound card
+        Err(_) if !local.is_empty() => Ok(local),
+        Err(error) => Err(error),
+    }
+}
+
+/// The speakers on the network (see [`discover_renderers`], which adds the cards of this computer).
+async fn discover_speakers(
     timeout: Duration,
     interfaces: Option<Vec<String>>,
 ) -> Result<Vec<Renderer>, SsdpError> {

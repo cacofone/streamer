@@ -22,6 +22,8 @@ function drawSettings() {
   if (!renderer) return closeSettings();
   byId("deck_settings_sheet__title").textContent = `Settings · ${renderer.name}`;
   byId("deck_settings_sheet__about").textContent = [renderer.model, renderer.address].filter(Boolean).join(" · ");
+  // a card of this computer is always played through Streamer: there is nothing to choose
+  for (const id of ["title", "chips", "note"]) byId(`deck_settings_sheet__playback_${id}`).hidden = renderer.local;
   byId("deck_settings_sheet__playback_chips").replaceChildren(
     chip("Relay", renderer.playback === "relay", () => choosePlayback(renderer, "relay"), "Via Streamer"),
     chip("Direct", renderer.playback === "direct", () => choosePlayback(renderer, "direct"), "Speaker fetches"),

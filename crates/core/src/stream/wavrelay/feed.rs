@@ -23,7 +23,7 @@ struct Out<'a> {
 
 impl Out<'_> {
     /// Writes audio to the renderer and counts it, on the clock of the stream.
-    async fn write(&self, socket: &mut TcpStream, bytes: &[u8]) -> Result<u64, StreamError> {
+    async fn write(&self, socket: &mut dyn Io, bytes: &[u8]) -> Result<u64, StreamError> {
         socket
             .write_all(bytes)
             .await
@@ -76,7 +76,7 @@ enum Switched {
 
 /// A hand-off to another station: the renderer is going over to its next address, or this
 /// connection carries the new station on.
-async fn switch(socket: &mut TcpStream, shared: &Shared, format: OutputFormat) -> Switched {
+async fn switch(socket: &mut dyn Io, shared: &Shared, format: OutputFormat) -> Switched {
     let pending = lock(&shared.handoff).clone();
     if let Some(Handoff {
         number,
@@ -112,7 +112,7 @@ async fn switch(socket: &mut TcpStream, shared: &Shared, format: OutputFormat) -
 
 /// Sends the header and then audio until the renderer goes away.
 pub(super) async fn stream(
-    socket: &mut TcpStream,
+    socket: &mut dyn Io,
     shared: &Shared,
     continuing: bool,
 ) -> Result<(), StreamError> {

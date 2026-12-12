@@ -51,6 +51,8 @@ pub(crate) struct RendererRow {
     pub name: String,
     pub model: Option<String>,
     pub address: String,
+    /// A sound card of this computer: no address, and always played through the relay.
+    pub local: bool,
     /// Whether it is the one in use.
     pub active: bool,
     /// `relay` or `direct`.
@@ -211,7 +213,8 @@ impl View {
                     index,
                     name: r.name.clone(),
                     model: r.model.clone(),
-                    address: r.address.clone(),
+                    address: r.place().unwrap_or_default().to_string(),
+                    local: r.is_local(),
                     active: active == Some(index),
                     playback: player.speaker_settings(index).playback.as_str(),
                     quality: match player.speaker_settings(index).quality {

@@ -537,7 +537,10 @@ fn next_meter(app: &App, incoming: &streamer_core::player::Incoming) -> (Line<'s
 
 fn draw_now_playing(frame: &mut Frame, app: &App, area: Rect) {
     let title = match app.player.active_renderer() {
-        Some(r) => format!(" {} ({}) ", r.name, r.address),
+        Some(r) => match r.place() {
+            Some(place) => format!(" {} ({place}) ", r.name),
+            None => format!(" {} ", r.name),
+        },
         None => match &app.player.search() {
             Search::Connecting(name) => format!(" Connecting to {name}... "),
             Search::Scanning => " Searching for renderers... ".to_string(),
@@ -869,7 +872,7 @@ fn draw_picker(frame: &mut Frame, app: &App) {
         .iter()
         .map(|r| {
             let model = r.model.as_deref().unwrap_or("");
-            ListItem::new(format!("{}  {}  {model}", r.name, r.address))
+            ListItem::new(format!("{}  {}  {model}", r.name, r.place().unwrap_or("")))
         })
         .collect();
     let list = List::new(items)

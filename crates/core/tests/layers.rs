@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 const LAYERS: &[&[&str]] = &[
     &["budget", "logos", "playlist", "ssdp", "stream"],
     &["upnp", "check", "formats"],
+    &["local"],
     &["renderer"],
     &["session", "config"],
     &["player"],

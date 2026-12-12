@@ -17,7 +17,7 @@ use tokio::task::JoinHandle;
 use super::client::StreamClient;
 use super::decode::{PcmDecoder, SourceFormat};
 use super::fifo::{Chunk, Fifo};
-use super::pcm::OutputFormat;
+use super::pcm::{ModeSet, OutputFormat};
 use super::tags::TrackInfo;
 
 /// What a station is decoded to.
@@ -30,6 +30,8 @@ pub enum FormatPolicy {
     Native {
         /// The best format the renderer takes.
         max: OutputFormat,
+        /// The exact modes of a device of this computer; empty for a speaker.
+        modes: ModeSet,
     },
 }
 
@@ -46,9 +48,9 @@ pub struct LiveConfig {
 
 impl LiveConfig {
     /// Like [`new`](Self::new), with the station sent in its own format, up to `max`.
-    pub(crate) fn native(max: OutputFormat, prefill: Duration) -> LiveConfig {
+    pub(crate) fn native(max: OutputFormat, modes: ModeSet, prefill: Duration) -> LiveConfig {
         LiveConfig {
-            policy: FormatPolicy::Native { max },
+            policy: FormatPolicy::Native { max, modes },
             ..LiveConfig::new(max, prefill)
         }
     }
@@ -345,7 +347,9 @@ fn format_for(
     source: SourceFormat,
 ) -> OutputFormat {
     known.unwrap_or_else(|| match policy {
-        FormatPolicy::Native { max } => OutputFormat::native(source.rate, source.bits, max),
+        FormatPolicy::Native { max, modes } => {
+            OutputFormat::native_in(source.rate, source.bits, max, modes)
+        }
         FormatPolicy::Fixed(format) => format,
     })
 }

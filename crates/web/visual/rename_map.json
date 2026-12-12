@@ -1052,6 +1052,13 @@
   },
   {
    "kind": "id",
+   "old": "#playback-title",
+   "new": "#deck_settings_sheet__playback_title",
+   "note": "",
+   "status": "todo"
+  },
+  {
+   "kind": "id",
    "old": "#quality-part",
    "new": "#deck_settings_sheet__quality_part",
    "note": "",

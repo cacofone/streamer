@@ -3,6 +3,8 @@ use crate::session::HandoffMode;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
+mod local;
+
 const OGG_FLAC: &[u8] = include_bytes!("../../../tests/fixtures/flac/tone440.oga");
 
 /// [`super::execute`] for the tests that do not look at the messages sent meanwhile.
@@ -173,6 +175,7 @@ async fn fake_renderer_saying(
         transport: crate::upnp::AvTransport::new(&service, "127.0.0.1").unwrap(),
         volume: None,
         connection: crate::upnp::ConnectionManager::new(&connection_service, "127.0.0.1").ok(),
+        local: None,
     };
     (renderer, actions)
 }

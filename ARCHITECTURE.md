@@ -37,8 +37,19 @@ A module uses only modules of a layer **below** its own. `crates/core/tests/laye
 | 4 | `player` | What the program does: the state, and the commands. |
 | 3 | `session`, `config` | One stream to one renderer (the relay, the format it takes); what is saved between runs. |
 | 2 | `renderer` | A device that plays: finding it, asking what it plays, giving it a stream. |
+| 1½ | `local` | The sound cards of this computer: reading `/proc/asound` for what a USB card plays, the sink that writes to it (ALSA on Linux), its volume control, and the handler that answers a renderer's actions in the process. |
 | 1 | `upnp`, `check`, `formats` | The language of the devices (SOAP, DIDL, the transport); checking that a station plays; what each renderer is found to take. |
 | 0 | `stream`, `ssdp`, `playlist`, `logos` | Audio in and out, discovery on the network, the list of stations, the logos. Each stands on its own. |
+
+`local` sits between `upnp` and `renderer`, and `renderer` builds a device out of a card (`renderer::local_renderer`), so a sound card is a `Renderer` like a speaker: the player does not know the difference. Its SOAP actions are answered in the process (`upnp::LocalControl`), not over the network.
+
+### Carriers: how the relay reaches the renderer
+
+The relay (`stream/wavrelay`) makes one endless WAV and splices stations inside it. How that stream gets to the device is a **carrier** (`Carrier`, `Link`, `Io`): `HttpCarrier` serves it over TCP to a speaker, and `PipeCarrier` hands it through an in-memory pipe (`PipeHub`, address `pipe://local/stream.wav`) to a sound card of this computer, with no network in between. The relay itself does not know which one it has. A new way of reaching a device is a new carrier.
+
+### A sound card
+
+A local device is opened for the exact mode the format rule chooses (never a higher rate than the station's; 24 bits only where the card has 24 bits at that rate; a 16-bit station is zero-padded where the card has only 24-bit). Volume is the card's own hardware control, never a gain on the samples. Only one stream has a card at a time (a gate), and it is released before the next stream opens it. Android will bring another `Output` and `Mixer`; nothing outside the Linux-only code reads `/proc` or uses ALSA.
 
 When a new module is added, it goes in a layer in `tests/layers.rs`; the test fails until it does.
 

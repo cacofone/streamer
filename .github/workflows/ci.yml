@@ -29,6 +29,10 @@ jobs:
       - name: Install Rust toolchain (from rust-toolchain.toml)
         run: rustup toolchain install
 
+      - name: Install the sound library (Linux builds play to a sound card through ALSA)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
       - uses: Swatinem/rust-cache@v2
 
       - name: Format
@@ -84,6 +88,10 @@ jobs:
 
       - name: Install Rust toolchain (from rust-toolchain.toml)
         run: rustup toolchain install
+
+      - name: Install the sound library (Linux builds play to a sound card through ALSA)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
       - uses: Swatinem/rust-cache@v2
 

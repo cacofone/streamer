@@ -11,7 +11,7 @@ Before a bigger change, read [ARCHITECTURE.md](ARCHITECTURE.md): it says where a
 
 ## Development
 
-You need the Rust toolchain pinned in `rust-toolchain.toml`. `rustup` installs it automatically. With [mise](https://mise.jdx.dev) you can also run `mise install`.
+You need the Rust toolchain pinned in `rust-toolchain.toml`. `rustup` installs it automatically. On Linux the build also needs the ALSA headers and `pkg-config`: `sudo apt install libasound2-dev pkg-config` (Debian and Ubuntu). With [mise](https://mise.jdx.dev) you can also run `mise install`.
 
 ```sh
 cargo build --workspace

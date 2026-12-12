@@ -9,7 +9,7 @@
 //! The relay counts what it has sent on the current connection, so that what the renderer
 //! reports as its position can be set against it (see [`super::lag`]).
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use tokio::net::{TcpListener, TcpStream, UdpSocket};
+use tokio::net::UdpSocket;
 
 use tokio::sync::Notify;
 
@@ -33,10 +33,16 @@ use super::pcm::OutputFormat;
 
 use super::tags::TrackInfo;
 
+mod carrier;
 mod feed;
+mod http;
+mod pipe;
 mod serve;
 
+use carrier::*;
 use feed::*;
+use http::HttpCarrier;
+pub use pipe::PipeHub;
 use serve::*;
 
 /// The port tried first, so that the address is the same after a restart.
@@ -251,17 +257,25 @@ impl PcmRelay {
         live: Arc<Live>,
         options: RelayOptions,
     ) -> Result<PcmRelay, StreamError> {
-        let io = |e: std::io::Error| StreamError::Io(e.kind().to_string());
-        let listener = match TcpListener::bind(SocketAddr::new(address, options.port)).await {
-            Ok(listener) => listener,
-            Err(error) => {
-                tracing::debug!(%error, port = options.port, "relay: the port is taken, using another");
-                TcpListener::bind(SocketAddr::new(address, 0))
-                    .await
-                    .map_err(io)?
-            }
-        };
-        let port = listener.local_addr().map_err(io)?.port();
+        let carrier = HttpCarrier::bind(address, options.port).await?;
+        Self::start_with(Box::new(carrier), live, options)
+    }
+
+    /// Serves a device of this computer: its connections come through `pipes`, in memory.
+    pub(crate) fn start_pipe(
+        pipes: &PipeHub,
+        live: Arc<Live>,
+        options: RelayOptions,
+    ) -> Result<PcmRelay, StreamError> {
+        Self::start_with(Box::new(pipes.carrier()), live, options)
+    }
+
+    /// Serves what `carrier` takes in, with `live` as the first source.
+    pub(crate) fn start_with(
+        carrier: Box<dyn Carrier>,
+        live: Arc<Live>,
+        options: RelayOptions,
+    ) -> Result<PcmRelay, StreamError> {
         let format = live.format().unwrap_or(OutputFormat::HI_RES);
         let shared = Arc::new(Shared {
             format: Mutex::new(format),
@@ -290,11 +304,8 @@ impl PcmRelay {
             successor_of: Mutex::new(None),
             handoffs_dropped: AtomicU64::new(0),
         });
-        let url = match address {
-            IpAddr::V4(a) => format!("http://{a}:{port}{STREAM_PATH}"),
-            IpAddr::V6(a) => format!("http://[{a}]:{port}{STREAM_PATH}"),
-        };
-        let task = tokio::spawn(accept(listener, Arc::clone(&shared)));
+        let url = carrier.url();
+        let task = tokio::spawn(accept(carrier, Arc::clone(&shared)));
         tracing::debug!(%url, "relay: serving");
         Ok(PcmRelay { url, shared, task })
     }

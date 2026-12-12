@@ -281,7 +281,11 @@ async fn start_station(
 ) -> Result<Msg, renderer::PlayError> {
     // A speaker that is set to Direct is given the station's own address, and nothing else is
     // tried: when it will not play it, that is told, with the way out.
-    if playing.is_none() && caps.settings(&renderer.uuid).playback == Playback::Direct {
+    // (a card of this computer has no address to give: it is always played through the relay)
+    if playing.is_none()
+        && !renderer.is_local()
+        && caps.settings(&renderer.uuid).playback == Playback::Direct
+    {
         return match renderer.play_direct(station, budget).await {
             Ok(()) => Ok(Msg::PlayingDirect {
                 station: station.name.clone(),

@@ -4,6 +4,7 @@
 //! `SetAVTransportURI`, `Play` and `Stop`. The control URL comes from a device description, is
 //! checked like a description location, and every value put into the XML is escaped.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use url::Url;
@@ -11,6 +12,8 @@ use url::Url;
 use super::error::DescriptionError;
 
 use super::http::{HttpClient, RequestOptions};
+
+use super::local::LocalControl;
 
 use super::attempt::{Failure, attempt};
 
@@ -114,6 +117,8 @@ struct Soap {
     url: Url,
     service_type: String,
     timeout: Duration,
+    /// Set for a device of this computer: it answers in the process, and nothing is sent.
+    local: Option<Arc<dyn LocalControl>>,
 }
 
 impl Soap {
@@ -132,7 +137,20 @@ impl Soap {
             url,
             service_type: service.service_type.clone(),
             timeout: Duration::from_secs(10),
+            local: None,
         })
+    }
+
+    /// The connection to a device in this process. The address is a dummy: it is only there for
+    /// what is built from it (the logo's address, the host of the device).
+    fn local(handler: Arc<dyn LocalControl>) -> Soap {
+        Soap {
+            http: HttpClient::new(Duration::from_secs(3)),
+            url: Url::parse("http://127.0.0.1/").expect("a fixed address is valid"),
+            service_type: String::new(),
+            timeout: Duration::from_secs(10),
+            local: Some(handler),
+        }
     }
 
     async fn action(&self, name: &str, arguments: &str) -> Result<Vec<u8>, ControlError> {
@@ -145,6 +163,12 @@ impl Soap {
         arguments: &str,
         timeout: Duration,
     ) -> Result<Vec<u8>, ControlError> {
+        if let Some(local) = &self.local {
+            return match tokio::time::timeout(timeout, local.action(name, arguments)).await {
+                Ok(answer) => answer,
+                Err(_) => Err(ControlError::Transport(DescriptionError::Timeout)),
+            };
+        }
         let body = soap_envelope(&self.service_type, name, arguments);
         let soap_action = format!("\"{}#{name}\"", self.service_type);
         let options = RequestOptions {
@@ -192,6 +216,13 @@ impl AvTransport {
             device_address,
         )?;
         Ok(AvTransport { soap })
+    }
+
+    /// The AvTransport of a device in this process, which answers the actions itself.
+    pub fn local(handler: Arc<dyn LocalControl>) -> AvTransport {
+        AvTransport {
+            soap: Soap::local(handler),
+        }
     }
 
     /// The metadata for the renderer, with the logo as our own copy of it that the renderer can
@@ -482,6 +513,13 @@ impl RenderingControl {
         Ok(RenderingControl { soap })
     }
 
+    /// The RenderingControl of a device in this process, which answers the actions itself.
+    pub fn local(handler: Arc<dyn LocalControl>) -> RenderingControl {
+        RenderingControl {
+            soap: Soap::local(handler),
+        }
+    }
+
     /// The volume, 0 to 100.
     pub async fn volume(&self) -> Result<u8, ControlError> {
         let body = self
@@ -559,6 +597,13 @@ impl ConnectionManager {
             device_address,
         )?;
         Ok(ConnectionManager { soap })
+    }
+
+    /// The ConnectionManager of a device in this process, which answers the actions itself.
+    pub fn local(handler: Arc<dyn LocalControl>) -> ConnectionManager {
+        ConnectionManager {
+            soap: Soap::local(handler),
+        }
     }
 
     /// The MIME types the renderer says it can play, in lowercase and without parameters

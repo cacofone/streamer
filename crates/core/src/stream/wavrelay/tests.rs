@@ -1,6 +1,7 @@
 use super::*;
 use crate::stream::fifo::Chunk;
 use crate::stream::live::LiveConfig;
+use tokio::net::{TcpListener, TcpStream};
 
 const FORMAT: OutputFormat = OutputFormat {
     rate: 48_000,
@@ -543,4 +544,98 @@ async fn a_stream_served_at_once_is_silent_until_the_station_has_filled_and_then
     }
     assert!(heard, "the station was never sent");
     assert_eq!(relay.connections(), 1, "one connection all the way");
+}
+
+// A pipe in memory carries the same stream as a socket does, with no HTTP head before it.
+
+fn piped(first: Live, hub: &PipeHub) -> PcmRelay {
+    PcmRelay::start_pipe(hub, Arc::new(first), options()).unwrap()
+}
+
+async fn read_wav_header(pipe: &mut tokio::io::DuplexStream) {
+    let mut wav = [0u8; 44];
+    tokio::time::timeout(Duration::from_secs(5), pipe.read_exact(&mut wav))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&wav[0..4], b"RIFF");
+}
+
+#[tokio::test]
+async fn a_pipe_gets_the_wav_header_and_then_the_audio_with_nothing_before_them() {
+    let first = live();
+    fill(&first, 1, 20).await;
+    let hub = PipeHub::new();
+    let relay = piped(first, &hub);
+    assert_eq!(relay.url(), "pipe://local/stream.wav");
+    let mut pipe = hub.connect(STREAM_PATH).unwrap();
+    read_wav_header(&mut pipe).await;
+    let mut audio = vec![0u8; 960];
+    pipe.read_exact(&mut audio).await.unwrap();
+    assert!(audio.iter().all(|b| *b == 1));
+    assert_eq!(relay.connections(), 1);
+    assert!(relay.is_connected());
+}
+
+#[tokio::test]
+async fn a_pipe_is_served_again_under_a_new_address_and_the_old_connection_is_noticed_gone() {
+    let first = live();
+    fill(&first, 1, 40).await;
+    let hub = PipeHub::new();
+    let relay = piped(first, &hub);
+    let mut one = hub.connect(STREAM_PATH).unwrap();
+    read_wav_header(&mut one).await;
+    drop(one);
+    // the relay sees the device go, as it sees a speaker close its socket
+    for _ in 0..40 {
+        if !relay.is_connected() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!relay.is_connected());
+    // the next start is a new connection, under an address with a query
+    let mut two = hub.connect(&format!("{STREAM_PATH}?start=2")).unwrap();
+    read_wav_header(&mut two).await;
+    assert_eq!(relay.connections(), 2);
+}
+
+#[tokio::test]
+async fn a_pipe_goes_over_to_a_new_station_on_the_same_connection() {
+    let first = live();
+    fill(&first, 1, 20).await;
+    let hub = PipeHub::new();
+    let relay = piped(first, &hub);
+    let mut pipe = hub.connect(STREAM_PATH).unwrap();
+    read_wav_header(&mut pipe).await;
+    let second = live();
+    fill(&second, 2, 20).await;
+    relay.splice(Arc::new(second), Duration::from_secs(3)).await;
+    // after the splice, the audio on the same pipe is the new station's
+    let mut seen_two = false;
+    for _ in 0..100 {
+        let mut chunk = vec![0u8; 960];
+        pipe.read_exact(&mut chunk).await.unwrap();
+        if chunk.iter().all(|b| *b == 2) {
+            seen_two = true;
+            break;
+        }
+    }
+    assert!(seen_two);
+    assert_eq!(relay.connections(), 1);
+}
+
+#[tokio::test]
+async fn a_pipe_cannot_be_opened_before_a_relay_serves_it_or_after_it_has_gone() {
+    let hub = PipeHub::new();
+    assert!(hub.connect(STREAM_PATH).is_err());
+    let relay = piped(live(), &hub);
+    drop(relay);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    // the connection is made but nobody serves it: it ends at once
+    if let Ok(mut pipe) = hub.connect(STREAM_PATH) {
+        let mut byte = [0u8; 1];
+        let read = tokio::time::timeout(Duration::from_secs(2), pipe.read(&mut byte)).await;
+        assert!(matches!(read, Ok(Ok(0) | Err(_))), "{read:?}");
+    }
 }

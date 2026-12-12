@@ -1,0 +1,11 @@
+Example DAC at usb-0000:00:14.0-3, high speed : USB Audio
+
+Playback:
+  Status: Stop
+  Interface 1
+    Altset 1
+    Format: S16_LE S24_3LE S32_LE
+    Channels: 2
+    Endpoint: 0x01 (1 OUT) (ASYNC)
+    Rates: 44100 - 192000 (continuous)
+    Data packet interval: 125 us

@@ -75,6 +75,7 @@ fn renderer(name: &str, uuid: &str) -> Renderer {
         transport: streamer_core::upnp::AvTransport::new(&service, "192.0.2.5").unwrap(),
         volume: None,
         connection: None,
+        local: None,
     }
 }
 

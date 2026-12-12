@@ -31,6 +31,55 @@ impl std::fmt::Display for OutputFormat {
     }
 }
 
+/// The modes a device of this computer opens: which of the rates it takes at 16 and at 24 bits.
+/// It is small and `Copy`, so that it can be part of a buffer's settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ModeSet(u32);
+
+impl ModeSet {
+    /// The rates that a mode can have, lowest first. A device mode at another rate is left out.
+    pub(crate) const RATES: [u32; 11] = [
+        8_000, 11_025, 16_000, 22_050, 32_000, 44_100, 48_000, 88_200, 96_000, 176_400, 192_000,
+    ];
+
+    /// The set of these modes (only 16 and 24 bits count).
+    pub fn new(modes: &[OutputFormat]) -> ModeSet {
+        let mut set = ModeSet(0);
+        for mode in modes {
+            if let (Some(rate), Some(depth)) = (
+                ModeSet::RATES.iter().position(|r| *r == mode.rate),
+                ModeSet::depth(mode.bits),
+            ) {
+                set.0 |= 1 << (rate * 2 + depth);
+            }
+        }
+        set
+    }
+
+    fn depth(bits: u16) -> Option<usize> {
+        match bits {
+            16 => Some(0),
+            24 => Some(1),
+            _ => None,
+        }
+    }
+
+    /// Whether nothing is known of the device's modes: it is a speaker, and the rules for a
+    /// speaker apply.
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    fn takes(self, rate: usize, depth: usize) -> bool {
+        self.0 & (1 << (rate * 2 + depth)) != 0
+    }
+
+    /// Whether the device has a mode at this rate, in any depth.
+    fn has_rate(self, rate: usize) -> bool {
+        self.takes(rate, 0) || self.takes(rate, 1)
+    }
+}
+
 impl OutputFormat {
     /// 24-bit/192 kHz: what hi-res renderers take, and where every renderer starts.
     pub const HI_RES: OutputFormat = OutputFormat {
@@ -86,6 +135,44 @@ impl OutputFormat {
         OutputFormat {
             rate: standard.min(max.rate),
             bits: bits.min(max.bits),
+        }
+    }
+
+    /// The format a station is sent in to a device of this computer, whose exact `modes` are
+    /// known: the station's own format when the device has it, else the nearest one it has.
+    ///
+    /// The rate is never raised: it is the highest the device has that is not above the
+    /// station's (and not above `max`); a device with no rate that low is sent its lowest. A
+    /// 24-bit station keeps its 24 bits when the device has a 24-bit mode at that rate, and
+    /// else is cut to 16. A 16-bit station is sent as 16 bits even where the device has only a
+    /// 24-bit mode: that mode carries it with zero padding, which loses nothing. With no modes
+    /// known this is [`native`](Self::native), the rule for a speaker.
+    pub(crate) fn native_in(
+        rate: u32,
+        bits: Option<u32>,
+        max: OutputFormat,
+        modes: ModeSet,
+    ) -> OutputFormat {
+        if modes.is_empty() {
+            return OutputFormat::native(rate, bits, max);
+        }
+        let rate = rate.min(max.rate);
+        let wants_24 = bits.is_some_and(|b| b > 16) && max.bits >= 24;
+        let at = |index: usize| ModeSet::RATES[index];
+        // the highest rate of the device that is not above the station's, else its lowest
+        let index = (0..ModeSet::RATES.len())
+            .rev()
+            .find(|i| modes.has_rate(*i) && at(*i) <= rate)
+            .or_else(|| (0..ModeSet::RATES.len()).find(|i| modes.has_rate(*i)))
+            .unwrap_or(0);
+        let bits = if wants_24 && modes.takes(index, 1) {
+            24
+        } else {
+            16
+        };
+        OutputFormat {
+            rate: at(index),
+            bits,
         }
     }
 
@@ -296,6 +383,94 @@ mod tests {
             OutputFormat::native(192_000, Some(24), small).label(),
             "WAV 16/96"
         );
+    }
+
+    /// The modes of the headphones that were measured (see `docs/local-usb-output-findings.md`).
+    fn headphones() -> ModeSet {
+        let mode = |rate, bits| OutputFormat { rate, bits };
+        let mut modes: Vec<OutputFormat> = [48_000, 44_100, 32_000, 22_050, 16_000, 8_000]
+            .into_iter()
+            .map(|r| mode(r, 16))
+            .collect();
+        modes.extend([mode(96_000, 24), mode(48_000, 24)]);
+        ModeSet::new(&modes)
+    }
+
+    /// A dock that opens one mode only.
+    fn dock() -> ModeSet {
+        ModeSet::new(&[OutputFormat {
+            rate: 48_000,
+            bits: 16,
+        }])
+    }
+
+    fn sent_to(modes: ModeSet, rate: u32, bits: u32) -> String {
+        OutputFormat::native_in(rate, Some(bits), OutputFormat::HI_RES, modes).label()
+    }
+
+    #[test]
+    fn a_station_the_device_takes_as_it_is_is_not_changed() {
+        let px7 = headphones();
+        assert_eq!(sent_to(px7, 44_100, 16), "WAV 16/44.1");
+        assert_eq!(sent_to(px7, 48_000, 16), "WAV 16/48");
+        assert_eq!(sent_to(px7, 48_000, 24), "WAV 24/48");
+        assert_eq!(sent_to(px7, 96_000, 24), "WAV 24/96");
+        // only a 24-bit mode at 96 kHz: 16 bits ride in it, with zero padding
+        assert_eq!(sent_to(px7, 96_000, 16), "WAV 16/96");
+    }
+
+    #[test]
+    fn a_station_the_device_cannot_take_is_brought_down_and_never_up() {
+        let px7 = headphones();
+        assert_eq!(sent_to(px7, 192_000, 24), "WAV 24/96");
+        assert_eq!(sent_to(px7, 192_000, 16), "WAV 16/96");
+        assert_eq!(sent_to(px7, 176_400, 24), "WAV 24/96");
+        assert_eq!(sent_to(px7, 88_200, 24), "WAV 24/48");
+        assert_eq!(sent_to(px7, 88_200, 16), "WAV 16/48");
+        // the rate is there, the depth is not: only the bits are cut
+        assert_eq!(sent_to(px7, 44_100, 24), "WAV 16/44.1");
+    }
+
+    #[test]
+    fn a_device_with_one_mode_gets_that_mode_for_every_station() {
+        let dock = dock();
+        for (rate, bits) in [
+            (44_100, 16),
+            (48_000, 16),
+            (48_000, 24),
+            (96_000, 24),
+            (192_000, 24),
+            (88_200, 16),
+        ] {
+            assert_eq!(sent_to(dock, rate, bits), "WAV 16/48", "{rate}/{bits}");
+        }
+    }
+
+    #[test]
+    fn a_station_that_is_not_lossless_is_sent_as_16_bits() {
+        let px7 = headphones();
+        let format = OutputFormat::native_in(48_000, None, OutputFormat::HI_RES, px7);
+        assert_eq!(format.label(), "WAV 16/48");
+    }
+
+    #[test]
+    fn the_ceiling_still_holds_on_a_device_with_modes() {
+        let px7 = headphones();
+        let ceiling = OutputFormat {
+            rate: 48_000,
+            bits: 16,
+        };
+        // 24/96 would be taken, but the person set the ceiling lower
+        let format = OutputFormat::native_in(96_000, Some(24), ceiling, px7);
+        assert_eq!(format.label(), "WAV 16/48");
+    }
+
+    #[test]
+    fn a_device_with_no_modes_known_is_a_speaker() {
+        let none = ModeSet::default();
+        assert!(none.is_empty());
+        assert_eq!(sent_to(none, 22_050, 16), "WAV 16/44.1");
+        assert_eq!(sent_to(none, 192_000, 24), "WAV 24/192");
     }
 
     #[test]

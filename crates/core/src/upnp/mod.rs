@@ -18,6 +18,7 @@ pub mod control;
 pub mod error;
 pub mod fetch;
 pub mod http;
+pub mod local;
 pub mod parse;
 pub mod state;
 pub mod types;
@@ -30,6 +31,7 @@ pub use control::{
 };
 pub use error::DescriptionError;
 pub use fetch::{DescriptionClient, FetchConfig};
+pub use local::{LocalAnswer, LocalControl};
 pub use parse::parse_description;
 pub use state::TransportState;
 pub use types::{DeviceDescription, Service, ServiceKind};
