@@ -1,6 +1,5 @@
-.frame_main { grid-area: main; min-width: 0; overflow-y: auto; scroll-padding-top: calc(var(--list-head-h) + var(--sp-4)); }
+.frame_main { grid-area: main; min-width: 0; overflow-y: auto; scroll-padding-top: calc(var(--list-head-h) + var(--sp-4)); position: relative; }
 @media (min-width: 761px) {
   .frame_main { grid-row: 1 / -1; }
   .frame_main .deck_library { padding-bottom: calc(var(--sp-8) + var(--player-room)); }
 }
-.frame_main { position: relative; }

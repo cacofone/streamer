@@ -1,6 +1,5 @@
-.module_playback_limit { display: grid; grid-template-columns: subgrid; }
 /* the best format a speaker is sent, under its name: the choice takes the width that is left, and the button beside it opens the popup */
-.module_playback_limit { grid-column: 2 / -2; align-items: center; padding: var(--sp-3) 0; border-top: var(--hairline) solid var(--line); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
+.module_playback_limit { display: grid; grid-template-columns: subgrid; grid-column: 2 / -2; align-items: center; padding: var(--sp-3) 0; border-top: var(--hairline) solid var(--line); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
 .module_playback_limit .part_button_frost { min-width: var(--ctl-sm); aspect-ratio: 1; }  /* a grid column must not squeeze the round button */
 .module_playback_limit__text { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 /* the same type as the signal path of the player: the accent for the best there is, muted for a limit (a limit is not a warning) */

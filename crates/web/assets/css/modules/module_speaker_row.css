@@ -1,6 +1,4 @@
-.module_speaker_row { display: grid; grid-template-columns: subgrid; }
-.module_speaker_row { grid-column: 1 / -1; }
-.module_speaker_row { align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); text-align: left; }
+.module_speaker_row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); text-align: left; }
 /* the status dot stands where the icon of a nav row stands, and the name where its label starts */
 .module_speaker_row .module_speaker_row__who { grid-column: 2 / -2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .module_speaker_row:hover { background: var(--surface-2); border-radius: var(--radius); }

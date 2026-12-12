@@ -3,11 +3,13 @@
    outline, so that it shows on any surface, the selected card included. Each comes in three sizes: small (.as_small), medium
    (no class) and large (.as_large). Where one sits (a card, a row, the filter) is set by the part of the page that has it,
    never what it looks like. */
-.part_button_orange { display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl); }
+.part_button_orange {
+  display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl);
+  color: var(--brand-ink); background: var(--brand); transition: background-color var(--fade) ease;
+}
 .part_button_orange.as_small { width: var(--ctl-sm); height: var(--ctl-sm); }
 .part_button_orange.as_large { width: var(--ctl-lg); height: var(--ctl-lg); }
 .part_button_orange.as_small svg { width: var(--icon); height: var(--icon); }
 .part_button_orange.as_large svg { width: var(--icon-lg); height: var(--icon-lg); }
 /* what is filled with the brand colour takes the same veil of the text colour when pointed at */
-.part_button_orange { color: var(--brand-ink); background: var(--brand); transition: background-color var(--fade) ease; }
 .part_button_orange:hover:not(:disabled) { background: color-mix(in srgb, var(--brand), var(--text) var(--tone-2)); }

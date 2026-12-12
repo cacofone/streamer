@@ -90,6 +90,7 @@
   /* the sheets that open over the page */
   --shadow-overlay: 0 20px 50px rgb(0 0 0 / .5);
   font: var(--fs-md)/var(--lh-body) system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ring-btn: var(--ctl);   /* the ring goes round a button of the size the button has; a finger gets the larger one (below) */
 }
 
 /* The widths where the layout changes. A media query cannot read a variable, so they are written out where they are used:
@@ -125,6 +126,4 @@
   :root { --player: 160px; }
 }
 
-/* the ring goes round a button of the size the button has */
-:root { --ring-btn: var(--ctl); }
 @media (pointer: coarse) { :root { --ring-btn: var(--ctl-lg); } }

@@ -1,6 +1,5 @@
-.module_segmented_switch { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); }
 /* a segmented switch: a few buttons of which one is pressed */
-.module_segmented_switch { display: flex; padding: var(--sp-1); }
+.module_segmented_switch { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); display: flex; padding: var(--sp-1); }
 .module_segmented_switch button { display: grid; place-items: center; width: var(--ctl); height: calc(var(--pill-h) - var(--sp-3)); border-radius: var(--pill-radius); color: var(--muted); }
 .module_segmented_switch button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 /* the theme switch in the sidebar: three equal buttons, each with its icon and word */

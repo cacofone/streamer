@@ -1,5 +1,4 @@
-.module_nav_item { display: grid; grid-template-columns: subgrid; }
-.module_nav_item { align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); color: var(--muted); font-weight: var(--fw-semibold); text-align: left; }
+.module_nav_item { display: grid; grid-template-columns: subgrid; align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); color: var(--muted); font-weight: var(--fw-semibold); text-align: left; }
 .module_nav_item .module_nav_item__label { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .module_nav_item .module_nav_item__label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* a label is one line: a longer one is cut, it never makes the row taller */
 .module_nav_item:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }

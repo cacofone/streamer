@@ -6,6 +6,7 @@
 .deck_library__grid.as_list .module_station_card {
   --cols: var(--logo-sm) minmax(0, 2fr) repeat(4, minmax(0, 1fr)) var(--ctl-lg);
   display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--sp-4);
+  padding: var(--sp-2) var(--card-pad);
 }
 .deck_library__grid.as_list { grid-template-columns: 1fr; gap: var(--sp-1); }
 @media (min-width: 761px) {
@@ -13,7 +14,6 @@
    the left, the play button on the right. The highlight of a row (and the header) hangs out by the space round the content */
   .deck_library__grid.as_list .module_station_card { margin-inline: calc(-1 * var(--inset)); }
 }
-.deck_library__grid.as_list .module_station_card { padding: var(--sp-2) var(--card-pad); }
 .deck_library__grid.as_list .part_art { width: var(--logo-sm); }
 .deck_library__grid.as_list .part_art .part_art__initials { font-size: var(--fs-lg); }
 /* in the list the play button and the bars are not over the logo but at the right edge of the row */
@@ -34,10 +34,12 @@
 }
 @media (max-width: 760px) {
   .deck_library__grid { gap: var(--sp-3); }
-  .deck_library__grid.as_list .module_station_card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3); }
   /* the content of a row stands on the edge of the page, the same line as the title and the buttons above, and the highlight
      of a row runs to the edge of the screen */
-  .deck_library__grid.as_list .module_station_card { margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) - var(--hairline)); }  /* less the border */
+  .deck_library__grid.as_list .module_station_card {
+    --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3);
+    margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) - var(--hairline));  /* less the border */
+  }
   .deck_library__grid.as_list .module_station_card__name { -webkit-line-clamp: 2; }
 }
 .deck_library__grid.as_list .part_art .part_ring { display: none; }

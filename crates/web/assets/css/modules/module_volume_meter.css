@@ -1,4 +1,5 @@
 .module_volume_meter { display: contents; }
+.module_volume_meter__hit { display: flex; align-items: center; height: var(--btn); touch-action: none; user-select: none; }
 /* the volume: the speaker, minus, the bar, plus and the number, with round buttons that are always there */
 .module_volume_meter .module_meter__label .util_muted { display: none; }
 .deck_player__meters #deck_player__volume_up { justify-self: end; }  /* the last button ends on the right edge of the page content, as the play buttons and the filter button do */
@@ -10,7 +11,6 @@
 .module_volume_meter #deck_player__volume_up { grid-column: 5; }
 /* the level is not written here: a pill says it for a moment when it changes */
 .module_volume_meter .module_meter__value { display: none; }
-.module_volume_meter__hit { display: flex; align-items: center; height: var(--btn); touch-action: none; user-select: none; }
 .module_volume_meter__hit .part_bar { width: 100%; }
 /* the buffer bar above and the volume bar below are the same bar: same columns, same height */
 .module_volume_meter__bar .part_bar__fill { background: var(--text); }

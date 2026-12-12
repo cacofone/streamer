@@ -1,5 +1,5 @@
-.module_search_field { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); }
 .module_search_field {
+  background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius);
   flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4); height: var(--pill-h);
   color: var(--muted);
 }

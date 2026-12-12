@@ -1,12 +1,12 @@
-.part_button_frost { display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl); }
+.part_button_frost {
+  display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl);
+  color: var(--text); background: color-mix(in srgb, var(--text) var(--tone-1), transparent); border: 0;
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); transition: background-color var(--fade) ease, opacity var(--fade) ease;
+}
 .part_button_frost.as_small { width: var(--ctl-sm); height: var(--ctl-sm); }
 .part_button_frost.as_large { width: var(--ctl-lg); height: var(--ctl-lg); }
 .part_button_frost.as_small svg { width: var(--icon); height: var(--icon); }
 .part_button_frost.as_large svg { width: var(--icon-lg); height: var(--icon-lg); }
-.part_button_frost {
-  color: var(--text); background: color-mix(in srgb, var(--text) var(--tone-1), transparent); border: 0;
-  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); transition: background-color var(--fade) ease, opacity var(--fade) ease;
-}
 .part_button_frost:hover:not(:disabled) { background: color-mix(in srgb, var(--text) var(--tone-3), transparent); }
 /* pressed, it flashes the accent colour and fades back, with no other movement */
 .part_button_frost:active:not(:disabled) { background: var(--accent); transition-duration: var(--dur-press); }

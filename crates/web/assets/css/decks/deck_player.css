@@ -2,10 +2,9 @@
 @media (min-width: 761px) {
   /* the player is docked: it fills the width beside the sidebar and sits on the bottom edge, with only its top border
      (set lower in this file). It still stops short of the list's scrollbar, so that the bar stays in reach. */
-  .deck_player { grid-column: 2; margin: 0 var(--sbw, 0px) 0 0; border: 0; border-radius: 0; }
   /* the player floats over the bottom of the list, as on a phone: no strip of its own under the list, so the rows
      scroll behind it and the page shows round it. The list ends with room, so the last row can scroll clear. */
-  .deck_player { z-index: var(--z-player); }
+  .deck_player { grid-column: 2; margin: 0 var(--sbw, 0px) 0 0; border: 0; border-radius: 0; z-index: var(--z-player); }
   /* the logo stands at the top, level with the top of the play button; the lines of text stay at the bottom, in line
      with the buffer and the volume */
   .deck_player .module_now_playing { align-self: stretch; align-items: flex-start; }
@@ -18,6 +17,8 @@
 }
 /* Three columns: what plays, the controls, the volume. The outer two are the same width, so the
    controls sit in the middle of the bar. Details are plain text, not pills. */
+/* not merged into the rule at the top: its border-top has to come after the border of the wide screen above, which it keeps */
+/* stylelint-disable-next-line no-duplicate-selectors */
 .deck_player {
   position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), var(--player-mid-max)) minmax(0, 1fr); align-items: end; gap: var(--sp-6);
@@ -66,8 +67,8 @@
   /* fixed to the bottom of the screen from the first frame: it does not move with the page or the scroll */
   /* docked, as on a wide screen: it fills the width and sits on the bottom edge, with only its top border (the padding
      below takes the system bar's height, so what it holds stays clear of it) */
-  .deck_player { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-player); }
   .deck_player {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-player);
     /* both rows share these columns, so the buttons stand under each other: Stop over the plus, Pause over the mute
        button, the logo over the mute button; the volume bar is between mute and minus */
     --cols: var(--ctl-lg) minmax(0, 1fr) var(--ctl) var(--ctl-lg) var(--ctl-lg);
@@ -91,4 +92,5 @@
 /* the outline of the glass is a veil too, not a fixed colour: it takes what is behind the panel and shows a little
    of the text colour over it, so it is a light edge on a dark page and a dark one on a light page. Last in the file so
    that it wins over the borders set above. */
+/* stylelint-disable-next-line no-duplicate-selectors */
 .deck_player { border-color: color-mix(in srgb, var(--text) var(--tone-2), transparent); }

@@ -30,10 +30,8 @@ export default {
     "declaration-empty-line-before": null,
     "custom-property-empty-line-before": null,
 
-    // a component's sheet holds the rules of that component only, so one selector comes back in the same file for a
-    // media query, a state or a screen size, and the order of the rules is the cascade that the pictures check
-    "no-duplicate-selectors": null,
-    "no-descending-specificity": null,
+    // (no-duplicate-selectors and no-descending-specificity stay on: a rule that has to come twice, because the order of the
+    // two is what makes it work, says so with a stylelint-disable comment and the reason)
 
     // writing choices, not mistakes
     "alpha-value-notation": null,

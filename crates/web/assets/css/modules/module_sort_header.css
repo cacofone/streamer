@@ -1,14 +1,12 @@
 .module_sort_header {
   --cols: var(--logo-sm) minmax(0, 2fr) repeat(4, minmax(0, 1fr)) var(--ctl-lg);
   display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--sp-4);
-}
-/* the header stays at the top while the list scrolls, as tall as a row so that it is not a thin strip */
-.module_sort_header__sentinel { height: var(--hairline); margin-bottom: calc(-1 * var(--hairline)); }
-.module_sort_header {
+  /* the header stays at the top while the list scrolls, as tall as a row so that it is not a thin strip */
   position: sticky; top: 0; z-index: var(--z-sticky); min-height: var(--list-head-h); margin-bottom: var(--sp-2); padding: 0 var(--card-pad);
   background: var(--surface-2); border: var(--hairline) solid var(--line); border-radius: var(--radius);
   color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--ls-caps); text-transform: uppercase;
 }
+.module_sort_header__sentinel { height: var(--hairline); margin-bottom: calc(-1 * var(--hairline)); }
 .module_sort_header .module_sort_header__sort { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-1); justify-self: start; padding: var(--sp-2) 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 .module_sort_header .module_sort_header__sort:hover, .module_sort_header .module_sort_header__sort.is_active { color: var(--text); }
 .module_sort_header .module_sort_header__arrow { font-style: normal; font-size: var(--fs-xs); }
@@ -24,7 +22,6 @@
 }
 @media (max-width: 760px) {
   /* the list on a phone: the logo, the name, the quality and the play button */
-  .module_sort_header { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3); }
   /* no header bar on a phone: the list is the rows; sorting comes back with the filter button */
-  .module_sort_header { display: none; }
+  .module_sort_header { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3); display: none; }
 }
