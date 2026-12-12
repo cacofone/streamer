@@ -350,8 +350,11 @@ impl Player {
         };
         // only a stream at an address of this computer is ours: another computer may run a
         // program like this one, and what it plays is left alone
+        // a card of this computer is reached in memory: its address is a pipe, which nobody
+        // serves once the stream that had it is gone (the speaker was left for another one)
+        let is_pipe = uri.scheme() == "pipe" && uri.host_str() == Some("local");
         uri.path() == crate::stream::wavrelay::STREAM_PATH
-            && uri.host_str().is_some_and(is_address_of_this_computer)
+            && (is_pipe || uri.host_str().is_some_and(is_address_of_this_computer))
     }
 
     /// Starts the station that was started last, now that the renderer's state is known: unless

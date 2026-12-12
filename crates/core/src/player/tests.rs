@@ -252,6 +252,23 @@ fn after_a_restart_play_starts_the_saved_station_instead_of_resuming_a_stream_th
 }
 
 #[test]
+fn a_card_that_was_left_for_another_speaker_is_started_again_not_resumed() {
+    let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
+        .with_saved_station(Some(saved_rock(SavedState::Playing)), false);
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Card", "u1")])));
+    // the card still holds the address of a pipe that nobody serves any more
+    player.on_msg(Msg::Status {
+        uuid: "u1".to_string(),
+        result: Ok(Playing {
+            state: TransportState::Stopped,
+            uri: Some("pipe://local/stream.wav".to_string()),
+            ..Playing::default()
+        }),
+    });
+    assert_eq!(player.pause_or_resume(), [Command::Play(station("Rock"))]);
+}
+
+#[test]
 fn a_stream_of_another_computer_is_left_alone() {
     let mut player = Player::new(vec![station("Rock")], None)
         .with_saved_station(Some(saved_rock(SavedState::Playing)), true);
