@@ -13,12 +13,8 @@ function drawSpeakers() {
   const key = JSON.stringify([view.renderers, view.search]);
   if (key !== speakersKey) {
     speakersKey = key;
-    byId("deck_side__speakers").replaceChildren(
-      ...view.renderers.map((r) => {
-        return el("li", { className: r.active ? "is_active" : "" }, speakerButton(r, "module_speaker_row"), settingsRow(r));
-      }),
-    );
-    byId("deck_library__pick_list").replaceChildren(...view.renderers.map((r) => speakerButton(r, "")));
+    byId("deck_side__speakers").replaceChildren(...speakerPicker(view.renderers));
+    byId("deck_library__pick_list").replaceChildren(...sortedByName(view.renderers).map((r) => speakerButton(r, "")));
     if (settingsFor !== null) drawSettings();
   }
   // no speaker is in use: the page asks for one, as soon as there is one to pick

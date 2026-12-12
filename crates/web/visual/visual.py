@@ -57,7 +57,7 @@ def active(index):
 
 
 def now(**over):
-    base = {"phase": "none", "state": None, "title": None, "position": None, "duration": None, "quality": None,
+    base = {"phase": "none", "state": None, "title": None, "quality": None,
             "container": None, "sent": None, "path": None, "stream": None, "logo": None, "track": None, "volume": None,
             "muted": False, "buffer": None, "fullness": None, "next": None, "pause_action": "pause", "can_cancel": False}
     base.update(over)
@@ -73,7 +73,7 @@ def state(**over):
 
 
 PLAYING_URL = "https://stream.munichvinylradio.de/listen/mvr/stream192k.flac"
-PLAYING = now(phase="state", state="playing", title="Munich Vinyl Radio", position="00:12:31", quality="24-bit/192 kHz",
+PLAYING = now(phase="state", state="playing", title="Munich Vinyl Radio", quality="24-bit/192 kHz",
               container="Ogg FLAC", path={"kind": "bit-perfect", "detail": None}, stream=PLAYING_URL,
               logo="/logos/85f29a31ef02dd7b.jpg", volume=60, buffer=100, fullness=82,
               track={"headline": "Pink Floyd - Wish You Were Here", "details": "Wish You Were Here (1975)"})

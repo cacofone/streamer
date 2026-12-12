@@ -1,0 +1,5 @@
+/* a slim list: a speaker that is not in use is a bare name, with no frame; the one in use is a card that holds its
+   settings row under the name */
+.module_speaker_list > li:not(.is_active) { box-shadow: none; background: none; }
+.module_speaker_list > li:not(.is_active):hover { background: var(--surface-2); }
+.module_speaker_list > li.is_active .module_speaker_row:hover { background: none; }

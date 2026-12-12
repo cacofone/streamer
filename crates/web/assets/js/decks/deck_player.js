@@ -2,21 +2,31 @@
 
 function drawPlayer() {
   const now = view.now;
-  const hasRenderer = view.renderers.some((r) => r.active);
+  const speaker = view.renderers.find((r) => r.active);
+  const hasRenderer = Boolean(speaker);
   for (const id of ["deck_player__pause", "deck_player__stop", "deck_player__volume_down", "deck_player__volume_up", "deck_player__mute"]) byId(id).disabled = !hasRenderer;
 
+  // there is nothing to stop when the speaker is stopped or idle, or nothing is loaded: the button is greyed out
+  const atRest = now.phase === "none" || (now.phase === "state" && (now.state === "stopped" || now.state === "idle"));
+  byId("deck_player__stop").disabled = !hasRenderer || atRest;
+
   byId("deck_player__spinner").hidden = !(now.phase === "loading" || now.phase === "resuming");
-  let title = "Nothing playing";
+  // the first line is the station and the second the speaker, always; what is missing says what to choose, and when
+  // both are missing only the station is asked for, so the two lines do not say the same thing twice
+  let title = now.title || "Select a station";
   if (now.phase === "reading") title = "Reading the speaker...";
-  else if (now.phase === "none") title = hasRenderer ? "Nothing playing" : "Choose a speaker";
-  else if (now.title) title = now.title;
   byId("deck_player__title").textContent = title;
 
   const track = now.phase === "loading" ? null : now.track;
   const trackLine = track ? [track.headline, track.details].filter(Boolean).join(" · ") : "";
-  const time = now.position ? (now.duration ? `${now.position} / ${now.duration}` : now.position) : "";
-  const speaker = view.renderers.find((r) => r.active);
-  let subText = trackLine || time || (speaker ? speaker.name : "");
+  // the speaker is always the line under the station; the song follows it, when the station tells one
+  // no time: speakers report it differently (or not at all), and for a live station it only says how long ago it was
+  // started. A stream that is stopped or paused says that instead (on a phone the state is added below, for every state)
+  const heldWord = now.phase === "state" && now.state && now.state !== "playing" && !isPhone() ? now.state.charAt(0).toUpperCase() + now.state.slice(1) : "";
+  let subText = [speaker ? speaker.name : "", trackLine || heldWord].filter(Boolean).join(" · ");
+  // a missing speaker is asked for under the station, but not when the station is asked for as well; with no station the line is only the speaker
+  if (!speaker) subText = now.title ? "Select a speaker" : "";
+  else if (!now.title) subText = speaker.name;
   let subPath = null;
   // the name of the computer when it is known (the address is what was typed to get here, and says little)
   const named = !/^[\d.]+$|:/.test(location.hostname) ? location.hostname : view.host;
@@ -35,10 +45,11 @@ function drawPlayer() {
   if (now.phase === "loading") [word, kind] = ["Loading", "loading"];
   else if (now.phase === "resuming") [word, kind] = ["Resuming", "resuming"];
   else if (now.phase === "state") [word, kind] = [now.state || "", now.state || ""];
-  // the word is the label of the bar beside it: while it plays the bar is the buffer, and "Buffer" says what it shows;
-  // the other states (Loading, Paused, Stopped) say what is happening to it
-  byId("deck_player__state").textContent = kind === "playing" ? "Buffer" : word;
-  byId("deck_player__state").className = `module_buffer_line__state${kind ? ` is_${kind}` : ""}`;
+  // the word is the label of the bar beside it, and the bar is the buffer: it says "Buffer", whatever the speaker does.
+  // Only the start (Loading, Resuming) is a word about the buffer, which is what fills then
+  const aboutBuffer = kind === "loading" || kind === "resuming";
+  byId("deck_player__state").textContent = aboutBuffer ? word : "Buffer";
+  byId("deck_player__state").className = `module_buffer_line__state${kind === "playing" || aboutBuffer ? ` is_${kind}` : ""}`;
   // on a phone the state has no row of its own: it is said under the title when it is not simply "playing"
   if (isPhone() && kind && kind !== "playing" && !now.next) {
     const said = word.charAt(0).toUpperCase() + word.slice(1);

@@ -77,8 +77,6 @@ pub(crate) struct Now {
     pub state: Option<String>,
     /// The station, or what the renderer says it plays.
     pub title: Option<String>,
-    pub position: Option<String>,
-    pub duration: Option<String>,
     /// The audio format, from the playlist: `24-bit/192 kHz`.
     pub quality: Option<String>,
     /// What the stream is, from the playlist: `Ogg FLAC`, ...
@@ -295,8 +293,6 @@ fn now(player: &Player) -> Now {
     };
     now.state = Some(state_word(&playing.state));
     now.title = playing.title.clone();
-    now.position = playing.position.clone();
-    now.duration = playing.duration.clone();
     now.quality = playing
         .quality
         .as_ref()

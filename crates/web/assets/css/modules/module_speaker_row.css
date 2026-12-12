@@ -1,6 +1,6 @@
 .module_speaker_row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); text-align: left; }
 /* the status dot stands where the icon of a nav row stands, and the name where its label starts */
-.module_speaker_row .module_speaker_row__who { grid-column: 2 / -2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.module_speaker_row .module_speaker_row__who { grid-column: 2 / -2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: var(--icon-lg); }  /* as tall as the icon of a library row */
 .module_speaker_row:hover { background: var(--surface-2); border-radius: var(--radius); }
 .module_speaker_row .part_dot { width: var(--sp-2); height: var(--sp-2); border-radius: 50%; background: var(--line); flex: none; margin: 0 calc((var(--icon-lg) - var(--sp-2)) / 2); }
 .module_speaker_row.is_active .part_dot { background: var(--accent); box-shadow: 0 0 0 var(--sp-1) color-mix(in srgb, var(--accent) var(--tone-4), transparent); }

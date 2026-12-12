@@ -23,7 +23,7 @@ function settingsRow(renderer) {
   return el(
     "div",
     { className: `module_playback_limit${set ? " is_set" : ""}` },
-    el("span", { className: "module_playback_limit__text" }, el("span", { textContent: "Playback" }), el("b", { textContent: settingsSummary(renderer) })),
+    el("span", { className: "module_playback_limit__text" }, el("b", { textContent: settingsSummary(renderer), title: "How this speaker is played" })),
     open,
   );
 }

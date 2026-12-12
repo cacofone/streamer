@@ -3,13 +3,12 @@
 function speakerButton(renderer, className) {
   const button = el("button", { type: "button", className: `${className}${renderer.active ? " is_active" : ""}`.trim() });
   if (className) {
-    const where = renderer.model || "";
     button.append(
       el(
         "span",
         { className: "module_speaker_row__who" },
         el("span", { className: "part_dot" }),
-        el("span", { className: "module_speaker_row__names" }, el("b", { textContent: renderer.name }), el("small", { textContent: where })),
+        el("span", { className: "module_speaker_row__names", title: renderer.model || "" }, el("b", { textContent: renderer.name })),
       ),
     );
   } else {
