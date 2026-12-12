@@ -66,7 +66,10 @@ fn text_that_is_not_a_list_of_modes_gives_none() {
 fn the_list_of_cards_gives_number_id_and_name() {
     let cards = probe::parse_cards(CARDS);
     assert_eq!(cards.len(), 4);
-    assert_eq!(cards[3], (4, "USB_1".to_string(), "USB Headphones".to_string()));
+    assert_eq!(
+        cards[3],
+        (4, "USB_1".to_string(), "USB Headphones".to_string())
+    );
     assert_eq!(cards[0].2, "HD-Audio Generic");
 }
 
@@ -95,7 +98,13 @@ fn only_usb_cards_that_play_stereo_are_listed_and_they_are_found_by_their_usb_id
     let source = Fixed(vec![
         raw(0, "Generic", "HD-Audio Generic", None, None),
         raw(1, "USB", "ThinkPad dock", Some("17e9:6015"), Some(DOCK)),
-        raw(4, "USB_1", "USB Headphones", Some("1234:5678"), Some(HEADPHONES)),
+        raw(
+            4,
+            "USB_1",
+            "USB Headphones",
+            Some("1234:5678"),
+            Some(HEADPHONES),
+        ),
         // on USB, but it has no playback mode
         raw(
             5,
@@ -142,7 +151,13 @@ fn the_number_and_the_id_may_change_and_the_device_is_still_the_same() {
 fn two_cards_with_the_same_usb_id_get_different_uuids() {
     let source = Fixed(vec![
         raw(3, "USB", "Headphones", Some("1234:5678"), Some(HEADPHONES)),
-        raw(4, "USB_1", "Headphones", Some("1234:5678"), Some(HEADPHONES)),
+        raw(
+            4,
+            "USB_1",
+            "Headphones",
+            Some("1234:5678"),
+            Some(HEADPHONES),
+        ),
     ]);
     let cards = usb_cards(&source);
     assert_eq!(cards[0].uuid(), "local-1234-5678");
