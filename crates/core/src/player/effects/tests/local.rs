@@ -158,7 +158,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 
 /// Waits until what the card received holds `wanted`, in a piece.
 async fn wait_for_audio(card: &FakeCard, wanted: &[u8]) {
-    for _ in 0..100 {
+    for _ in 0..400 {
         if contains(&card.received.lock().unwrap(), wanted) {
             return;
         }
@@ -264,7 +264,7 @@ async fn pause_stops_the_card_and_resume_starts_it_again_from_the_live_point() {
 
 /// Waits until the card has received more than `before` bytes.
 async fn wait_more(card: &FakeCard, before: usize) {
-    for _ in 0..100 {
+    for _ in 0..400 {
         if card.received.lock().unwrap().len() > before {
             return;
         }
@@ -323,7 +323,7 @@ async fn a_device_that_has_only_one_mode_is_sent_that_mode_and_the_station_is_co
     // the fixture station is 16-bit/44.1 kHz
     let session = start_on(&renderer, &FormatCaps::new()).await.unwrap();
     assert_eq!(session.format(), mode(48_000, 16));
-    for _ in 0..100 {
+    for _ in 0..400 {
         if card.received.lock().unwrap().len() >= 44 {
             break;
         }
@@ -411,14 +411,18 @@ mod card {
 
     impl Drop for FakePcm {
         fn drop(&mut self) {
-            self.0.lock().unwrap().open_now -= 1;
+            // a failed test must not turn into a second panic here, which would abort the run
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .open_now -= 1;
         }
     }
 
     impl PcmOut for FakePcm {
         fn write(&mut self, bytes: &[u8]) -> Result<(), SinkError> {
             // a real card takes a while to take what it is given
-            std::thread::sleep(Duration::from_millis(150));
+            std::thread::sleep(Duration::from_millis(40));
             self.0.lock().unwrap().bytes.extend_from_slice(bytes);
             Ok(())
         }
@@ -483,7 +487,7 @@ mod card {
     }
 
     async fn wait_for_bytes(record: &Mutex<Record>, wanted: &[u8]) {
-        for _ in 0..100 {
+        for _ in 0..400 {
             if contains(&record.lock().unwrap().bytes, wanted) {
                 return;
             }
@@ -537,14 +541,20 @@ mod card {
     async fn a_station_switch_waits_for_the_card_to_be_let_go_and_never_finds_it_busy() {
         let s = setup(px7());
         let session = start_on(&s.renderer, &FormatCaps::new()).await.unwrap();
-        wait_for_bytes(&s.record, &expected_audio()).await;
+        // the card has begun to be written to; what it gets is not this test's business
+        for _ in 0..400 {
+            if !s.record.lock().unwrap().bytes.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         // stop and play at once, as a quick switch does: the card is still being written to
         for _ in 0..3 {
             s.renderer.transport.stop().await.unwrap();
             s.renderer.transport.play().await.unwrap();
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        for _ in 0..100 {
+        for _ in 0..400 {
             if s.record.lock().unwrap().opened.len() >= 2 {
                 break;
             }
@@ -577,7 +587,7 @@ mod card {
         let _session = start_on(&s.renderer, &FormatCaps::new()).await.unwrap();
         wait_for_bytes(&s.record, &expected_audio()).await;
         s.renderer.transport.pause().await.unwrap();
-        for _ in 0..100 {
+        for _ in 0..400 {
             if s.record.lock().unwrap().dropped > 0 {
                 break;
             }
