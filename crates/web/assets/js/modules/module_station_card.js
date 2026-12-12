@@ -20,7 +20,7 @@ function card(station) {
   const meta = el(
     "div",
     { className: "module_station_card__meta" },
-    el("h2", { className: "module_station_card__name", textContent: station.name }),
+    el("h3", { className: "module_station_card__name", textContent: station.name }),
     sub,
     cell("module_station_row__info", station.songs === "yes" ? "Yes" : ""),
     cell("module_station_row__format", station.container),

@@ -19,7 +19,11 @@ function markSort() {
   for (const button of document.querySelectorAll("#deck_library__list_head .module_sort_header__sort")) {
     const active = sort && sort.by === button.dataset.sort;
     button.classList.toggle("is_active", !!active);
-    button.setAttribute("aria-sort", active ? (sort.dir === "asc" ? "ascending" : "descending") : "none");
+    // a button is not given aria-sort (only a column header may have it): it is pressed, and says which way
+    button.setAttribute("aria-pressed", String(!!active));
+    const name = button.firstChild.textContent;
+    if (active) button.setAttribute("aria-label", `${name}, ${sort.dir === "asc" ? "ascending" : "descending"}`);
+    else button.removeAttribute("aria-label");
     button.querySelector(".module_sort_header__arrow").textContent = active ? (sort.dir === "asc" ? "▲" : "▼") : "";
   }
 }

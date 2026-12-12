@@ -42,6 +42,6 @@ function drawSettings() {
       : "This format is always sent. If the speaker will not play it, the start fails.";
   const forget = byId("deck_settings_sheet__forget_format");
   forget.hidden = !renderer.learned || renderer.quality !== null;
-  forget.textContent = renderer.learned ? `Forget what was found (${renderer.learned})` : "";
+  forget.textContent = renderer.learned ? `Forget what was found (${renderer.learned})` : "Forget what was found";
   forget.onclick = () => send(`/api/renderers/${renderer.index}/forget`);
 }

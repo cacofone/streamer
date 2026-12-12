@@ -313,7 +313,7 @@ def used_names():
 
 # classes that the renaming added to bare tags or made out of two meanings; they are not rows of the map
 ADDED = {"part_bar__fill", "part_eq__bar", "part_badge", "part_key_hint", "part_art__logo", "part_mark", "part_dot",
-         "module_now_playing__separator"}
+         "module_now_playing__separator", "util_visually_hidden"}
 
 
 def check(entries):

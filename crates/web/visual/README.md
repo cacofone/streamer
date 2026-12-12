@@ -8,7 +8,7 @@ the pictures before and after must be **bit-identical**.
 | `rename_map.py` | The rename map: every class, id and icon, old to new. Writes `rename_map.json` and `docs/web-rename-map.md`. `--check` fails when the page uses a name the map lacks. |
 | `visual.py` | `capture`, `compare`, `selftest` (see the top of the file for how it keeps the pictures the same). |
 | `flows.py` | Click flows: what clicks, keys, typing, holds and drags do (the requests the page sends, the whole page after every step, what it keeps). `capture`, `compare`. |
-| `baseline/` | The 32 pictures of the page **before** any renaming (taken from commit 4f7fdb6), each with `<scene>.styles.json.gz` (the computed style of every element), `manifest.json` (hashes) and `all.css`; and `flows.json`, the hashes of the 34 click flows, taken from commit f471931 (the scripts before they were split by component). |
+| `baseline/` | The 32 pictures of the page **before** any renaming (taken from commit 4f7fdb6; the pictures have not changed since), each with `<scene>.styles.json.gz` (the computed style of every element), `manifest.json` (hashes) and `all.css.txt` (the style sheet as served, a copy for reading: it ends in .txt so the IDE does not look for its fonts); and `flows.json`, the hashes of the 34 click flows. The styles, `manifest.json`, `all.css.txt` and `flows.json` were taken again after the accessibility fixes (a hidden page title in a header, the headings, the sort buttons: the pictures are the same, the page has a new element and other tags); before that they matched the renamed page of commit f471931. |
 
 ## Needs
 

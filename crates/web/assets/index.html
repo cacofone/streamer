@@ -49,6 +49,7 @@
   <symbol id="icon_menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
 </svg>
 
+<header class="util_visually_hidden"><h1>Cacofone Streamer</h1></header>
 <div class="frame_shell">
   <aside class="deck_side" id="deck_side" aria-label="Library and speakers">
     <div class="module_brand">
@@ -98,7 +99,7 @@
       <h3>Quality</h3>
       <div class="module_chip_group" id="deck_settings_sheet__quality_chips"></div>
       <p class="module_sheet__note" id="deck_settings_sheet__quality_note"></p>
-      <button type="button" class="part_button_pill" id="deck_settings_sheet__forget_format" hidden></button>
+      <button type="button" class="part_button_pill" id="deck_settings_sheet__forget_format" hidden>Forget what was found</button>
     </div>
   </div>
 
@@ -141,7 +142,7 @@
       </section>
 
       <div class="module_stations_heading">
-        <h1>Stations</h1>
+        <h2>Stations</h2>
         <span class="util_muted" id="deck_library__count"></span>
         <div class="module_segmented_switch" role="group" aria-label="Layout">
           <button type="button" id="deck_library__view_grid" aria-label="Grid" title="Grid" aria-pressed="true"><svg><use href="#icon_grid"/></svg></button>
@@ -151,11 +152,11 @@
       <div class="module_sort_header__sentinel" id="deck_library__list_sentinel" hidden></div>
       <div class="module_sort_header" id="deck_library__list_head" hidden>
         <span></span>
-        <button type="button" class="module_sort_header__sort" data-sort="name">Station<i class="module_sort_header__arrow"></i></button>
-        <button type="button" class="module_sort_header__sort" data-sort="songs">Song titles<i class="module_sort_header__arrow"></i></button>
-        <button type="button" class="module_sort_header__sort" data-sort="format">Format<i class="module_sort_header__arrow"></i></button>
-        <button type="button" class="module_sort_header__sort" data-sort="quality">Quality<i class="module_sort_header__arrow"></i></button>
-        <button type="button" class="module_sort_header__sort" data-sort="bitrate">Bitrate<i class="module_sort_header__arrow"></i></button>
+        <button type="button" class="module_sort_header__sort" data-sort="name">Station<i class="module_sort_header__arrow" aria-hidden="true"></i></button>
+        <button type="button" class="module_sort_header__sort" data-sort="songs">Song titles<i class="module_sort_header__arrow" aria-hidden="true"></i></button>
+        <button type="button" class="module_sort_header__sort" data-sort="format">Format<i class="module_sort_header__arrow" aria-hidden="true"></i></button>
+        <button type="button" class="module_sort_header__sort" data-sort="quality">Quality<i class="module_sort_header__arrow" aria-hidden="true"></i></button>
+        <button type="button" class="module_sort_header__sort" data-sort="bitrate">Bitrate<i class="module_sort_header__arrow" aria-hidden="true"></i></button>
         <span></span>
       </div>
       <div class="deck_library__grid" id="deck_library__grid"></div>

@@ -1,7 +1,7 @@
 /* how the stations are shown sits at the right of the row that names them; search and filter, which choose which, are above */
 .module_stations_heading { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-4) 0; }
-.module_stations_heading h1 { font-size: var(--fs-2xl); letter-spacing: var(--ls-tight); }
+.module_stations_heading h2 { font-size: var(--fs-2xl); letter-spacing: var(--ls-tight); }
 .module_stations_heading .module_segmented_switch { margin-left: auto; }
 @media (max-width: 760px) {
-  .module_stations_heading h1 { font-size: var(--fs-xl); }
+  .module_stations_heading h2 { font-size: var(--fs-xl); }
 }
