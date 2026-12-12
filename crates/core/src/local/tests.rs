@@ -1,7 +1,7 @@
 use super::*;
 use crate::stream::pcm::OutputFormat;
 
-const PX7: &str = include_str!("../../tests/fixtures/asound/px7_stream0.txt");
+const HEADPHONES: &str = include_str!("../../tests/fixtures/asound/headphones_stream0.txt");
 const DOCK: &str = include_str!("../../tests/fixtures/asound/dock_stream0.txt");
 const CONTINUOUS: &str = include_str!("../../tests/fixtures/asound/continuous_stream0.txt");
 const CARDS: &str = include_str!("../../tests/fixtures/asound/cards.txt");
@@ -12,7 +12,7 @@ fn mode(rate: u32, bits: u16) -> OutputFormat {
 
 #[test]
 fn the_modes_of_the_headphones_are_read_as_measured() {
-    let modes = probe::parse_stream0(PX7);
+    let modes = probe::parse_stream0(HEADPHONES);
     assert_eq!(
         modes,
         vec![
@@ -46,7 +46,7 @@ fn a_range_of_rates_gives_the_standard_rates_inside_it_and_four_byte_formats_are
 #[test]
 fn a_capture_mode_is_not_a_playback_mode_even_when_it_is_stereo() {
     let text = format!(
-        "{PX7}  Interface 3\n    Altset 1\n    Format: S16_LE\n    Channels: 2\n    Rates: 192000\n"
+        "{HEADPHONES}  Interface 3\n    Altset 1\n    Format: S16_LE\n    Channels: 2\n    Rates: 192000\n"
     );
     // the extra interface follows the capture section of the headphones
     assert!(!probe::parse_stream0(&text).contains(&mode(192_000, 16)));
@@ -66,7 +66,7 @@ fn text_that_is_not_a_list_of_modes_gives_none() {
 fn the_list_of_cards_gives_number_id_and_name() {
     let cards = probe::parse_cards(CARDS);
     assert_eq!(cards.len(), 4);
-    assert_eq!(cards[3], (4, "USB_1".to_string(), "B&W PX7 S3".to_string()));
+    assert_eq!(cards[3], (4, "USB_1".to_string(), "USB Headphones".to_string()));
     assert_eq!(cards[0].2, "HD-Audio Generic");
 }
 
@@ -95,7 +95,7 @@ fn only_usb_cards_that_play_stereo_are_listed_and_they_are_found_by_their_usb_id
     let source = Fixed(vec![
         raw(0, "Generic", "HD-Audio Generic", None, None),
         raw(1, "USB", "ThinkPad dock", Some("17e9:6015"), Some(DOCK)),
-        raw(4, "USB_1", "B&W PX7 S3", Some("19b5:0041"), Some(PX7)),
+        raw(4, "USB_1", "USB Headphones", Some("1234:5678"), Some(HEADPHONES)),
         // on USB, but it has no playback mode
         raw(
             5,
@@ -110,10 +110,10 @@ fn only_usb_cards_that_play_stereo_are_listed_and_they_are_found_by_their_usb_id
     let cards = usb_cards(&source);
     assert_eq!(cards.len(), 2);
     assert_eq!(cards[0].usb_id, "17e9:6015");
-    assert_eq!(cards[1].usb_id, "19b5:0041");
-    assert_eq!(cards[1].name, "B&W PX7 S3");
-    assert_eq!(cards[1].uuid(), "local-19b5-0041");
-    assert_eq!(cards[1].location(), "local:19b5:0041");
+    assert_eq!(cards[1].usb_id, "1234:5678");
+    assert_eq!(cards[1].name, "USB Headphones");
+    assert_eq!(cards[1].uuid(), "local-1234-5678");
+    assert_eq!(cards[1].location(), "local:1234:5678");
     assert_eq!(cards[1].modes.len(), 8);
 }
 
@@ -122,16 +122,16 @@ fn the_number_and_the_id_may_change_and_the_device_is_still_the_same() {
     let before = Fixed(vec![raw(
         3,
         "USB",
-        "B&W PX7 S3",
-        Some("19b5:0041"),
-        Some(PX7),
+        "USB Headphones",
+        Some("1234:5678"),
+        Some(HEADPHONES),
     )]);
     let after = Fixed(vec![raw(
         4,
         "USB_1",
-        "B&W PX7 S3",
-        Some("19b5:0041"),
-        Some(PX7),
+        "USB Headphones",
+        Some("1234:5678"),
+        Some(HEADPHONES),
     )]);
     let (a, b) = (usb_cards(&before), usb_cards(&after));
     assert_eq!(a[0].uuid(), b[0].uuid());
@@ -141,12 +141,12 @@ fn the_number_and_the_id_may_change_and_the_device_is_still_the_same() {
 #[test]
 fn two_cards_with_the_same_usb_id_get_different_uuids() {
     let source = Fixed(vec![
-        raw(3, "USB", "Headphones", Some("19b5:0041"), Some(PX7)),
-        raw(4, "USB_1", "Headphones", Some("19b5:0041"), Some(PX7)),
+        raw(3, "USB", "Headphones", Some("1234:5678"), Some(HEADPHONES)),
+        raw(4, "USB_1", "Headphones", Some("1234:5678"), Some(HEADPHONES)),
     ]);
     let cards = usb_cards(&source);
-    assert_eq!(cards[0].uuid(), "local-19b5-0041");
-    assert_eq!(cards[1].uuid(), "local-19b5-0041-2");
+    assert_eq!(cards[0].uuid(), "local-1234-5678");
+    assert_eq!(cards[1].uuid(), "local-1234-5678-2");
 }
 
 #[cfg(target_os = "linux")]
@@ -161,14 +161,14 @@ mod proc {
         fs::create_dir_all(root.join("card4")).unwrap();
         fs::create_dir_all(root.join("card0")).unwrap();
         fs::write(root.join("cards"), CARDS).unwrap();
-        fs::write(root.join("card4/usbid"), "19b5:0041\n").unwrap();
+        fs::write(root.join("card4/usbid"), "1234:5678\n").unwrap();
         fs::write(root.join("card4/usbbus"), "001/005\n").unwrap();
-        fs::write(root.join("card4/stream0"), PX7).unwrap();
+        fs::write(root.join("card4/stream0"), HEADPHONES).unwrap();
         let cards = usb_cards(&ProcAsound::at(&root));
         let _ = fs::remove_dir_all(&root);
         assert_eq!(cards.len(), 1);
         assert_eq!(cards[0].number, 4);
-        assert_eq!(cards[0].uuid(), "local-19b5-0041");
+        assert_eq!(cards[0].uuid(), "local-1234-5678");
         assert_eq!(cards[0].modes.len(), 8);
     }
 
@@ -210,16 +210,35 @@ mod volume {
 
 #[test]
 fn the_real_headphones_are_found_by_their_usb_id_in_the_real_list_of_cards() {
-    const REAL: &str = include_str!("../../tests/fixtures/asound/px7_stream0.txt");
+    const REAL: &str = include_str!("../../tests/fixtures/asound/headphones_stream0.txt");
     const REAL_CARDS: &str = include_str!("../../tests/fixtures/asound/cards_real.txt");
     let cards = probe::parse_cards(REAL_CARDS);
     let (number, id, name) = cards.iter().find(|c| c.1 == "USB").unwrap().clone();
-    let source = Fixed(vec![raw(number, &id, &name, Some("19b5:0041"), Some(REAL))]);
+    let source = Fixed(vec![raw(number, &id, &name, Some("1234:5678"), Some(REAL))]);
     let found = usb_cards(&source);
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].name, "Px7 S3 USB");
+    assert_eq!(found[0].name, "USB Headphones");
     assert_eq!(found[0].modes.len(), 8);
     assert!(found[0].modes.contains(&mode(96_000, 24)));
+}
+
+/// A card that is not plugged in is told so, and ALSA is not asked about it (it would print an
+/// error to the terminal every time).
+#[cfg(target_os = "linux")]
+#[test]
+fn a_card_that_is_gone_is_told_so_without_asking_alsa() {
+    let gone = UsbCard {
+        usb_id: "dead:beef".to_string(),
+        number: 1,
+        name: "Gone".to_string(),
+        modes: vec![mode(44_100, 16)],
+        instance: 0,
+    };
+    let io = alsa_card(&gone);
+    let error = io.output.open(mode(44_100, 16)).err().unwrap();
+    assert!(error.0.contains("not plugged in"), "{}", error.0);
+    assert!(io.mixer.get().is_err());
+    assert_eq!(io.mixer.steps(), 1);
 }
 
 /// Tests that need the headphones plugged in. They are run by hand:
@@ -231,7 +250,7 @@ mod hardware {
     fn headphones() -> Option<UsbCard> {
         usb_cards(&ProcAsound::new())
             .into_iter()
-            .find(|c| c.usb_id == "19b5:0041")
+            .find(|c| c.usb_id == "1234:5678")
     }
 
     fn hw_params(number: u32) -> String {

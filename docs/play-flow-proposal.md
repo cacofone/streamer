@@ -9,7 +9,7 @@ A simpler way from clicking Play to the renderer playing or refusing. It replace
 
 It also takes over seven measures from other open-source DLNA senders, each marked where it is used; how those programs start playback is in [dlna-senders-findings.md](dlna-senders-findings.md).
 
-Built in part: the budget, `wait_for`, the attempt and the retry rule. The speaker settings (Relay/Direct, quality, in the web page) are built too. Silence first is built, with the first song told at the next song. The live-stream flags and the messages for each step and failure are built too; the flags (example 9) still have to be tried on the Marantz and the television, as the open questions say.
+Built in part: the budget, `wait_for`, the attempt and the retry rule. The speaker settings (Relay/Direct, quality, in the web page) are built too. Silence first is built, with the first song told at the next song. The live-stream flags and the messages for each step and failure are built too; the flags (example 9) still have to be tried on the hifi amp and the television, as the open questions say.
 
 ![Proposed play flow](play-flow-proposal.svg)
 
@@ -90,7 +90,7 @@ The limits are given per call: a wait for idle gives only a cap, the wait after 
 | 1 s idle or loaded | Has it finished the last command? | Renderers stop and load in well under a second. |
 | 8 s direct | Does it play the station itself? | It fetches the station from the internet, which is slower than from the relay, and this program cannot see that connection. |
 
-They are estimates from how renderers behave in general, and they should be checked on the Marantz and the television.
+They are estimates from how renderers behave in general, and they should be checked on the hifi amp and the television.
 
 ### Every wait is a call to it
 
@@ -127,7 +127,7 @@ One function, used by both paths:
 1. **Reset** (connector D), at the start of every attempt: if the renderer is busy, send `Stop` and `wait_for(idle)`. Clear its next address (`SetNextAVTransportURI` empty): this program queues songs there for gapless play, and a renderer left with one can jump to it when the transport starts (as Jellyfin does). This is the only place `Stop` is sent before a try.
 2. `SetAVTransportURI` with the address, title and logo. A fault 701 or 705 (busy, transport locked: the renderer still plays) goes back to *Reset*, once (as go2tv does for 701).
 3. `wait_for(loaded)`. If it returns `Reached` because the renderer is already `PLAYING` (some start by themselves after `SetAVTransportURI`, and some of those answer `Play` with a fault), the start has succeeded and no `Play` is sent (as pulseaudio-dlna and Home Assistant do).
-4. Send `Play`, at most 3 times in the attempt. **A late answer is not an error:** some renderers answer `Play` only once they play, an LG television after many seconds (go2tv allows 45 s). When the 1 s call timeout passes, the program stops waiting for the answer and goes on reading the state.
+4. Send `Play`, at most 3 times in the attempt. **A late answer is not an error:** some renderers answer `Play` only once they play, a television after many seconds (go2tv allows 45 s). When the 1 s call timeout passes, the program stops waiting for the answer and goes on reading the state.
 5. `wait_for(PLAYING)` with all the limits, and act on what it returns:
 
 | `wait_for` returns | Result |
@@ -722,7 +722,7 @@ On the page, each speaker gets a gear icon that opens the two settings and shows
 
 ## Open questions
 
-- **The limits.** All of them are estimates. Timing "address sent → first request → `PLAYING`" on the Marantz and the television, at 24/192 and at 16/44.1, would replace them with real numbers.
+- **The limits.** All of them are estimates. Timing "address sent → first request → `PLAYING`" on the hifi amp and the television, at 24/192 and at 16/44.1, would replace them with real numbers.
 - **The format of the silence.** The WAV header goes out with the first silence, before the station is decoded, so it must name a format before the station's own is known. The format the playlist recorded at the last check of the station is the natural choice; a station that has changed would then have to be converted to it.
-- **The live flags on real renderers.** The relay already says "no seeking" and "streaming"; adding the two live bits (example 9) should be tried on the Marantz and the television before it is kept, as a renderer could also treat them differently.
+- **The live flags on real renderers.** The relay already says "no seeking" and "streaming"; adding the two live bits (example 9) should be tried on the hifi amp and the television before it is kept, as a renderer could also treat them differently.
 - **Moving existing users.** Speakers that play directly today would play through the relay after this change, until the user sets them to Direct.

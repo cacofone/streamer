@@ -84,7 +84,7 @@ front ends (the device is just another renderer in their list); `HandoffMode`
    LocalControl>>`. It lives in `upnp` so that layer 1 does not use a higher layer.
 4. New module `local` (Linux only), in a new layer between `upnp` and `renderer`:
    `LAYERS` in `tests/layers.rs` gets one entry.
-5. The device identity: uuid `local-<usb id>` (for example `local-19b5-0041`),
+5. The device identity: uuid `local-<usb id>` (for example `local-1234-5678`),
    address `127.0.0.1` (the relay must bind to it), location `local:<card id>`.
 
 ### Rules the local handler must keep (each one has a reason in the code)
@@ -144,7 +144,7 @@ tests (about 100). Plus `upnp/local.rs` for the trait (about 40).
 
 ## Hardware facts (measured 2026-12-05 on this machine)
 
-Headphones on USB-C, ALSA card `USB`, `hw:CARD=USB,DEV=0`, USB id 19b5:0041,
+Headphones on USB-C, ALSA card `USB`, `hw:CARD=USB,DEV=0`, USB id 1234:5678,
 full speed (12 Mbit/s). `/proc/asound` currently lists three cards
 (`Generic`, `Generic_1`, `USB`), so the card number can change: find it by name
 or id, never hard-code `card3`.
@@ -170,7 +170,7 @@ or id, never hard-code `card3`.
 
 ### What is plugged in (checked 2026-12-10)
 
-Both are connected now. The Px7 S3 is card 4, id `USB_1`, usbid `19b5:0041`, full
+Both are connected now. The headphones is card 4, id `USB_1`, usbid `1234:5678`, full
 speed, with exactly the modes measured on 2026-12-05 (`S16_LE` stereo at 48, 44.1,
 32, 22.05, 16, 8 kHz; `S24_3LE` stereo at 96 and 48 kHz). It was card 3 with id
 `USB` before: the number and the id both changed after a replug, which confirms
@@ -191,8 +191,8 @@ Consequences for the design:
   in its list, so its fallback cannot be 16/44.1. The probe must
   check that the fallback mode exists, and otherwise use the device's best 16-bit
   mode (here 16/48). Treat 16/44.1 as the preferred fallback, not as a mode every
-  device has. (The Px7 does have it.)
-- Save both `stream0` files as test fixtures; the Px7 one is in the findings page
+  device has. (the headphones does have it.)
+- Save both `stream0` files as test fixtures; the headphones one is in the findings page
   and in this prompt.
 
 ## Decisions already taken (do not reopen)
@@ -204,7 +204,7 @@ Consequences for the design:
   where only a 24-bit mode exists is taken as it is (zero padding, lossless). If the
   device has no mode at or below the station's rate, use its lowest. The floor,
   16/44.1 where the device has it, is only what this rule ends in, not a rule of its
-  own. On the Px7 this gives: 24/192 -> 24/96, 16/192 -> 16/96, 24/176.4 -> 24/96,
+  own. On the headphones this gives: 24/192 -> 24/96, 16/192 -> 16/96, 24/176.4 -> 24/96,
   24/88.2 -> 24/48, 16/88.2 -> 16/48, 24/44.1 -> 16/44.1 (same rate, depth cut).
   On the dock (16/48 only): everything becomes 16/48. The screen says "converted"
   whenever the rule changes anything, and a conversion never lowers the device's
@@ -269,11 +269,11 @@ process above is a **separate follow-up**, not part of this task. Do not touch
    work; the bytes the sink receives equal the samples (bit-perfect check).
 2. The format rule: `OutputFormat::native_in`, `FormatPolicy::Native { modes }`,
    `start_pcm`/`prepare` rules (FreshStart, no learning, no direct). Tests: with the
-   Px7 mode list, 16/44.1, 16/48, 24/48, 24/96 and 16/96 (padded) stay as they are;
+   headphones mode list, 16/44.1, 16/48, 24/48, 24/96 and 16/96 (padded) stay as they are;
    24/192 -> 24/96, 16/192 -> 16/96, 24/88.2 -> 24/48, 16/88.2 -> 16/48,
    24/44.1 -> 16/44.1. With the dock's list every station becomes 16/48.
 3. Discovery and probe from `/proc/asound`, behind a trait, tested against copies of
-   real `stream0` files stored as fixtures (the Px7 one first). Decide what to list
+   real `stream0` files stored as fixtures (the headphones one first). Decide what to list
    (open question 3), the id, the name.
 4. ALSA sink and mixer (needs `libasound2-dev`): request the buffer and read back what
    was granted; capture and match the exact error text of a refused mode; volume
@@ -302,7 +302,7 @@ process above is a **separate follow-up**, not part of this task. Do not touch
 
 ## Open questions (ask me, with one recommendation each)
 
-1. Is the cut from 24 to 16 bits (only 24/44.1 stations on the Px7) plain rounding, as `OutputFormat::encode` does for
+1. Is the cut from 24 to 16 bits (only 24/44.1 stations on the headphones) plain rounding, as `OutputFormat::encode` does for
    every speaker today, or dithered? Recommendation: plain rounding, the same as the
    speakers, so one rule for the whole program. Rates that are not a clean step to
    44.1 kHz (48, 88.2, 96, 176.4, 192) go through the resampler that already exists

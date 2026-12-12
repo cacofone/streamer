@@ -460,7 +460,7 @@ mod card {
         let record = Arc::new(Mutex::new(Record::default()));
         let mixer = Arc::new(FakeMixer(Mutex::new(8)));
         let usb = UsbCard {
-            usb_id: "19b5:0041".to_string(),
+            usb_id: "1234:5678".to_string(),
             number: 1,
             name: "Headphones".to_string(),
             modes,
@@ -477,7 +477,7 @@ mod card {
         }
     }
 
-    fn px7() -> Vec<OutputFormat> {
+    fn headphones_modes() -> Vec<OutputFormat> {
         vec![
             mode(96_000, 24),
             mode(48_000, 24),
@@ -501,9 +501,9 @@ mod card {
 
     #[test]
     fn a_card_shows_no_address_and_a_speaker_shows_its_own() {
-        let s = setup(px7());
+        let s = setup(headphones_modes());
         assert_eq!(s.renderer.place(), None);
-        assert_eq!(s.renderer.location, "local:19b5:0041");
+        assert_eq!(s.renderer.location, "local:1234:5678");
         let mut speaker = s.renderer.clone();
         speaker.local = None;
         assert_eq!(speaker.place(), Some("127.0.0.1"));
@@ -525,8 +525,8 @@ mod card {
 
     #[tokio::test]
     async fn a_station_is_played_to_the_card_in_its_own_mode_bit_for_bit() {
-        let s = setup(px7());
-        assert_eq!(s.renderer.uuid, "local-19b5-0041");
+        let s = setup(headphones_modes());
+        assert_eq!(s.renderer.uuid, "local-1234-5678");
         let session = start_on(&s.renderer, &FormatCaps::new()).await.unwrap();
         assert_eq!(session.format(), mode(44_100, 16));
         wait_for_bytes(&s.record, &expected_audio()).await;
@@ -539,7 +539,7 @@ mod card {
 
     #[tokio::test]
     async fn a_station_switch_waits_for_the_card_to_be_let_go_and_never_finds_it_busy() {
-        let s = setup(px7());
+        let s = setup(headphones_modes());
         let session = start_on(&s.renderer, &FormatCaps::new()).await.unwrap();
         // the card has begun to be written to; what it gets is not this test's business
         for _ in 0..400 {
@@ -582,7 +582,7 @@ mod card {
 
     #[tokio::test]
     async fn pause_drops_what_the_card_holds_and_stop_ends_the_stream() {
-        let s = setup(px7());
+        let s = setup(headphones_modes());
         // the session is held: the relay ends with it
         let _session = start_on(&s.renderer, &FormatCaps::new()).await.unwrap();
         wait_for_bytes(&s.record, &expected_audio()).await;
@@ -608,7 +608,7 @@ mod card {
     #[tokio::test]
     async fn six_presses_of_volume_up_move_six_steps_though_a_step_is_over_six_percent() {
         use crate::upnp::VolumeChange;
-        let s = setup(px7());
+        let s = setup(headphones_modes());
         let volume = s.renderer.volume.clone().unwrap();
         assert_eq!(volume.volume().await.unwrap(), 53);
         for _ in 0..6 {
@@ -621,7 +621,7 @@ mod card {
 
     #[tokio::test]
     async fn mute_sets_the_volume_to_zero_and_unmute_gives_the_level_back() {
-        let s = setup(px7());
+        let s = setup(headphones_modes());
         let volume = s.renderer.volume.clone().unwrap();
         volume.set_muted(true).await.unwrap();
         assert!(volume.muted().await.unwrap());

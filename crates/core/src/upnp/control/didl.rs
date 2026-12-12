@@ -98,7 +98,7 @@ pub(crate) fn didl_for_stream(stream_url: &str, meta: &StreamMeta<'_>) -> String
     let audio = meta.audio.map(AudioInfo::attributes).unwrap_or_default();
     // Some renderers show "PCM 24-bit 192 kHz" from this entry, which they
     // add themselves to a stream they start but not to one they are given as the next stream
-    let denon = meta.audio.map_or(String::new(), |_| {
+    let vendor_desc = meta.audio.map_or(String::new(), |_| {
         "<desc id=\"audioFormat\" nameSpace=\"urn:schemas-denon-com:metadata/\" \
 xmlns:aios=\"urn:schemas-denon-com:metadata/\">PCM</desc>"
             .to_string()
@@ -135,7 +135,7 @@ xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
 xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\
 <item id=\"0\" parentID=\"-1\" restricted=\"1\">{fields}\
 <upnp:class>object.item.audioItem.audioBroadcast</upnp:class>\
-<res protocolInfo=\"http-get:*:{mime}:{features}\"{audio}>{}</res>{denon}</item></DIDL-Lite>",
+<res protocolInfo=\"http-get:*:{mime}:{features}\"{audio}>{}</res>{vendor_desc}</item></DIDL-Lite>",
         escape(stream_url)
     )
 }

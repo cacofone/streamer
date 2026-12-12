@@ -36,7 +36,7 @@ pub struct RawCard {
     pub id: String,
     /// The name of the card, from the list of cards.
     pub name: String,
-    /// The USB vendor and product, `19b5:0041`; `None` for a card that is not on USB.
+    /// The USB vendor and product, `1234:5678`; `None` for a card that is not on USB.
     pub usb_id: Option<String>,
     /// Where the device is on the USB bus, `001/005`.
     pub usb_bus: Option<String>,
@@ -66,7 +66,7 @@ pub struct UsbCard {
 }
 
 impl UsbCard {
-    /// The identity of the device as a renderer's uuid, `local-19b5-0041`. A second card with
+    /// The identity of the device as a renderer's uuid, `local-1234-5678`. A second card with
     /// the same USB id is told apart by a number at the end.
     pub fn uuid(&self) -> String {
         let base = format!("local-{}", self.usb_id.replace(':', "-"));
@@ -77,7 +77,7 @@ impl UsbCard {
         }
     }
 
-    /// Where the device is found again after a restart: `local:19b5:0041`.
+    /// Where the device is found again after a restart: `local:1234:5678`.
     pub fn location(&self) -> String {
         format!("local:{}", self.usb_id)
     }

@@ -34,16 +34,16 @@ Options: `--timeout <secs>`, `--type server|renderer|all` (repeatable; `all` lis
 
 ```sh
 streamer stations                          # list the stations of stations/cacofone-hifi-radio.m3u
-streamer play 3 --device wiim              # play station 3 on the renderer whose name contains "wiim"
+streamer play 3 --device hifi              # play station 3 on the renderer whose name contains "hifi"
 streamer play "munich vinyl" -d <uuid>     # a station by name, a renderer by UUID
-streamer play --device wiim                 # no station: resume; a live stream is loaded again
-streamer pause -d wiim                      # play (no station) resumes
-streamer stop --device wiim
-streamer next -d wiim                       # also: previous
-streamer seek 1:30 -d wiim                  # seconds, m:ss or h:mm:ss; not for live streams
-streamer volume -d wiim                     # show; `volume 40` sets, `volume +5` / `volume -5` steps
-streamer mute -d wiim                       # also: unmute
-streamer status --device wiim              # state, station and stream URL (--json for scripts)
+streamer play --device hifi                 # no station: resume; a live stream is loaded again
+streamer pause -d hifi                      # play (no station) resumes
+streamer stop --device hifi
+streamer next -d hifi                       # also: previous
+streamer seek 1:30 -d hifi                  # seconds, m:ss or h:mm:ss; not for live streams
+streamer volume -d hifi                     # show; `volume 40` sets, `volume +5` / `volume -5` steps
+streamer mute -d hifi                       # also: unmute
+streamer status --device hifi              # state, station and stream URL (--json for scripts)
 ```
 
 `--playlist <file>` uses another M3U playlist. Every station is decoded on this computer and sent to the renderer (see below), so this computer needs internet access and has to keep running while it plays.
@@ -77,7 +77,7 @@ In the TUI, `p` pauses and resumes a station. A radio stream is live: it has no 
 
 ### Playing to a sound card of this computer (Linux)
 
-A USB sound card or a pair of USB headphones that is plugged into the computer that runs Streamer is listed with the speakers, by the name the card gives itself (for example `Px7 S3 USB`). Choose it like any speaker. The stream does not go over the network: it is decoded and written to the card through ALSA, straight to the hardware (`hw:`), so nothing is converted by the system. **A station is sent in its own format whenever the card has it**; otherwise the highest rate the card has that is not above the station's (never higher), with 24 bits only where the card has 24 bits at that rate. Volume is the card's own hardware volume control, so the samples are never changed. A mode the card refuses is reported with the error of the card, and nothing is sent to it that it was not found to have. Only one program can have a card at a time: if the system's sound server (PipeWire) has it, stop that first. Needs the ALSA library to build: `sudo apt install libasound2-dev` (Debian and Ubuntu).
+A USB sound card or a pair of USB headphones that is plugged into the computer that runs Streamer is listed with the speakers, by the name the card gives itself (for example `USB Headphones`). Choose it like any speaker. The stream does not go over the network: it is decoded and written to the card through ALSA, straight to the hardware (`hw:`), so nothing is converted by the system. **A station is sent in its own format whenever the card has it**; otherwise the highest rate the card has that is not above the station's (never higher), with 24 bits only where the card has 24 bits at that rate. Volume is the card's own hardware volume control, so the samples are never changed. A mode the card refuses is reported with the error of the card, and nothing is sent to it that it was not found to have. Only one program can have a card at a time: if the system's sound server (PipeWire) has it, stop that first. Needs the ALSA library to build: `sudo apt install libasound2-dev` (Debian and Ubuntu).
 
 ### Song information
 
@@ -121,7 +121,7 @@ url = "https://stream.example.com/flac"
 
 ```sh
 streamer-tui                     # search for renderers, choose one, pick a station
-streamer-tui --device wiim       # use the renderer whose name contains "wiim" without asking
+streamer-tui --device hifi       # use the renderer whose name contains "hifi" without asking
 streamer-tui --ascii             # plain ASCII for the volume bar and the selection mark, for fonts that lack the Unicode ones
 ```
 

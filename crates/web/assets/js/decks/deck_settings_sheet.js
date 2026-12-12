@@ -35,7 +35,7 @@ function drawSettings() {
   byId("deck_settings_sheet__quality_part").hidden = renderer.playback === "direct";
   // a format is two lines in its chip: the depth, and the rate under it
   const two = (f) => f.split(" / ");
-  const options = [["auto", "Auto", "best"], ...view.formats.map((f, i) => [String(i), ...two(f)])];
+  const options = [["auto", "Auto", "best"], ...view.formats.map((f, i) => [String(i), ...two(f)]).filter(([value]) => renderer.offered.includes(Number(value)))];
   const current = renderer.quality === null ? "auto" : String(renderer.quality);
   byId("deck_settings_sheet__quality_chips").replaceChildren(...options.map(([value, label, extra]) => chip(label, value === current, () => chooseQuality(renderer, value), extra)));
   byId("deck_settings_sheet__quality_note").textContent =

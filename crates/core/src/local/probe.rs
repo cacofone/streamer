@@ -6,7 +6,7 @@
 use crate::stream::pcm::{ModeSet, OutputFormat};
 
 /// The cards of the list (`/proc/asound/cards`) as number, id and name:
-/// `" 4 [USB_1          ]: USB-Audio - B&W PX7 S3"` is `(4, "USB_1", "B&W PX7 S3")`.
+/// `" 4 [USB_1          ]: USB-Audio - USB Headphones"` is `(4, "USB_1", "USB Headphones")`.
 pub fn parse_cards(text: &str) -> Vec<(u32, String, String)> {
     let mut cards = Vec::new();
     for line in text.lines() {

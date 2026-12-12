@@ -39,7 +39,7 @@ Common ground:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | swyh-rs | Option: none, u32 max, u64 max | Option | `Streaming` | not sent | sizes `u32::MAX` (RIFF) and `u32::MAX - 36` (data); RF64 option | `HEAD`: 200, length 0; `Range` into the header: 206, past it: 200 from the start | Option `buffering_delay_msec` holds the response, so audio queues and goes out at once |
 | AirConnect | Default none (HTTP/1.0, `Connection: close`); options: `INT_MAX`, chunked, a value | Option | `Streaming` | Only when the request asks (`getcontentFeatures.dlna.org`) | not read | `HEAD`: headers only; `Range`: 206 (for Chromecast) | Yes: silence up to the set latency, and on reconnect the first 2 MB again |
-| pulseaudio-dlna | None; 100 GiB fake for Sonos MP3/Ogg | No | `Streaming` | Always | not read | `HEAD`: headers only; `Range`: 206 without `Content-Range` | No |
+| pulseaudio-dlna | None; 100 GiB fake for some speakers (MP3/Ogg) | No | `Streaming` | Always | not read | `HEAD`: headers only; `Range`: 206 without `Content-Range` | No |
 | go2tv | Go defaults for streams | Go defaults | yes | Only when the request asks | none | Files: full `Range`; streams: 200 | No |
 
 `DLNA.ORG_FLAGS` sent in the `protocolInfo` of the metadata, decoded (bit names from the DLNA guidelines):
@@ -54,10 +54,10 @@ The `DLNA.ORG_PN` profile: `LPCM` for `audio/L16` (swyh-rs, AirConnect), `WAV` f
 
 Other measures for particular renderers:
 
-- **Sonos:** `x-rincon-mp3radio://` in front of the address so it treats the stream as radio and does not wait to fill a large buffer (AirConnect); a fake `Content-Length` (pulseaudio-dlna).
-- **Samsung:** a second, differently escaped DIDL when the first is refused (go2tv).
-- **LG webOS:** `Play` may take tens of seconds to answer (go2tv).
-- **Yamaha:** switch the receiver to its network input through its own web API first (pulseaudio-dlna); a wrong port in the description (swyh-rs).
+- **Some speakers:** `x-rincon-mp3radio://` in front of the address so it treats the stream as radio and does not wait to fill a large buffer (AirConnect); a fake `Content-Length` (pulseaudio-dlna).
+- **Some televisions:** a second, differently escaped DIDL when the first is refused (go2tv).
+- **Some televisions:** `Play` may take tens of seconds to answer (go2tv).
+- **Some receivers:** switch the receiver to its network input through its own web API first (pulseaudio-dlna); a wrong port in the description (swyh-rs).
 - **Renderers that start by themselves** after `SetAVTransportURI` and then refuse `Play` (Home Assistant, pulseaudio-dlna, Jellyfin comments).
 - **Players that reject an unknown length, or claim HTTP/1.1 and reject chunked:** the reason for the `Content-Length` and chunking options (AirConnect, swyh-rs).
 
@@ -65,7 +65,7 @@ Other measures for particular renderers:
 
 The proposal already does more than any of these programs: none has a limit on the whole start, a watch for a renderer that never fetches, or a lower format. Seven of their measures are worth taking over:
 
-1. **`Play` may answer late.** Home Assistant and go2tv both say renderers can answer `Play` only once playback starts, LG webOS after many seconds. The proposal's 1 s call timeout must not make a late `Play` answer an *Error*: when `Play` times out, `wait_for(PLAYING)` should go on, as go2tv does.
+1. **`Play` may answer late.** Home Assistant and go2tv both say renderers can answer `Play` only once playback starts, some televisions after many seconds. The proposal's 1 s call timeout must not make a late `Play` answer an *Error*: when `Play` times out, `wait_for(PLAYING)` should go on, as go2tv does.
 2. **A better "loaded" signal.** Home Assistant waits until `Play` is in `CurrentTransportActions` (`GetCurrentTransportActions`). Where a renderer offers that action, it says exactly whether `Play` will be accepted, which is better than "not `TRANSITIONING`". The state remains the fallback.
 3. **Do not send `Play` to a renderer that already plays.** Some start by themselves after `SetAVTransportURI`, and some answer `Play` with a fault then. Check the state before the first `Play` (pulseaudio-dlna, Home Assistant).
 4. **Clear the next address before a new start.** This program uses `SetNextAVTransportURI` for gapless songs. A renderer left with a queued next address can jump to it when the transport starts (Jellyfin). *Make ready* should clear it.

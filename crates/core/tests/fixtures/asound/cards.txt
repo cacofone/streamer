@@ -4,5 +4,5 @@
                       Lenovo ThinkPad Hybrid USB-C with USB-A at usb-0000:00:14.0-1.2, high speed
  2 [Generic_1      ]: HDA-Intel - HD-Audio Generic
                       HD-Audio Generic at 0xfd3c0000 irq 119
- 4 [USB_1          ]: USB-Audio - B&W PX7 S3
-                      B&W Group Ltd. B&W PX7 S3 at usb-0000:00:14.0-2, full speed
+ 4 [USB_1          ]: USB-Audio - USB Headphones
+                      Example Audio Ltd. Example Headphones at usb-0000:00:14.0-2, full speed

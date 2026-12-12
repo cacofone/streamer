@@ -59,6 +59,9 @@ pub(crate) struct RendererRow {
     pub playback: &'static str,
     /// The place in `View::formats` of the fixed quality that was chosen; none is Auto.
     pub quality: Option<usize>,
+    /// The places in `View::formats` that it can be given: all for a speaker, and for a sound
+    /// card of this computer only the formats the card has.
+    pub offered: Vec<usize>,
     /// The best format it was found to take, when that is less than what is sent otherwise, such as
     /// `24-bit / 48 kHz`. It is found out when the renderer plays less than it was sent, and kept.
     pub learned: Option<String>,
@@ -223,6 +226,12 @@ impl View {
                         }
                         Quality::Auto => None,
                     },
+                    offered: OutputFormat::ladder()
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, f)| r.modes().is_none_or(|modes| modes.contains(f)))
+                        .map(|(i, _)| i)
+                        .collect(),
                     learned: player.format_limit(index).map(|f| f.to_string()),
                 })
                 .collect(),

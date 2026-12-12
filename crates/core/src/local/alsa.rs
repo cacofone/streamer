@@ -5,8 +5,8 @@ use alsa::mixer::{Mixer as AlsaMixer, SelemChannelId, SelemId};
 use alsa::pcm::{Access, Format, HwParams, PCM};
 use alsa::{Direction, ValueOr};
 
-use super::UsbCard;
 use super::output::{Card, Mixer, Output, PcmOut, SinkError};
+use super::{ProcAsound, UsbCard, usb_cards};
 use crate::stream::pcm::OutputFormat;
 use std::sync::Arc;
 
@@ -20,10 +20,21 @@ fn error(what: &str, cause: impl std::fmt::Display) -> SinkError {
     SinkError(format!("{what}: {cause}"))
 }
 
-/// The card `number`, opened for playback.
+/// The number the card has now, found by its USB id: the number changes when the card is plugged
+/// in again, and asking ALSA for a card that is gone only fills the terminal with errors. A card
+/// that is not there is told here, and ALSA is not asked.
+fn number_of(usb_id: &str) -> Result<u32, SinkError> {
+    usb_cards(&ProcAsound::new())
+        .into_iter()
+        .find(|card| card.usb_id == usb_id)
+        .map(|card| card.number)
+        .ok_or_else(|| SinkError(format!("the card {usb_id} is not plugged in")))
+}
+
+/// A card, found by its USB id each time it is opened, for playback.
 #[derive(Debug, Clone)]
 pub(super) struct AlsaOutput {
-    device: String,
+    usb_id: String,
 }
 
 impl Output for AlsaOutput {
@@ -33,8 +44,9 @@ impl Output for AlsaOutput {
             24 => Format::S243LE,
             bits => return Err(SinkError(format!("{bits}-bit audio is not played yet"))),
         };
-        let pcm = PCM::new(&self.device, Direction::Playback, false)
-            .map_err(|e| error(&format!("the card {} would not open", self.device), e))?;
+        let device = format!("hw:{},0", number_of(&self.usb_id)?);
+        let pcm = PCM::new(&device, Direction::Playback, false)
+            .map_err(|e| error(&format!("the card {device} would not open"), e))?;
         {
             let hw = HwParams::any(&pcm).map_err(|e| error("the card gave no modes", e))?;
             let refused = |what: &str| {
@@ -115,7 +127,7 @@ impl PcmOut for AlsaPcm {
 /// The volume control of card `number`: hardware volume, which leaves the samples alone.
 #[derive(Debug, Clone)]
 pub(super) struct AlsaVolume {
-    card: String,
+    usb_id: String,
 }
 
 impl AlsaVolume {
@@ -124,8 +136,9 @@ impl AlsaVolume {
         &self,
         use_it: impl FnOnce(&alsa::mixer::Selem<'_>) -> Result<T, SinkError>,
     ) -> Result<T, SinkError> {
-        let mixer = AlsaMixer::new(&self.card, false)
-            .map_err(|e| error(&format!("the mixer of {} would not open", self.card), e))?;
+        let card = format!("hw:{}", number_of(&self.usb_id)?);
+        let mixer = AlsaMixer::new(&card, false)
+            .map_err(|e| error(&format!("the mixer of {card} would not open"), e))?;
         for name in CONTROLS {
             if let Some(control) = mixer.find_selem(&SelemId::new(name, 0))
                 && control.has_playback_volume()
@@ -168,14 +181,14 @@ impl Mixer for AlsaVolume {
     }
 }
 
-/// The card, as the handler uses it: found by its number now, which is only for opening it.
+/// The card, as the handler uses it: found again by its USB id whenever it is opened.
 pub fn alsa_card(card: &UsbCard) -> Card {
     Card {
         output: Arc::new(AlsaOutput {
-            device: format!("hw:{},0", card.number),
+            usb_id: card.usb_id.clone(),
         }),
         mixer: Arc::new(AlsaVolume {
-            card: format!("hw:{}", card.number),
+            usb_id: card.usb_id.clone(),
         }),
     }
 }

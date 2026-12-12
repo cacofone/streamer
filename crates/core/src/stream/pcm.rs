@@ -410,25 +410,25 @@ mod tests {
 
     #[test]
     fn a_station_the_device_takes_as_it_is_is_not_changed() {
-        let px7 = headphones();
-        assert_eq!(sent_to(px7, 44_100, 16), "WAV 16/44.1");
-        assert_eq!(sent_to(px7, 48_000, 16), "WAV 16/48");
-        assert_eq!(sent_to(px7, 48_000, 24), "WAV 24/48");
-        assert_eq!(sent_to(px7, 96_000, 24), "WAV 24/96");
+        let phones = headphones();
+        assert_eq!(sent_to(phones, 44_100, 16), "WAV 16/44.1");
+        assert_eq!(sent_to(phones, 48_000, 16), "WAV 16/48");
+        assert_eq!(sent_to(phones, 48_000, 24), "WAV 24/48");
+        assert_eq!(sent_to(phones, 96_000, 24), "WAV 24/96");
         // only a 24-bit mode at 96 kHz: 16 bits ride in it, with zero padding
-        assert_eq!(sent_to(px7, 96_000, 16), "WAV 16/96");
+        assert_eq!(sent_to(phones, 96_000, 16), "WAV 16/96");
     }
 
     #[test]
     fn a_station_the_device_cannot_take_is_brought_down_and_never_up() {
-        let px7 = headphones();
-        assert_eq!(sent_to(px7, 192_000, 24), "WAV 24/96");
-        assert_eq!(sent_to(px7, 192_000, 16), "WAV 16/96");
-        assert_eq!(sent_to(px7, 176_400, 24), "WAV 24/96");
-        assert_eq!(sent_to(px7, 88_200, 24), "WAV 24/48");
-        assert_eq!(sent_to(px7, 88_200, 16), "WAV 16/48");
+        let phones = headphones();
+        assert_eq!(sent_to(phones, 192_000, 24), "WAV 24/96");
+        assert_eq!(sent_to(phones, 192_000, 16), "WAV 16/96");
+        assert_eq!(sent_to(phones, 176_400, 24), "WAV 24/96");
+        assert_eq!(sent_to(phones, 88_200, 24), "WAV 24/48");
+        assert_eq!(sent_to(phones, 88_200, 16), "WAV 16/48");
         // the rate is there, the depth is not: only the bits are cut
-        assert_eq!(sent_to(px7, 44_100, 24), "WAV 16/44.1");
+        assert_eq!(sent_to(phones, 44_100, 24), "WAV 16/44.1");
     }
 
     #[test]
@@ -448,20 +448,20 @@ mod tests {
 
     #[test]
     fn a_station_that_is_not_lossless_is_sent_as_16_bits() {
-        let px7 = headphones();
-        let format = OutputFormat::native_in(48_000, None, OutputFormat::HI_RES, px7);
+        let phones = headphones();
+        let format = OutputFormat::native_in(48_000, None, OutputFormat::HI_RES, phones);
         assert_eq!(format.label(), "WAV 16/48");
     }
 
     #[test]
     fn the_ceiling_still_holds_on_a_device_with_modes() {
-        let px7 = headphones();
+        let phones = headphones();
         let ceiling = OutputFormat {
             rate: 48_000,
             bits: 16,
         };
         // 24/96 would be taken, but the person set the ceiling lower
-        let format = OutputFormat::native_in(96_000, Some(24), ceiling, px7);
+        let format = OutputFormat::native_in(96_000, Some(24), ceiling, phones);
         assert_eq!(format.label(), "WAV 16/48");
     }
 
