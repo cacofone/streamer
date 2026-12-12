@@ -371,11 +371,12 @@ def capture(out, names, only, build):
             raise SystemExit("streamer-web did not start")
         base = f"http://127.0.0.1:{server_port}"
         # the stylesheet that the server builds, kept next to the pictures: a difference in them can be traced
-        (out / "all.css").write_bytes(urllib.request.urlopen(base + "/css/all.css").read())
+        (out / "all.css.txt").write_bytes(urllib.request.urlopen(base + "/css/all.css").read())
         page = Page(chrome_port)
         manifest["chrome"] = json.load(urllib.request.urlopen(f"http://127.0.0.1:{chrome_port}/json/version"))["Browser"]
         wanted = [s for s in SCENES if not only or only in s["name"]]
         for number, scene_ in enumerate(wanted, 1):
+            # noinspection PyTypeChecker
             png, styles = take(page, scene_, base, names)
             (out / f"{scene_['name']}.png").write_bytes(png)
             with gzip.GzipFile(out / f"{scene_['name']}.styles.json.gz", "wb", mtime=0) as f:

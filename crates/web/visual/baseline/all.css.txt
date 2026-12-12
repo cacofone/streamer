@@ -1,0 +1,917 @@
+/* The tokens of the page, and nothing else: every colour, size, space, time and layer is named here, and the other style
+   sheets use the names. (`tests/css_tokens.rs` fails on a number or a colour written out anywhere else.) */
+/* A small design system of its own: tokens, then the layout (sidebar, content, the player bar that
+   stays at the bottom), then the parts. No external library, so the page works with no internet.
+   The colours, the border, the radius and the font are the ones of cacofone.com. */
+
+:root {
+  color-scheme: dark;
+  --bg: #17130f;
+  --surface: #211b16;
+  --surface-2: #2a231d;
+  --surface-3: #352c25;
+  --line: #3a3029;
+  --text: #f1e9e1;
+  --muted: #a99d92;
+  --accent: #e48a5c;
+  --accent-soft: #3a2619;
+  --accent-ink: #17130f;
+  /* the play buttons are the accent, so they are the same orange as the rest of the page in both themes,
+     with the accent's own ink on them */
+  --brand: var(--accent);
+  --brand-ink: var(--accent-ink);
+  --warn: #e6b94f;
+  --bad: #ef7b72;
+  --radius: 14px;      /* cards, callouts, list header */
+  --radius-md: 10px;   /* artwork, rows, toast */
+  --radius-sm: 8px;    /* small parts: the logo tile, the key hint, the focus outline */
+  /* every pill (search, buttons, switches) has this height and this rounding */
+  --pill-h: var(--ctl-lg);
+  --pill-radius: 999px;
+  --fade: .4s;         /* hover and fade effects; progress changes stay quicker */
+  /* spacing scale: gaps, padding and margins take their values from here (2px is for hairlines) */
+  --sp-0: 2px; --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px;
+  --gutter: var(--sp-6);     /* the left and right edge of the head, the content and the player bar */
+  --inset: var(--sp-4);      /* inside every card (rows, callout, player): the logo and the last control are this far from its edge */
+  --card-pad: calc(var(--inset) - 1px); /* the padding of a card with a 1px border, so the content is --inset from the edge */
+  --pill-bg: color-mix(in srgb, var(--surface) var(--tone-7), transparent);
+  --side: 250px;
+  --player: 100px;
+  /* type scale: font sizes take their values from here; weights too */
+  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 28px; --fs-3xl: 40px;
+  --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
+  /* the sizes of round buttons: small (the settings), medium (the volume) and large (the play button); --pill-h is for pills */
+  --icon-sm: 14px; --icon: 16px; --icon-md: 18px; --icon-lg: 20px;   /* the sizes of an icon */
+  --logo-sm: 48px; --logo-md: 64px; --logo-lg: 132px;   /* the sizes of a station logo: a row, the player, the head */
+  --quality-col: 108px;      /* the quality column of a list that has lost its other columns */
+  --controls-w: 460px;       /* the widest the transport and the buffer line of the player grow */
+  --roll-gap: 48px;          /* the space between the two copies of a line that rolls */
+  --player-room: 130px;
+  /* lines and rings */
+  --hairline: 1px; --stroke: 2px;
+  /* how much of a colour is mixed in: the steps of a hover, a press, a selection and a tint */
+  --tone-1: 8%; --tone-2: 12%; --tone-3: 16%; --tone-4: 24%; --tone-5: 40%; --tone-6: 60%; --tone-7: 80%;
+  /* opacities */
+  --alpha-strong: .85; --art-ink: rgb(255 255 255 / var(--alpha-strong)); --alpha-disabled: .4; --alpha-scrim: .6;
+  --scrim: rgb(0 0 0 / var(--alpha-scrim)); --shade-strong: rgb(0 0 0 / .45); --shade-soft: rgb(0 0 0 / .2);
+  /* text: how tight a line is, and the space between letters */
+  --lh-tight: 1.2; --lh-snug: 1.3; --lh-body: 1.45;
+  --ls-tight: -.02em; --ls-brand: .02em; --ls-caps: .06em;
+  --glyph-gap: .5em; --chev-w: .42em; --chev-h: .72em;
+  /* time: a press, a hover, a spinner, a level bar, a line that rolls */
+  --dur-press: .05s; --dur-spin: .8s; --dur-bars: 1.1s; --dur-roll: 12s;
+  --blur: 8px;
+  /* the sizes that belong to one part of the page */
+  --hue-default: 220;
+  --art-inset: 7%;           /* the space round a logo inside its tile */
+  --glow-h: 380px;           /* how far down the colour of the featured station reaches */
+  --tools-w: 640px; --search-w: 320px;
+  --card-min: 176px;         /* the narrowest a card of the grid is */
+  --list-head-h: 64px;
+  --toast-w: 560px; --sheet-w: 440px; --drawer-w: 300px;
+  --sbw: 0px;  /* the width of the list's scrollbar: the script sets it on the page, this is what it is before and without it */
+  --glass: 70%;  /* how much of the page colour the frosted glass (player bar, sidebar, notice) keeps; the rest is see-through */
+  --toast-gap: var(--sp-3);  /* the space between the notice and the sides of the screen, on a phone */
+  --sheet-top: 14vh; --sheet-h: 80vh; --edge-vw: 86vw;   /* the sheets and the drawer keep this much of the page round them */
+  --player-mid-min: 260px; --player-mid-max: 380px;      /* the middle column of the player */
+  --state-col: 64px; --meters-w: 360px; --next-label-w: 200px;
+  --bar-h: var(--sp-2);      /* the bars of the buffer and the volume */
+  --slack: 6px;              /* room above and below the text of the player on a phone */      /* what the floating player covers at the foot of the list */
+  --ctl-sm: 28px; --ctl: 36px; --ctl-lg: 44px;
+  /* what is above what: the list header, the player, the menu button, the dark cover, the sheets, the message */
+  --z-raised: 1; --z-sticky: 4; --z-player: 5; --z-menu: 6; --z-scrim: 7; --z-overlay: 8; --z-toast: 9;
+  /* how long a change that follows a value takes (a bar that fills, a hover that glows); --fade is for what fades */
+  --t-quick: .25s;
+  /* the ring round the play button of a station that loads: how far it reaches past the button, how long it takes to fill, how long a turn */
+  --ring-out: 2px; --ring-w: 3px; --dur-ring-fill: .6s; --dur-ring-fade: .5s; --dur-ring-close: .15s; --dur-ring-turn: 1.1s; --mask-on: #000; --mask-soft: rgb(0 0 0 / .35); --ring-feather: .5px; --ring-end-soft: .5%;
+  --bar-dp: 1px; --bar-w: 3; --bar-gap: 4;  /* the equaliser bars, in device pixels; app.js sets them for the screen */
+  /* the shadow of what floats above the page: the menu button and the message pill */
+  --shadow-float: 0 4px 14px rgb(0 0 0 / .35);
+  /* the sheets that open over the page */
+  --shadow-overlay: 0 20px 50px rgb(0 0 0 / .5);
+  font: var(--fs-md)/var(--lh-body) system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ring-btn: var(--ctl);   /* the ring goes round a button of the size the button has; a finger gets the larger one (below) */
+}
+
+/* The widths where the layout changes. A media query cannot read a variable, so they are written out where they are used:
+   760 / 761 px  a phone (the sidebar slides in, the player is a card over the list) and wider; app.js asks the same (isPhone)
+   1000 px       the player bar's columns narrow
+   1360 px       the featured station and the search no longer fit side by side */
+/* the page sets data-theme to light or dark: from the choice, or from the system when it is on System */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fbf7f2;
+  --surface: #ffffff;
+  --surface-2: #f6efe8;
+  --surface-3: #ece2d8;
+  --line: #e7ddd3;
+  --text: #2a2420;
+  --muted: #6b625b;
+  --accent: #b4532a;
+  --accent-soft: #f3e4da;
+  --accent-ink: #ffffff;
+  --warn: #8f6200;
+  --bad: #b3372f;
+}
+
+@media (max-width: 760px) {
+  :root { --side: 0px; --player: 160px; --side-col: 92px; --gutter: var(--sp-3); --card-min: 140px; }
+}
+
+@media (max-width: 1000px) {
+  :root { --player-mid-min: 230px; }
+}
+
+@media (pointer: coarse) and (max-width: 760px) {
+  :root { --player: 160px; }
+}
+
+@media (pointer: coarse) { :root { --ring-btn: var(--ctl-lg); } }
+
+/* Plus Jakarta Sans SemiBold (SIL Open Font License 1.1, see OFL-plus-jakarta-sans.txt), served by this app: the page loads
+   nothing from another site. Only the wordmark uses it. */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("../plus-jakarta-sans-600.woff2") format("woff2");
+}
+
+/* The reset and the elements: what the page looks like before any component is put on it. The tokens are in tokens.css. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+/* what shows below the page (the strip above the system navigation bar of a phone, when the page does not
+   reach it) is the colour of the player bar, which ends the page, so that the bar seems to go on */
+html { -webkit-tap-highlight-color: transparent; background: var(--surface); }
+body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden; }
+svg { width: var(--icon-lg); height: var(--icon-lg); flex: none; }
+h1, h2, h3, p { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+button:disabled { opacity: var(--alpha-disabled); cursor: default; }
+:focus-visible { outline: var(--stroke) solid var(--accent); outline-offset: var(--stroke); border-radius: var(--radius-sm); }
+.util_muted { color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+/* what only a phone has (the buttons that open and close the sidebar) is hidden elsewhere */
+.util_only_small { display: none !important; }
+@media (max-width: 760px) {
+  .util_only_small { display: grid !important; }
+}
+
+/* for what a screen reader reads and the page does not show: the title of the page */
+.util_visually_hidden { position: absolute; width: var(--hairline); height: var(--hairline); margin: calc(-1 * var(--hairline)); padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+.part_art {
+  --hue: var(--hue-default); /* set from the station's name by the page */
+  position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-md);
+  background: var(--surface-3);
+}
+/* the colour of a station without a logo is a tile inside the same gray frame that a logo has */
+.part_art::before {
+  content: ""; position: absolute; inset: var(--art-inset); border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, hsl(var(--hue) 62% 42%), hsl(calc(var(--hue) + 40) 66% 28%));
+}
+.part_art.is_with_logo::before { display: none; }
+.part_art .part_art__initials { position: relative; font-size: var(--fs-2xl); font-weight: var(--fw-bold); color: var(--art-ink); letter-spacing: var(--ls-tight); }
+/* the logo sits a little inside its tile, so it is smaller than the tile and the card */
+.part_art img { position: absolute; inset: var(--art-inset); width: calc(100% - 2 * var(--art-inset)); height: calc(100% - 2 * var(--art-inset)); border-radius: var(--radius-sm); object-fit: cover; opacity: 0; transition: opacity var(--fade); }
+.part_art img.is_loaded { opacity: 1; }
+.part_art.is_with_logo .part_art__initials { visibility: hidden; }
+/* the logo dims a little everywhere and more behind the button, so that it stands out over a
+   light logo too, while the logo can still be recognised */
+.part_art::after {
+  content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity var(--fade) ease; pointer-events: none;
+  background: radial-gradient(circle at calc(100% - var(--sp-2) - var(--ctl) / 2) calc(100% - var(--sp-2) - var(--ctl) / 2), var(--shade-strong) 0, var(--shade-strong) var(--sp-6), transparent 80px), var(--shade-soft);
+}
+/* the ring goes round a button of the size the button has */
+.part_art .part_ring { right: calc(var(--sp-2) - var(--ring-out)); bottom: calc(var(--sp-2) - var(--ring-out)); }
+
+.part_bar { position: relative; flex: 1; height: var(--bar-h); border-radius: var(--pill-radius); background: var(--surface-3); overflow: hidden; }
+.part_bar .part_bar__fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--muted); transition: width var(--t-quick), background var(--t-quick); }
+/* how full a buffer is: the accent, dim when it is nearly empty and full strength when it is full */
+.part_bar .part_bar__fill.is_good { background: var(--accent); }
+.part_bar .part_bar__fill.is_low { background: color-mix(in srgb, var(--accent) var(--tone-6), var(--surface-3)); }
+.part_bar .part_bar__fill.is_empty { background: color-mix(in srgb, var(--accent) var(--tone-5), var(--surface-3)); }
+
+.part_button_frost {
+  display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl);
+  color: var(--text); background: color-mix(in srgb, var(--text) var(--tone-1), transparent); border: 0;
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); transition: background-color var(--fade) ease, opacity var(--fade) ease;
+}
+.part_button_frost.as_small { width: var(--ctl-sm); height: var(--ctl-sm); }
+.part_button_frost.as_large { width: var(--ctl-lg); height: var(--ctl-lg); }
+.part_button_frost.as_small svg { width: var(--icon); height: var(--icon); }
+.part_button_frost.as_large svg { width: var(--icon-lg); height: var(--icon-lg); }
+.part_button_frost:hover:not(:disabled) { background: color-mix(in srgb, var(--text) var(--tone-3), transparent); }
+/* pressed, it flashes the accent colour and fades back, with no other movement */
+.part_button_frost:active:not(:disabled) { background: var(--accent); transition-duration: var(--dur-press); }
+
+/* There are two round buttons, and no other. The orange one (.part_button_orange) starts something: it plays. The frosted one
+   (.part_button_frost) is every other action. Frosted is a veil of the text colour over whatever is behind it, without an
+   outline, so that it shows on any surface, the selected card included. Each comes in three sizes: small (.as_small), medium
+   (no class) and large (.as_large). Where one sits (a card, a row, the filter) is set by the part of the page that has it,
+   never what it looks like. */
+.part_button_orange {
+  display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl);
+  color: var(--brand-ink); background: var(--brand); transition: background-color var(--fade) ease;
+}
+.part_button_orange.as_small { width: var(--ctl-sm); height: var(--ctl-sm); }
+.part_button_orange.as_large { width: var(--ctl-lg); height: var(--ctl-lg); }
+.part_button_orange.as_small svg { width: var(--icon); height: var(--icon); }
+.part_button_orange.as_large svg { width: var(--icon-lg); height: var(--icon-lg); }
+/* what is filled with the brand colour takes the same veil of the text colour when pointed at */
+.part_button_orange:hover:not(:disabled) { background: color-mix(in srgb, var(--brand), var(--text) var(--tone-2)); }
+
+/* What a button, a pill, a chip or a field is, once. A part of the page that needs one of them sets only where it
+   sits and what is special about it there. The sizes are tokens (tokens.css). */
+/* every control in the shape of a pill shares a surface: the chips, the search, the pill buttons and the segmented switch */
+.part_button_pill {
+  background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius);
+  /* a pill with a word and maybe an icon */
+  display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--pill-h); padding: 0 var(--sp-4); white-space: nowrap; font-weight: var(--fw-semibold);
+}
+.part_button_pill.as_solid { color: var(--brand-ink); background: var(--brand); transition: background-color var(--fade) ease; align-self: flex-start; border-color: transparent; }
+.part_button_pill.as_solid:hover:not(:disabled) { background: color-mix(in srgb, var(--brand), var(--text) var(--tone-2)); }
+/* the solid one (the hero's Play) is the orange button in a pill: it has no outline to darken, and takes the same veil when pointed at */
+.part_button_pill:not(.as_solid):hover:not(:disabled) { border-color: var(--muted); }
+.part_button_pill svg { width: var(--icon); height: var(--icon); }
+
+/* the arrow stands on the baseline and is as tall as a capital letter, so its point is at the middle of an H */
+.part_chevron { display: inline-block; margin: 0 var(--glyph-gap); color: var(--accent); }
+.part_chevron svg { display: inline-block; width: var(--chev-w); height: var(--chev-h); vertical-align: baseline; }
+
+/* a chip: a choice in the filter sheet */
+.part_chip { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-lg); padding: 0 var(--sp-4); font-weight: var(--fw-semibold); font-size: var(--fs-md); }
+.part_chip small { color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-sm); }
+.part_chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) var(--tone-2), transparent); }
+.part_chip[aria-pressed="true"] small { color: inherit; }
+@media (max-width: 760px) {
+  .part_chip { min-height: var(--ctl-lg); }
+}
+
+/* the sign of the station that plays: three bars that rise and fall out of step, as on a level meter. Without motion
+   (reduced motion) they stand still at different heights. */
+/* three bars of 3 px with two gaps of 4 px are 17 px: the box is that wide and the bars cannot shrink, so they are
+   equal and sit on whole pixels (a narrower box made the browser squeeze them to different widths) */
+/* On a screen with a fractional scale (1.25, 1.33, 1.5 ...) the browser rounds the edges of each box to whole device
+   pixels one by one, so bars of equal CSS width can come out one device pixel apart. So the width of a bar and the gap
+   are whole device pixels: the script sets --bar-dp (one device pixel in CSS px), --bar-w and --bar-gap (how many of them);
+   the values declared in :root are 3 px and 4 px on a normal screen. */
+.part_eq { display: flex; align-items: center; justify-content: center; gap: calc(var(--bar-gap) * var(--bar-dp)); height: var(--icon-md); color: var(--brand-ink); }
+/* the height is what moves, not a vertical scale: a scaled bar squashes its rounded ends too, and the short ones
+   looked thinner than the tall ones */
+.part_eq .part_eq__bar { display: block; flex: none; width: calc(var(--bar-w) * var(--bar-dp)); height: 50%; border-radius: var(--stroke); background: currentColor; opacity: var(--alpha-strong); animation: bars var(--dur-bars) ease-in-out infinite; }
+.part_eq .part_eq__bar:nth-child(1) { height: 45%; animation-delay: -.5s; }
+.part_eq .part_eq__bar:nth-child(2) { height: 90%; animation-delay: -.15s; animation-duration: 1.25s; }
+.part_eq .part_eq__bar:nth-child(3) { height: 60%; animation-delay: -.8s; animation-duration: .95s; }
+/* the bars stand still while nothing is heard: paused, loading or stopped */
+body:not(.is_playing) .part_eq .part_eq__bar { animation-play-state: paused; }
+@keyframes bars { 0%, 100% { height: 25%; } 50% { height: 100%; } }
+@media (pointer: coarse) {
+  .part_eq { height: var(--icon-lg); }
+}
+
+.part_key_hint { font: var(--fs-xs) ui-monospace, monospace; color: var(--muted); border: var(--hairline) solid var(--line); border-radius: var(--radius-sm); padding: var(--sp-0) var(--sp-2); }
+@media (max-width: 760px) {
+  /* the layout switch stays next to the search; the keyboard hint does not */
+  .part_key_hint { display: none; }
+}
+
+.part_path_marker { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-3); font-weight: var(--fw-semibold); }
+.part_path_marker svg { width: var(--icon-sm); height: var(--icon-sm); }
+.part_path_marker.as_direct, .part_path_marker.as_bit_perfect { color: var(--accent); }
+.part_path_marker.as_converted { color: var(--muted); }  /* resampled is not a warning */
+
+/* the station that loads has an orange ring round its play button. The first half fills clockwise as the buffer does,
+   the second half counts down to the station playing, and the ring fades. It is a conic gradient cut to a ring, so that
+   the line is the same width whatever the size of the button. */
+@property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+.part_ring {
+  /* the edges of the line are soft: its inner and outer edges are lighter, so that the circle is smooth and not stepped */
+  --ring-mask: radial-gradient(farthest-side, transparent calc(100% - var(--ring-w)), var(--mask-soft) calc(100% - var(--ring-w) + var(--ring-feather)), var(--mask-on) calc(100% - var(--ring-w) + 2 * var(--ring-feather)), var(--mask-on) calc(100% - 2 * var(--ring-feather)), var(--mask-soft) calc(100% - var(--ring-feather)), transparent 100%);
+  --p: 0; position: absolute; z-index: var(--z-raised); width: calc(var(--ring-btn) + 2 * var(--ring-out)); height: calc(var(--ring-btn) + 2 * var(--ring-out)); border-radius: 50%;
+  pointer-events: none; opacity: 0; transition: --p var(--dur-ring-fill) linear, opacity var(--dur-ring-fade) ease;
+  background: conic-gradient(var(--brand) calc(var(--p) * 1%), transparent calc(var(--p) * 1% + var(--ring-end-soft)));
+  -webkit-mask: var(--ring-mask);
+  mask: var(--ring-mask);
+}
+/* a buffer that is not known: a quarter of the ring goes round */
+.part_ring.is_spinning { animation: ring-spin var(--dur-ring-turn) linear infinite; }
+@keyframes ring-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .part_ring.is_spinning { animation: none; }
+}
+
+.part_scrim { position: fixed; inset: 0; z-index: var(--z-scrim); background: var(--scrim); }
+.part_scrim[hidden] { display: none; }
+/* the sheets open over the speaker list, which is itself an overlay on a phone */
+.part_scrim.as_over { z-index: var(--z-overlay); }
+
+.part_spinner { width: var(--icon-sm); height: var(--icon-sm); flex: none; border-radius: 50%; border: var(--stroke) solid var(--warn); border-right-color: transparent; animation: spin var(--dur-spin) linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.part_toast {
+  position: absolute; right: var(--gutter); bottom: calc(100% + var(--sp-4)); z-index: var(--z-toast); max-width: min(var(--toast-w), var(--edge-vw));
+  padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); border: var(--hairline) solid var(--outline);
+  /* frosted glass, the same as the player bar and the sidebar */
+  --outline: color-mix(in srgb, var(--text) var(--tone-2), transparent);
+  background: color-mix(in srgb, var(--surface) var(--glass), transparent);
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
+  box-shadow: var(--shadow-float); opacity: 0; transform: translateY(var(--sp-2)); pointer-events: none; transition: opacity var(--fade), transform var(--fade);
+}
+.part_toast.is_shown { opacity: 1; transform: none; }
+.part_toast.is_error { border-color: color-mix(in srgb, var(--warn) var(--tone-6), var(--outline)); }
+.part_toast.is_error::before { content: "⚠"; color: var(--warn); margin-right: var(--sp-3); }
+@media (max-width: 760px) {
+  /* the bubble stands clear of the edges of the screen, as the player's own contents do */
+  .part_toast { left: var(--toast-gap); right: var(--toast-gap); bottom: calc(100% + var(--sp-3)); max-width: none; }
+}
+
+.module_brand { align-items: center; font-size: var(--fs-xl); font-weight: var(--fw-bold); letter-spacing: var(--ls-brand); }
+.module_brand__id { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+/* the wordmark: lowercase, as in the logo, in the font that matches the mark's round shapes */
+.module_brand__name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); letter-spacing: var(--ls-brand); text-transform: lowercase; }
+/* the mark is centred on the column of the icons below it; the margins give back what it takes, so the name does not move */
+.module_brand .part_mark { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); margin: 0 calc((var(--ctl) - var(--icon-lg)) / 2) 0 calc((var(--icon-lg) - var(--ctl)) / 2); }
+.module_brand .part_button_frost { grid-column: 3; }
+
+/* the button that opens the sidebar on a phone sits in the row of pills: it is one */
+/* the state and the percentage take the same width, so the bar is in the middle */
+.module_buffer_line { display: grid; grid-template-columns: var(--state-col) 1fr var(--state-col); align-items: center; gap: var(--sp-3); width: 100%; max-width: var(--controls-w); height: var(--ctl-sm); font-size: var(--fs-sm); }
+.module_buffer_line .module_buffer_line__state { text-transform: capitalize; font-weight: var(--fw-semibold); text-align: right; }
+.module_buffer_line__value { text-align: left; color: var(--muted); font-variant-numeric: tabular-nums; }
+.module_buffer_line__state.is_playing { color: var(--accent); }
+.module_buffer_line__state.is_paused, .module_buffer_line__state.is_loading, .module_buffer_line__state.is_resuming { color: var(--warn); }
+.module_buffer_line__state.is_stopped { color: var(--bad); }
+.module_buffer_line__state.is_idle { color: var(--muted); }
+@media (max-width: 760px) {
+  /* the buffer is a thin bar, the last row of the card, with the same space around it as the other rows; what the
+     player is doing is said under the title */
+  .module_buffer_line { grid-row: 3; grid-column: 1 / -1; display: block; max-width: none; height: var(--sp-1); }
+  .module_buffer_line .module_buffer_line__state, .module_buffer_line__value { display: none; }
+  .module_buffer_line .part_bar { height: var(--sp-1); }
+}
+
+.module_callout {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4);
+  margin: var(--sp-2) 0 var(--sp-4); padding: var(--card-pad); border-radius: var(--radius);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) var(--tone-4), var(--surface)), var(--surface));
+  border: var(--hairline) solid color-mix(in srgb, var(--accent) var(--tone-5), var(--line));
+}
+.module_callout p { color: var(--muted); margin-top: var(--sp-0); }
+.module_callout__list { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.module_callout__list button {
+  display: flex; align-items: center; gap: var(--sp-2); min-height: var(--pill-h); padding: 0 var(--sp-4); border-radius: var(--pill-radius); font-weight: var(--fw-semibold);
+  background: var(--pill-bg); border: var(--hairline) solid var(--line);
+}
+.module_callout__list button:hover { border-color: var(--muted); }
+
+/* the choices stand in three columns of the same width, whatever they say */
+.module_chip_group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.module_chip_group .part_chip { justify-content: center; flex-wrap: wrap; gap: 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); text-align: center; line-height: var(--lh-snug); }
+
+.module_empty_notice { color: var(--muted); padding: var(--sp-8) 0; text-align: center; }
+
+.module_hero { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+/* until the featured station is known the hero holds its room, unseen, so the page below does not jump */
+.module_hero.is_pending { visibility: hidden; }
+.module_hero__art { width: var(--logo-lg); flex: none; border-radius: var(--radius-md); }
+/* (a rule here set the initials of a featured station without a logo to --fs-3xl, but `.part_art .part_art__initials` of part_art.css came after it
+   in the old order and won with --fs-2xl, so it never applied; it is left out so that the page stays as it was) */
+.module_hero__text { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.module_hero__eyebrow { color: var(--muted); font-size: var(--fs-md); }
+.module_hero h2 { font-size: var(--fs-2xl); letter-spacing: var(--ls-tight); line-height: var(--lh-tight); }
+.module_hero__sub { color: var(--muted); margin-bottom: var(--sp-2); }
+@media (max-width: 760px) {
+  .module_hero__art { width: var(--logo-md); }
+  .module_hero h2 { font-size: var(--fs-xl); }
+  .module_hero__eyebrow, .module_hero__sub { font-size: var(--fs-sm); }
+}
+
+.module_meter__label { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); min-width: 0; white-space: nowrap; }
+.module_meter__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
+.module_meter__value { display: flex; justify-content: flex-end; color: var(--muted); font-variant-numeric: tabular-nums; }
+.module_meter__value .module_meter__unit { width: 1ch; }
+.module_meter__actions { display: contents; }
+
+.module_nav_group { display: grid; grid-template-columns: subgrid; row-gap: var(--sp-1); align-content: start; }
+.module_nav_group > * { grid-column: 1 / -1; }
+.module_nav_group > h2 { grid-column: 2 / -2; }
+.module_nav_group h2 { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); padding-bottom: var(--sp-1); }
+
+.module_nav_item { display: grid; grid-template-columns: subgrid; align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); color: var(--muted); font-weight: var(--fw-semibold); text-align: left; }
+.module_nav_item .module_nav_item__label { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.module_nav_item .module_nav_item__label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* a label is one line: a longer one is cut, it never makes the row taller */
+.module_nav_item:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.module_nav_item.is_active { background: var(--surface-3); color: var(--text); }
+/* the count stands on the centre line of the button column, as the buttons do */
+.module_nav_item .part_count { grid-column: 3; justify-self: center; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.module_next_meter { display: contents; }
+.module_next_meter.is_idle { visibility: hidden; }
+.module_next_meter .module_meter__actions .part_button_frost { justify-self: end; grid-row: 1; grid-column: 5; }
+/* the next station: the same columns, its name over the first two */
+/* it ends at the bar and is wider than its two columns, so it grows to the left: more of the name fits */
+.module_next_meter .module_meter__label { grid-row: 1; grid-column: 1 / 3; justify-self: end; justify-content: flex-end; gap: var(--sp-2); width: var(--next-label-w); }
+.module_next_meter .part_bar { grid-row: 1; grid-column: 3 / 5; }
+/* the name and the seconds or percent are one label, ending at the bar */
+.module_next_meter .module_meter__value { flex: none; }
+.module_next_meter .module_meter__actions { display: contents; }
+.module_next_meter .part_bar .part_bar__fill { background: var(--accent); }
+@media (max-width: 760px) {
+  .module_next_meter { display: none; }
+}
+
+/* The last line of each column (the signal path, the buffer, the volume) is as tall as the buttons of
+   the volume row and sits on the bottom of the bar, so the three lines are on one level. */
+.module_now_playing { display: flex; align-items: flex-end; gap: var(--sp-4); min-width: 0; }
+.module_now_playing__art { width: var(--logo-md); flex: none; border-radius: var(--radius-md); }
+.module_now_playing__art .part_art__initials { font-size: var(--fs-xl); }
+.module_now_playing__text { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-0); }
+.module_now_playing__title { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-bold); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; }
+.module_now_playing__title #deck_player__title { overflow: hidden; text-overflow: ellipsis; }
+.module_now_playing__sub, .module_now_playing__meta { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: calc(var(--lh-body) * 1em); }
+.module_now_playing__meta { display: flex; align-items: center; min-height: var(--ctl-sm); font-size: var(--fs-sm); --shift: 0px; --cycle: var(--dur-roll); }
+.module_now_playing__meta_text { min-width: 0; overflow: hidden; white-space: nowrap; }
+/* a quality line that does not fit rolls, as the track line does on a phone; the way it is sent stays still */
+.module_now_playing__meta .module_now_playing__roll { --gap: var(--roll-gap); display: inline-flex; }
+.module_now_playing__meta .module_now_playing__roll > span + span { margin-left: var(--gap); }
+.module_now_playing__meta.is_scrolling .module_now_playing__roll { animation: marq var(--cycle) linear infinite; will-change: transform; }
+@keyframes marq { 0%, 20% { transform: translateX(0); } 100% { transform: translateX(var(--shift)); } }
+@media (max-width: 760px) {
+  .module_now_playing { grid-row: 1; grid-column: 1 / 4; align-items: center; }
+  .module_now_playing__text { flex: 1; max-width: none; justify-content: center; height: calc(var(--ctl-lg) + 2 * var(--slack)); }
+  /* a long name (Switching to Example Radio | Classics) takes two lines instead of being cut off */
+  .module_now_playing__title { align-items: flex-start; white-space: normal; }
+  /* (the text keeps two title lines of height, 15px x 1.25 each, so the card keeps its height when a name wraps) */
+  .module_now_playing__title #deck_player__title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; line-height: var(--lh-snug); }
+  .module_now_playing__meta { display: none; }
+  .module_now_playing__sub .part_path_marker { margin-left: 0; }
+  /* the way the audio is sent stays; a text that does not fit rolls right to left, and comes round after a gap */
+  /* --shift and --cycle are set by the script for the text that rolls; these are only the defaults */
+  .module_now_playing__sub { --shift: 0px; --cycle: var(--dur-roll); display: flex; align-items: baseline; overflow: hidden; text-overflow: clip; }
+  .module_now_playing__sub .part_path_marker, .module_now_playing__sub .module_now_playing__separator { flex: none; }
+  .module_now_playing__sub .module_now_playing__separator { margin: 0 var(--glyph-gap); }
+  .module_now_playing__sub .module_now_playing__tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .module_now_playing__sub .module_now_playing__roll { --gap: var(--roll-gap); display: inline-flex; }
+  .module_now_playing__sub .module_now_playing__roll > span + span { margin-left: var(--gap); }
+  .module_now_playing__sub.is_scrolling .module_now_playing__roll { animation: marq var(--cycle) linear infinite; will-change: transform; }
+  .module_now_playing__art { width: var(--ctl-lg); }
+}
+
+/* the best format a speaker is sent, under its name: the choice takes the width that is left, and the button beside it opens the popup */
+.module_playback_limit { display: grid; grid-template-columns: subgrid; grid-column: 2 / -2; align-items: center; padding: var(--sp-3) 0; border-top: var(--hairline) solid var(--line); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
+.module_playback_limit .part_button_frost { min-width: var(--ctl-sm); aspect-ratio: 1; }  /* a grid column must not squeeze the round button */
+.module_playback_limit__text { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+/* the same type as the signal path of the player: the accent for the best there is, muted for a limit (a limit is not a warning) */
+.module_playback_limit b { font-weight: inherit; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.module_playback_limit.is_set b { color: var(--muted); }
+
+.module_search_field {
+  background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius);
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4); height: var(--pill-h);
+  color: var(--muted);
+}
+@media (min-width: 761px) {
+  /* on a wide screen the field is as wide as about 28 characters of a name, with its icon and the hint of the key: the
+   usual 25 to 30 that a search box is made for, and not the width of the row. On a phone it fills the row. */
+  .module_search_field { flex: 0 1 var(--search-w); }
+}
+.module_search_field:focus-within { border-color: var(--accent); color: var(--text); }
+.module_search_field input { flex: 1; min-width: 0; height: 100%; font: inherit; color: var(--text); background: none; border: 0; outline: 0; }
+.module_search_field input::-webkit-search-cancel-button { display: none; }
+.module_search_field:focus-within .part_key_hint { display: none; }
+
+/* a segmented switch: a few buttons of which one is pressed */
+.module_segmented_switch { background: var(--pill-bg); border: var(--hairline) solid var(--line); border-radius: var(--pill-radius); display: flex; padding: var(--sp-1); }
+.module_segmented_switch button { display: grid; place-items: center; width: var(--ctl); height: calc(var(--pill-h) - var(--sp-3)); border-radius: var(--pill-radius); color: var(--muted); }
+.module_segmented_switch button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+/* the theme switch in the sidebar: three equal buttons, each with its icon and word */
+.module_segmented_switch.as_theme button { flex: 1; width: auto; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.module_segmented_switch.as_theme svg { width: var(--icon-sm); height: var(--icon-sm); }
+
+.module_sheet {
+  position: fixed; z-index: var(--z-overlay); left: 50%; top: var(--sheet-top); transform: translateX(-50%); width: min(var(--sheet-w), calc(100vw - 2 * var(--sp-4)));
+  display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4) var(--sp-4); max-height: var(--sheet-h); overflow-y: auto;
+  background: var(--surface-2, var(--surface)); border: var(--hairline) solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-overlay);
+}
+.module_sheet[hidden] { display: none; }
+.module_sheet__head { display: flex; align-items: center; justify-content: space-between; }
+.module_sheet h2 { font-size: var(--fs-lg); margin: 0; }
+.module_sheet h3 { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
+.module_sheet__note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.module_sheet__foot { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+.module_sheet__foot .part_button_pill { justify-content: center; }
+.module_sheet__foot .module_sheet__done { flex: 1; }
+@media (max-width: 760px) {
+  /* on a phone it is a sheet from the bottom edge, clear of the floating player */
+  .module_sheet { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: var(--sheet-h); border-radius: var(--radius) var(--radius) 0 0; border-bottom: 0; padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
+}
+.module_sheet__note:empty { display: none; }
+
+.module_sort_header {
+  --cols: var(--logo-sm) minmax(0, 2fr) repeat(4, minmax(0, 1fr)) var(--ctl-lg);
+  display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--sp-4);
+  /* the header stays at the top while the list scrolls, as tall as a row so that it is not a thin strip */
+  position: sticky; top: 0; z-index: var(--z-sticky); min-height: var(--list-head-h); margin-bottom: var(--sp-2); padding: 0 var(--card-pad);
+  background: var(--surface-2); border: var(--hairline) solid var(--line); border-radius: var(--radius);
+  color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--ls-caps); text-transform: uppercase;
+}
+.module_sort_header__sentinel { height: var(--hairline); margin-bottom: calc(-1 * var(--hairline)); }
+.module_sort_header .module_sort_header__sort { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-1); justify-self: start; padding: var(--sp-2) 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+.module_sort_header .module_sort_header__sort:hover, .module_sort_header .module_sort_header__sort.is_active { color: var(--text); }
+.module_sort_header .module_sort_header__arrow { font-style: normal; font-size: var(--fs-xs); }
+/* stuck at the top, the header is flat and as wide as the page, with only a line underneath */
+.module_sort_header.is_stuck { border-radius: 0; border-top: 0; border-left: 0; border-right: 0; }
+@media (min-width: 761px) {
+  .module_sort_header { margin-inline: calc(-1 * var(--inset)); }
+  .module_sort_header.is_stuck { margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) - var(--hairline)); }  /* less the border */
+}
+@media (max-width: 1000px) {
+  .module_sort_header { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); }
+  .module_sort_header > :nth-child(3), .module_sort_header > :nth-child(4), .module_sort_header > :nth-child(6) { display: none; }
+}
+@media (max-width: 760px) {
+  /* the list on a phone: the logo, the name, the quality and the play button */
+  /* no header bar on a phone: the list is the rows; sorting comes back with the filter button */
+  .module_sort_header { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3); display: none; }
+}
+
+.module_speaker_list, .module_speaker_list > li { display: grid; grid-template-columns: subgrid; }
+/* a speaker is a card: its name, and under a line the best format it is sent */
+.module_speaker_list > li { grid-column: 1 / -1; align-content: start; border: var(--hairline) solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.module_speaker_list { grid-column: 1 / -1; row-gap: var(--sp-1); list-style: none; margin: 0; padding: 0; }
+.module_speaker_list > li.is_active { border-color: color-mix(in srgb, var(--accent) var(--tone-6), var(--line)); background: var(--surface-3); }
+
+.module_speaker_row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: var(--sp-2) 0; border-radius: var(--radius-md); text-align: left; }
+/* the status dot stands where the icon of a nav row stands, and the name where its label starts */
+.module_speaker_row .module_speaker_row__who { grid-column: 2 / -2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.module_speaker_row:hover { background: var(--surface-2); border-radius: var(--radius); }
+.module_speaker_row .part_dot { width: var(--sp-2); height: var(--sp-2); border-radius: 50%; background: var(--line); flex: none; margin: 0 calc((var(--icon-lg) - var(--sp-2)) / 2); }
+.module_speaker_row.is_active .part_dot { background: var(--accent); box-shadow: 0 0 0 var(--sp-1) color-mix(in srgb, var(--accent) var(--tone-4), transparent); }
+.module_speaker_row .module_speaker_row__names { min-width: 0; display: flex; flex-direction: column; }
+.module_speaker_row .module_speaker_row__names b { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.module_speaker_row .module_speaker_row__names small { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.module_station_card {
+  position: relative; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius);
+  background: transparent; border: var(--hairline) solid transparent; cursor: pointer;
+  transition: border-color var(--fade) ease, background-color var(--fade) ease;
+}
+@media (hover: hover) {
+  /* hover only counts on a screen that can hover: on a touch screen it would stay after a tap */
+  .module_station_card:hover, .module_station_card:focus-within { background: var(--surface); }
+}
+/* hover gives a card the soft background, with no outline; the station that plays has the same
+   background and also an outline that is a little lighter (dark theme) or darker (light theme) */
+.module_station_card.is_playing, .module_station_card.is_picked { background: var(--surface); border-color: color-mix(in srgb, var(--surface) var(--tone-7), var(--text)); }
+/* the play button is an orange button (part_button_orange.css); here it sits on the logo and shows when the card is pointed at */
+.module_station_card .module_station_card__play {
+  position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: var(--z-raised);
+  /* a soft shadow lifts the button off the logo */
+  box-shadow: var(--shadow-float);
+  opacity: 0; transition: opacity var(--fade) ease, background-color var(--fade) ease;
+}
+.module_station_card.is_picked .module_station_card__play { opacity: 1; }
+@media (hover: hover) {
+  .module_station_card:hover .module_station_card__play, .module_station_card:focus-within .module_station_card__play { opacity: 1; }
+}
+.module_station_card.is_picked .part_art::after, .module_station_card.is_playing .part_art::after { opacity: 1; }
+@media (hover: hover) {
+  .module_station_card:hover .part_art::after, .module_station_card:focus-within .part_art::after { opacity: 1; }
+}
+.module_station_card .module_station_card__play svg { width: var(--icon-lg); height: var(--icon-lg); }
+/* the station that plays has nothing to start: it shows the equaliser instead */
+.module_station_card.is_playing .module_station_card__play { display: none; }
+.module_station_card__meta { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.module_station_card__name { font-size: var(--fs-md); font-weight: var(--fw-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-snug); }
+.module_station_card.is_playing .module_station_card__name { color: var(--accent); }
+.is_resolution { font-variant-numeric: tabular-nums; }
+.is_resolution.is_hi_res { color: var(--accent); }
+.module_station_card__sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* it takes the place of the play button, which the playing station does not have: an orange disc of the same size
+   and place, with the bars inside it */
+.module_station_card__eq { position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: var(--z-raised); display: none; overflow: hidden; box-shadow: var(--shadow-float); }
+.module_station_card.is_playing .module_station_card__eq { display: grid; }
+@media (pointer: coarse) {
+  /* on a touch screen a tap picks a station (the highlight and its play button) and the play button starts it */
+  .module_station_card .module_station_card__play { width: var(--ctl-lg); height: var(--ctl-lg); transition: background-color var(--fade) ease, opacity var(--fade) ease; }
+  .module_station_card__eq { width: var(--ctl-lg); height: var(--ctl-lg); }
+}
+.module_station_card.is_loading .part_ring, .module_station_card.is_finishing .part_ring { opacity: 1; }
+.module_station_card.is_finishing.is_fading .part_ring { opacity: 0; }
+/* the play button stays in sight while its station loads, and the shade behind it */
+.module_station_card.is_loading .module_station_card__play { opacity: 1; }
+.module_station_card.is_loading .part_art::after { opacity: 1; }
+
+/* list layout: the same cards, as rows of aligned columns */
+.module_station_row__cell { display: none; }
+.module_station_row__play, .module_station_row__eq { display: none; grid-column: -2; grid-row: 1; justify-self: end; place-items: center; width: var(--ctl); height: var(--ctl); }
+.module_station_row__play svg { width: var(--icon-md); height: var(--icon-md); }
+.module_station_row__eq .part_eq { color: var(--accent); }
+@media (pointer: coarse) {
+  .module_station_row__play, .module_station_row__eq { width: var(--ctl-lg); height: var(--ctl-lg); }
+  .module_station_row__play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
+}
+.module_station_row__ring { display: none; grid-column: -2; grid-row: 1; justify-self: end; align-self: center; position: static; margin-right: calc(-1 * var(--ring-out)); }  /* round the button, which stands at the right end of its column */
+
+/* how the stations are shown sits at the right of the row that names them; search and filter, which choose which, are above */
+.module_stations_heading { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-4) 0; }
+.module_stations_heading h2 { font-size: var(--fs-2xl); letter-spacing: var(--ls-tight); }
+.module_stations_heading .module_segmented_switch { margin-left: auto; }
+@media (max-width: 760px) {
+  .module_stations_heading h2 { font-size: var(--fs-xl); }
+}
+
+/* the top bar of a phone: the menu, the mark and the name, with where the page is and what it controls */
+.module_topbar { display: none; }
+@media (max-width: 760px) {
+  .module_topbar { display: flex; align-items: center; gap: var(--sp-3); width: 100%; }
+  /* the menu button floats: it stays where it is at the top of the page and follows the scroll, so the sidebar is
+     always one tap away. Its place in the bar is kept free for it. */
+  .module_topbar::before { content: ""; width: var(--ctl-lg); height: var(--ctl-lg); flex: none; }
+  .module_topbar .part_mark { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
+  .module_topbar__text { min-width: 0; display: flex; flex-direction: column; }
+  .module_topbar__name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); font-size: var(--fs-lg); letter-spacing: var(--ls-brand); text-transform: lowercase; }
+  .module_topbar__sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* the play button is in the middle of the column, over the middle of the bar; stop is beside it */
+.module_transport { display: grid; grid-template-columns: 1fr var(--ctl-lg) 1fr; align-items: center; width: 100%; max-width: var(--controls-w); }
+.module_transport .part_button_frost { justify-self: end; margin-right: var(--sp-4); }
+@media (max-width: 760px) {
+  .module_transport { display: contents; }
+  .module_transport #deck_player__stop { grid-row: 1; grid-column: 4; justify-self: center; width: var(--ctl-lg); height: var(--ctl-lg); margin-right: 0; }
+  .module_transport #deck_player__pause { grid-row: 1; grid-column: 5; }
+}
+
+.module_volume_meter { display: contents; }
+.module_volume_meter__hit { display: flex; align-items: center; height: var(--btn); touch-action: none; user-select: none; }
+/* the volume: the speaker, minus, the bar, plus and the number, with round buttons that are always there */
+.module_volume_meter .module_meter__label .util_muted { display: none; }
+.deck_player__meters #deck_player__volume_up { justify-self: end; }  /* the last button ends on the right edge of the page content, as the play buttons and the filter button do */
+.module_volume_meter .module_meter__label .part_button_frost svg { width: var(--icon-lg); height: var(--icon-lg); }
+.module_volume_meter .module_meter__label, .module_volume_meter #deck_player__volume_down, .module_volume_meter .module_volume_meter__hit, .module_volume_meter #deck_player__volume_up, .module_volume_meter .module_meter__value { grid-row: 2; }
+.module_volume_meter .module_meter__label { grid-column: 1; justify-content: flex-start; }
+.module_volume_meter #deck_player__volume_down { grid-column: 2; }
+.module_volume_meter .module_volume_meter__hit { grid-column: 3 / 5; }
+.module_volume_meter #deck_player__volume_up { grid-column: 5; }
+/* the level is not written here: a pill says it for a moment when it changes */
+.module_volume_meter .module_meter__value { display: none; }
+.module_volume_meter__hit .part_bar { width: 100%; }
+/* the buffer bar above and the volume bar below are the same bar: same columns, same height */
+.module_volume_meter__bar .part_bar__fill { background: var(--text); }
+.module_volume_meter.is_muted .module_volume_meter__bar .part_bar__fill { background: var(--muted); }
+.module_volume_meter.is_muted .module_meter__value { text-decoration: line-through; }
+@media (max-width: 760px) {
+  /* mute at the left, the bar, then minus and plus under Stop and Pause; the number is not shown (the toast says it) */
+  .module_volume_meter .module_meter__label { grid-column: 1; justify-self: center; }
+  .module_volume_meter .module_volume_meter__hit { grid-column: 2 / 4; }
+  .module_volume_meter .module_meter__value { display: none; }
+  .module_volume_meter #deck_player__volume_down { grid-column: 4; justify-self: center; }
+  .module_volume_meter #deck_player__volume_up { grid-column: 5; justify-self: center; }
+}
+
+/* the button that opens the filter: a frosted button, large; the badge sits on its corner */
+.deck_head__filter_button { position: relative; flex: none; }
+.deck_head__filter_button svg { width: var(--icon-lg); height: var(--icon-lg); }
+.deck_head { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-6); padding: var(--sp-4) var(--gutter) 0; }
+.deck_head__tools { flex: 1; min-width: 0; max-width: var(--tools-w); display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-4); }
+.deck_head__tools_row { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); width: 100%; }
+@media (max-width: 1360px) {
+  /* the featured station and the search do not fit side by side: one above the other */
+  .deck_head { flex-direction: column; }
+  .deck_head__tools { width: 100%; max-width: none; align-items: stretch; }
+}
+@media (max-width: 760px) {
+  .deck_head { padding: var(--sp-3) var(--gutter) 0; gap: var(--sp-3); }
+  #deck_head__open_side {
+    position: fixed; z-index: var(--z-menu); left: var(--gutter); top: calc(var(--gutter) + env(safe-area-inset-top, 0px));
+    box-shadow: var(--shadow-float);
+  }
+}
+.deck_head__filter_button .part_badge { position: absolute; top: calc(-1 * var(--sp-1)); right: calc(-1 * var(--sp-1)); min-width: var(--icon-md); height: var(--icon-md); padding: 0 var(--sp-1); border-radius: var(--pill-radius); display: grid; place-items: center; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--brand-ink); background: var(--brand); }
+
+.deck_library { position: relative; padding: var(--sp-1) var(--gutter) var(--sp-8); }
+@media (max-width: 760px) {
+  .deck_library { padding: 0 var(--gutter) calc(var(--player) + var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
+}
+.deck_library__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr)); gap: var(--sp-4); }
+.deck_library__grid.as_list .module_station_card {
+  --cols: var(--logo-sm) minmax(0, 2fr) repeat(4, minmax(0, 1fr)) var(--ctl-lg);
+  display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--sp-4);
+  padding: var(--sp-2) var(--card-pad);
+}
+.deck_library__grid.as_list { grid-template-columns: 1fr; gap: var(--sp-1); }
+@media (min-width: 761px) {
+  /* the content of a row stands on the edge of the page, where the featured logo and the player's logo stand: the logo on
+   the left, the play button on the right. The highlight of a row (and the header) hangs out by the space round the content */
+  .deck_library__grid.as_list .module_station_card { margin-inline: calc(-1 * var(--inset)); }
+}
+.deck_library__grid.as_list .part_art { width: var(--logo-sm); }
+.deck_library__grid.as_list .part_art .part_art__initials { font-size: var(--fs-lg); }
+/* in the list the play button and the bars are not over the logo but at the right edge of the row */
+.deck_library__grid.as_list .part_art .module_station_card__play, .deck_library__grid.as_list .part_art .module_station_card__eq, .deck_library__grid.as_list .part_art::after { display: none; }
+.deck_library__grid.as_list .module_station_row__play { display: grid; }
+.deck_library__grid.as_list .module_station_card.is_playing .module_station_row__play { display: none; }
+.deck_library__grid.as_list .module_station_card.is_playing .module_station_row__eq { display: grid; color: var(--accent); }
+.deck_library__grid.as_list .module_station_card__meta { display: contents; }
+.deck_library__grid.as_list .module_station_card__name { -webkit-line-clamp: 1; }
+.deck_library__grid.as_list .module_station_card__sub { display: none; }
+.deck_library__grid.as_list .module_station_row__cell { display: block; min-width: 0; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deck_library__grid.as_list .module_station_row__kbps { font-variant-numeric: tabular-nums; }
+.deck_library__grid.as_list .module_station_row__info { color: var(--text); }
+.deck_library__grid.as_list .module_station_row__cell.is_hi_res { color: var(--accent); }
+@media (max-width: 1000px) {
+  .deck_library__grid.as_list .module_station_card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); }
+  .deck_library__grid.as_list .module_station_row__info, .deck_library__grid.as_list .module_station_row__format, .deck_library__grid.as_list .module_station_row__kbps { display: none; }
+}
+@media (max-width: 760px) {
+  .deck_library__grid { gap: var(--sp-3); }
+  /* the content of a row stands on the edge of the page, the same line as the title and the buttons above, and the highlight
+     of a row runs to the edge of the screen */
+  .deck_library__grid.as_list .module_station_card {
+    --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3);
+    margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) - var(--hairline));  /* less the border */
+  }
+  .deck_library__grid.as_list .module_station_card__name { -webkit-line-clamp: 2; }
+}
+.deck_library__grid.as_list .part_art .part_ring { display: none; }
+.deck_library__grid.as_list .module_station_row__ring { display: block; }
+
+.deck_player { grid-area: player; }
+@media (min-width: 761px) {
+  /* the player is docked: it fills the width beside the sidebar and sits on the bottom edge, with only its top border
+     (set lower in this file). It still stops short of the list's scrollbar, so that the bar stays in reach. */
+  /* the player floats over the bottom of the list, as on a phone: no strip of its own under the list, so the rows
+     scroll behind it and the page shows round it. The list ends with room, so the last row can scroll clear. */
+  .deck_player { grid-column: 2; margin: 0 var(--sbw, 0px) 0 0; border: 0; border-radius: 0; z-index: var(--z-player); }
+  /* the logo stands at the top, level with the top of the play button; the lines of text stay at the bottom, in line
+     with the buffer and the volume */
+  .deck_player .module_now_playing { align-self: stretch; align-items: flex-start; }
+  .deck_player .module_now_playing__text { align-self: flex-end; }
+  /* the controls take the full height too, with the buttons at the top and the buffer at the bottom, so the top of the
+     play button and the top of the logo are the same line whatever the text beside the logo needs */
+  .deck_player .deck_player__center { align-self: stretch; justify-content: space-between; }
+  .deck_player .module_now_playing__art { align-self: stretch; width: auto; height: auto; aspect-ratio: 1 / 1; }
+  .deck_player .module_now_playing__art .part_art__initials { font-size: var(--fs-2xl); }
+}
+/* Three columns: what plays, the controls, the volume. The outer two are the same width, so the
+   controls sit in the middle of the bar. Details are plain text, not pills. */
+/* not merged into the rule at the top: its border-top has to come after the border of the wide screen above, which it keeps */
+/* stylelint-disable-next-line no-duplicate-selectors */
+.deck_player {
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), var(--player-mid-max)) minmax(0, 1fr); align-items: end; gap: var(--sp-6);
+  padding: var(--sp-2) var(--gutter); border-top: var(--hairline) solid var(--line);
+  /* frosted glass: the glass is the ::before below, the shadow the ::after */
+}
+/* The glass is a layer of its own behind what the bar holds, not the bar's own background: an element with a backdrop
+   filter is a boundary that the filter of what is inside it cannot see past, and the notice inside the bar has a frosted
+   glass of its own that must see the page. Tinted with the page colour so the text keeps its contrast; the blur is the
+   one of .part_button_frost. */
+/* The shadow is the one of the burger button, but it falls only on what is above the bar. A docked bar stands on the same
+   level as the sidebar beside it, so its shadow must not fall over the sidebar: the layer is cut at the sides and the
+   bottom of the bar (only the top, where the list is, is left open). */
+.deck_player::after {
+  content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none;
+  box-shadow: var(--shadow-float); clip-path: inset(calc(var(--sp-6) * -1) 0 0 0);
+}
+@media (min-width: 761px) {
+  /* on a wide screen the bar is docked beside the sidebar, on the same level: no shadow */
+  .deck_player::after { display: none; }
+}
+.deck_player::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: color-mix(in srgb, var(--surface) var(--glass), transparent);
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
+}
+.deck_player__center { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); min-width: 0; }
+/* The right column: the next station and the volume are two rows of one grid, so their labels,
+   bars, values and buttons line up. The labels end at the same edge, and so do the digits of the
+   values (the % sign hangs to the right of them). */
+.deck_player__right { display: flex; justify-content: flex-end; min-width: 0; }
+.deck_player__meters {
+  --btn: var(--ctl);
+  display: grid; grid-template-columns: var(--btn) var(--btn) minmax(0, 1fr) var(--btn) var(--ctl-lg); align-items: center; row-gap: var(--sp-2); column-gap: var(--sp-3);
+  width: 100%; max-width: var(--meters-w); font-size: var(--fs-sm);
+}
+.deck_player__meters .part_button_frost { width: var(--btn); height: var(--btn); }
+.deck_player__meters .part_button_frost svg { width: var(--icon); height: var(--icon); }
+@media (max-width: 1000px) {
+  .deck_player { grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), 1.1fr) minmax(0, 1fr); gap: var(--sp-4); }
+}
+@media (max-width: 760px) {
+  /* the card is as tall as what it holds; --player only says where the messages stand above it */
+  /* the player is a card over the page, not a bar below it: the stations scroll on behind it, and show round it, so
+     nothing is cut off at its edge. They end above it when the list is scrolled to the end. */
+  /* fixed to the bottom of the screen from the first frame: it does not move with the page or the scroll */
+  /* docked, as on a wide screen: it fills the width and sits on the bottom edge, with only its top border (the padding
+     below takes the system bar's height, so what it holds stays clear of it) */
+  .deck_player {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-player);
+    /* both rows share these columns, so the buttons stand under each other: Stop over the plus, Pause over the mute
+       button, the logo over the mute button; the volume bar is between mute and minus */
+    --cols: var(--ctl-lg) minmax(0, 1fr) var(--ctl) var(--ctl-lg) var(--ctl-lg);
+    /* the space between the edges of what you see is the same 16 px everywhere: card edge to buttons, between the
+       rows, buttons to the buffer bar, bar to card edge. The playing row is taller than its 44 px buttons (it holds
+       two lines of title), so --slack, the part of it above and below the buttons, is taken off the padding and the gap */
+      grid-template-columns: var(--cols); gap: var(--sp-4) var(--sp-3); align-items: center;
+    margin: 0; padding: calc(var(--sp-4) - var(--slack)) var(--gutter) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+    border: 0; border-top: var(--hairline) solid var(--line); border-radius: 0;
+  }
+  .deck_player__center { display: contents; }
+  .deck_player__right { grid-row: 2; grid-column: 1 / -1; margin-top: calc(-1 * var(--slack)); }
+  /* on a phone the volume bar is exactly as wide as the buffer bar below it: both rows share the side columns */
+  /* no row gap: the row for the next station is not there on a phone, and its gap would add to the space above the volume */
+  .deck_player__meters { --btn: var(--ctl-lg); max-width: none; grid-template-columns: var(--cols); row-gap: 0; }
+}
+@media (pointer: coarse) {
+  /* a finger is bigger than a pointer: larger buttons for the volume on a touch screen */
+  .deck_player__meters { --btn: var(--ctl-lg); }
+}
+/* the outline of the glass is a veil too, not a fixed colour: it takes what is behind the panel and shows a little
+   of the text colour over it, so it is a light edge on a dark page and a dark one on a light page. Last in the file so
+   that it wins over the borders set above. */
+/* stylelint-disable-next-line no-duplicate-selectors */
+.deck_player { border-color: color-mix(in srgb, var(--text) var(--tone-2), transparent); }
+
+#deck_settings_sheet__quality_chips .part_chip, #deck_settings_sheet__playback_chips .part_chip { flex-direction: column; gap: 0; }
+/* the quality part is a wrapper only: its heading and choices keep the same gaps as the rest of the sheet */
+#deck_settings_sheet__quality_part:not([hidden]) { display: contents; }
+
+.deck_side { grid-area: side; }
+@media (min-width: 761px) {
+  /* the sidebar is a full-height column, with only its right border */
+  .deck_side { grid-row: 1 / -1; margin: 0; border: 0; border-right: var(--hairline) solid var(--line); border-radius: 0; }
+}
+/* The bar is one grid of four columns: a gutter, the text, one slot for a round button, a gutter. Every row hangs off
+   it (a row that has things in more than one column is a subgrid of it), so what is in a column stands on the same
+   line in every row: the text starts at one line, and the round buttons and the count stand on another. The slot is as
+   wide as a small button, which is enough for a count of three digits. Nothing here is placed by a measure of its own. */
+/* not merged into the rule at the top: this one comes after the wide screen's border above and replaces its right border */
+/* stylelint-disable-next-line no-duplicate-selectors */
+.deck_side {
+  --gutter: var(--sp-3);
+  display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr) var(--ctl-sm) var(--gutter); grid-template-rows: auto auto 1fr auto;
+  align-content: start; row-gap: var(--sp-6); overflow-y: auto;
+  padding: var(--sp-4) var(--gutter); border-right: var(--hairline) solid color-mix(in srgb, var(--text) var(--tone-2), transparent);
+  /* frosted glass, the same as the player bar (deck_player.css): the page colour over a blur, and an outline that is a veil of
+     the text colour, not a fixed colour */
+  background: color-mix(in srgb, var(--surface) var(--glass), transparent);
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
+}
+.deck_side > * { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.deck_side .part_button_frost { justify-self: end; }  /* the round buttons and the count end on the same right line */
+@media (max-width: 760px) {
+  /* noinspection CssOverwrittenProperties */
+  .deck_side {
+    /* as tall as what is visible: on a phone the address bar takes some of the screen, and 100vh
+       counts the part under it, so the bottom of the bar (the appearance switch) could not be reached.
+       The height is written twice on purpose: a browser that does not know dvh keeps the first. */
+    position: fixed; z-index: var(--z-overlay); top: 0; left: 0; bottom: auto; height: 100vh; height: 100dvh;
+    width: min(var(--drawer-w), var(--edge-vw)); transform: translateX(-100%); transition: transform var(--t-quick);
+    overscroll-behavior: contain; padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
+  }
+  /* on a wide screen the sidebar is docked and has no shadow; the drawer casts one only while it is open */
+  .deck_side.is_open { transform: none; box-shadow: var(--shadow-float); }
+}
+
+.frame_glow {
+  --hue: var(--hue-default); position: absolute; inset: 0 0 auto 0; height: var(--glow-h); pointer-events: none;
+  background:
+    radial-gradient(60% 100% at 18% 0%, hsl(var(--hue) 55% 30% / .55), transparent 70%),
+    radial-gradient(50% 90% at 85% 0%, hsl(calc(var(--hue) + 70) 50% 28% / .35), transparent 70%);
+}
+
+.frame_main { grid-area: main; min-width: 0; overflow-y: auto; scroll-padding-top: calc(var(--list-head-h) + var(--sp-4)); position: relative; }
+@media (min-width: 761px) {
+  .frame_main { grid-row: 1 / -1; }
+  .frame_main .deck_library { padding-bottom: calc(var(--sp-8) + var(--player-room)); }
+}
+
+.frame_shell {
+  display: grid; height: 100%;
+  grid-template-columns: var(--side) 1fr;
+  grid-template-rows: 1fr var(--player);
+  grid-template-areas: "side main" "player player";
+}
+@media (min-width: 761px) {
+  /* on a wide screen the sidebar is a column and the player is docked to the bottom beside it (a phone has a card) */
+  .frame_shell { grid-template-rows: 1fr auto; }
+  /* the same space, 16 px, on every side of what the bar holds, and the logo is as tall as the bar's content: a square
+     with that space above, below and to the left of it */
+  .frame_shell .deck_player { padding: var(--card-pad) var(--gutter); }  /* and its sides are the page's own edge, where the featured logo and the list start */
+}
+@media (max-width: 760px) {
+  /* below the card is the page, not the bar: it does not go on to the edge any more */
+  html { background: var(--bg); }
+  /* the page is as tall as what is visible: when the browser hides its address bar the screen grows, and 100% of the
+     page would keep the old height, leaving the card that far above the bottom edge with the list showing under it */
+  .frame_shell { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "main"; height: 100dvh; }
+}
