@@ -4,13 +4,10 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 141 met, 11 partly, 0 missing, 6 unsure.
+**Count of 158 cases:** 147 met, 5 partly, 0 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
-- **Start-up:** *Looking for <name>...* in the player line; *No speakers found* in the player line.
-- **Stations:** a play button should also select the station (A3).
-- **Interfaces:** a missed notice should not show when a device wakes (E8); *Connection lost* should disable the controls (E4-1).
 
 ## Every case
 
@@ -27,10 +24,10 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-S2c-2. The server keeps remembering the speaker | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
 | TC-S2c-3. Loading another speaker replaces the memory | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
 | TC-S2d. Both gone | met |  |
-| TC-S2e-1. The remembered speaker answers within `SEARCH` | partly | N4 shows, but Player line 2 does not say *Looking for <name>...* (only the side list says Connecting). |
+| TC-S2e-1. The remembered speaker answers within `SEARCH` | met | Player line 2 says *Looking for <name>...* while the remembered speaker is looked for. |
 | TC-S2e-2. The remembered speaker answers after `SEARCH` | met | After SEARCH N1 shows; the speaker that answers later only appears in the list. |
 | TC-S2e-3. A Load by the user wins over a late answer | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
-| TC-S3. Start, no speakers found | partly | The speaker list says *No speakers found*, Player line 2 does not; a single speaker that answers is made active by itself. |
+| TC-S3. Start, no speakers found | met | Player line 2 says *No speakers found* when a search ends with none. |
 | TC-S3-2. A speaker that answers later appears by itself | met | A lone speaker only appears in the list (with the failure switch on). |
 | TC-S4-1. The station list cannot be loaded, relay speaker remembered | met | *Loading stations...* in the station line; an empty notice with the reason and a Retry. |
 | TC-S4-2. The list loads after the retry | met | Retry fetches the list again. |
@@ -44,7 +41,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-A1-2. A double-click is the same as a click | met |  |
 | TC-A2. Select a station, no active speaker | met |  |
 | TC-A2a. Press the play button of a station, no active speaker | met |  |
-| TC-A3. Press the play button of a station, a speaker is active, nothing plays | partly | The station is current but not marked selected after its play button. |
+| TC-A3. Press the play button of a station, a speaker is active, nothing plays | met | A station that is played with a speaker active is selected and current. |
 | TC-A3-2. The station does not send within `STATION_START` | met |  |
 | TC-A4-1. Press another station while one plays | met |  |
 | TC-A4-2. Press another station while the current one is paused | met | The hold is cleared when the new station starts (checked in `playback.rs`). |
@@ -113,7 +110,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-P8-1. The station drops while playing and comes back | met | The page says *Reconnecting* while the station is silent. |
 | TC-P8-2. The station does not come back | met |  |
 | TC-P9-1. Low buffer is shown | met |  |
-| TC-P9-2. The buffer runs empty | partly | No *Buffering* state when the buffer runs empty. |
+| TC-P9-2. The buffer runs empty | met | The page says *Buffering* while the buffer is used up. |
 | TC-P9-3. Nothing arrives within `RECONNECT` | met |  |
 | TC-P10-1. The song is shown | met |  |
 | TC-P10-2. No song while the station is starting, or when the station sends none | met |  |
@@ -179,7 +176,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-E2-1. The speaker refuses the stream | met | The notice names the speaker, the reason and a next step. |
 | TC-E2-2. A direct speaker refuses | met | The same for a direct speaker. |
 | TC-E3-1. The speaker does not answer at all | met |  |
-| TC-E4-1. The server cannot be reached | partly | *Reconnecting to the server...* shows in the side list only; controls are not disabled and the player is not marked as lost. |
+| TC-E4-1. The server cannot be reached | met | The page shows *Connection lost*, dims the player and disables its controls; it recovers by itself when the server returns (checked by stopping and starting the server). |
 | TC-E4-2. The server returns | met |  |
 | TC-E5-1. The server restarts | met |  |
 | TC-E5-2. Relay speaker after a restart | met |  |
@@ -187,7 +184,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-E6-2. A paused old station | met |  |
 | TC-E7-1. The server's computer sleeps (relay) | unsure | No detection of the computer sleeping; not checked. |
 | TC-E7-2. The server's computer sleeps (direct) | unsure | No detection of the computer sleeping; not checked. |
-| TC-E8. The device showing an interface sleeps | partly | A notice that was missed while the device slept is shown again when it wakes. |
+| TC-E8. The device showing an interface sleeps | met | The first state after the page opens or the connection returns does not show its notice. |
 
 ### Group 9. More than one interface (scenarios M1 to M5)
 

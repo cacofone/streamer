@@ -114,6 +114,9 @@ pub(crate) struct Now {
     /// The speaker does not allow volume changes while it is stopped: the controls are greyed out,
     /// still showing the volume it is locked on (V2).
     pub volume_locked: bool,
+    /// The buffer is used up while it plays: the speaker waits for audio, and the page says
+    /// *Buffering* until there is enough again (P9).
+    pub starved: bool,
     /// The station has stopped sending while it plays and is being reconnected (P8): the page
     /// says *Reconnecting*.
     pub reconnecting: bool,
@@ -343,6 +346,10 @@ fn now_of_renderer(player: &Player) -> Now {
         fullness: player.buffer().map(LiveStatus::fullness),
         next: player.incoming().map(|incoming| next(player, incoming)),
         volume_locked: player.volume_locked(),
+        starved: player.is_playing()
+            && player
+                .session()
+                .is_some_and(|session| session.status().buffered.is_zero()),
         reconnecting: player.is_playing()
             && player
                 .session()

@@ -49,6 +49,9 @@ let featured = null;
 /** The address of the station that is selected in this interface: it is only marked, the player does not change (A1). */
 let selectedUrl = null;
 
+/** True until the next state is drawn without showing its notice (the page was just opened, or the connection returned). */
+let skipNotice = true;
+
 /** The id of the last removal of stations that was handled, so that it is handled once. */
 let lastRemoved = null;
 

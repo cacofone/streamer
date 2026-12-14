@@ -34,7 +34,10 @@ function drawPlayer() {
   const heldWord = now.phase === "state" && now.state && now.state !== "playing" && !isPhone() ? [now.state.charAt(0).toUpperCase() + now.state.slice(1), now.paused_because].filter(Boolean).join(": ") : "";
   let subText = [speaker ? speaker.name : "", trackLine || heldWord].filter(Boolean).join(" · ");
   // a missing speaker is asked for under the station, but not when the station is asked for as well; with no station the line is only the speaker
-  if (!speaker) subText = now.title ? (pausedWithoutSpeaker ? `Paused${now.paused_because ? `: ${now.paused_because}` : ""} · Select a speaker` : "Select a speaker") : "";
+  // while the remembered speaker is looked for, and when none is found, the speaker line says so (S2e, S3)
+  if (!speaker && view.search === "connecting" && view.connecting_to) subText = `Looking for ${view.connecting_to}...`;
+  else if (!speaker && view.search === "idle" && !view.renderers.length) subText = "No speakers found";
+  else if (!speaker) subText = now.title ? (pausedWithoutSpeaker ? `Paused${now.paused_because ? `: ${now.paused_because}` : ""} · Select a speaker` : "Select a speaker") : "";
   else if (!now.title) subText = speaker.name;
   let subPath = null;
   // the name of the computer when it is known (the address is what was typed to get here, and says little)
@@ -53,6 +56,7 @@ function drawPlayer() {
   let kind = "";
   if (now.phase === "loading") [word, kind] = ["Buffering", "loading"];
   else if (now.reconnecting && now.phase === "state" && now.state === "playing") [word, kind] = ["Reconnecting", "loading"];
+  else if (now.starved && now.phase === "state" && now.state === "playing") [word, kind] = ["Buffering", "loading"];
   else if (now.phase === "resuming") [word, kind] = ["Resuming", "resuming"];
   else if (now.phase === "state") [word, kind] = [now.state || "", now.state || ""];
   // the word is the label of the bar beside it, and the bar is the buffer: it says "Buffer", whatever the speaker does.

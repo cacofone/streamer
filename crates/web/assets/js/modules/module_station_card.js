@@ -39,6 +39,11 @@ function card(station) {
   article.append(art, meta, rowPlay, rowEq, rowRing);
   article.addEventListener("click", (event) => {
     if (event.target.closest(".module_station_card__play, .module_station_row__play")) {
+      // a station that is played is selected and current (A3); with no active speaker nothing changes (A2a)
+      if (view && view.renderers.some((r) => r.active) && !(view.now.phase === "loading" || view.now.next)) {
+        selectedUrl = station.url;
+        markPlaying();
+      }
       send(`/api/play/${station.index}`);
     } else {
       // a click on the card only selects the station, in this interface: the player does not change (A1)

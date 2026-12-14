@@ -18,3 +18,6 @@
      page would keep the old height, leaving the card that far above the bottom edge with the list showing under it */
   .frame_shell { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "main"; height: 100dvh; }
 }
+
+/* the server cannot be reached: the player is dimmed and cannot be pressed (E4) */
+.is_offline .deck_player { opacity: var(--alpha-disabled); pointer-events: none; }

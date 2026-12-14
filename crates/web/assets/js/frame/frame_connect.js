@@ -2,9 +2,18 @@
 
 function connect() {
   const events = new EventSource("/api/events");
-  events.onmessage = (message) => draw(JSON.parse(message.data));
+  events.onmessage = (message) => {
+    document.body.classList.remove("is_offline");
+    draw(JSON.parse(message.data));
+  };
   events.onerror = () => {
     byId("deck_side__search_status").textContent = "Reconnecting to the server...";
+    // the server cannot be reached: the player is not shown as if it were current, and the controls are off (E4)
+    document.body.classList.add("is_offline");
+    byId("deck_player__state").textContent = "Connection lost";
+    for (const button of document.querySelectorAll("#deck_player button")) button.disabled = true;
+    // a notice that comes while the connection was lost is not shown when it returns (E8)
+    skipNotice = true;
   };
 }
 
@@ -13,6 +22,11 @@ function draw(next) {
   document.body.classList.toggle("is_playing", view.now.state === "playing" && view.now.phase === "state");
   drawSpeakers();
   drawPlayer();
+  if (skipNotice) {
+    // the first state after the page opened or the connection returned: its notice is old news (E8)
+    skipNotice = false;
+    lastNotice = view.notice ? view.notice.id : lastNotice;
+  }
   if (view.notice && view.notice.id !== lastNotice) {
     lastNotice = view.notice.id;
     // a notice about a press is for the interface that pressed; a failure is for all (M4)
