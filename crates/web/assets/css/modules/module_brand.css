@@ -1,6 +1,7 @@
 .module_brand { align-items: center; font-size: var(--fs-xl); font-weight: var(--fw-bold); letter-spacing: var(--ls-brand); }
 .module_brand__id { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-.module_brand__name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); letter-spacing: var(--ls-brand); text-transform: lowercase; }
+.module_brand__name, .module_topbar__name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); letter-spacing: var(--ls-brand); text-transform: lowercase; }
 /* centred on the icon column; the margins give back the space */
-.module_brand .part_mark { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); margin: 0 calc((var(--ctl) - var(--icon-lg)) / 2) 0 calc((var(--icon-lg) - var(--ctl)) / 2); }
+.module_brand .part_mark, .module_topbar .part_mark { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
+.module_brand .part_mark { margin: 0 calc((var(--ctl) - var(--icon-lg)) / 2) 0 calc((var(--icon-lg) - var(--ctl)) / 2); }
 .module_brand .part_button { grid-column: 3; }
