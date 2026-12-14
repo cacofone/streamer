@@ -20,7 +20,7 @@ The web page sends `POST /api/play/{n}`, which becomes `Command::Play` in the pl
 | Path | What happens |
 | --- | --- |
 | Direct | The renderer is given the station address and fetches the stream itself. |
-| Relay | The stream goes through this computer as one endless WAV (`stream.wav`). The renderer must say it plays WAV, or say nothing. The station buffer fills for about 5 s first. |
+| Relay | The stream goes through Streamer as one endless WAV (`stream.wav`). The renderer must say it plays WAV, or say nothing. The station buffer fills for about 5 s first. |
 
 A relay start can fail before the renderer is touched: the renderer does not take WAV, or the station is down.
 

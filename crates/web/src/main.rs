@@ -35,7 +35,7 @@ struct Args {
     )]
     playlist: PathBuf,
 
-    /// The address to serve the page at. The default is reached from this computer only: give
+    /// The address to serve the page at. The default is reached from the device that runs Streamer only: give
     /// 0.0.0.0:8080 to reach it from other devices of the network
     #[arg(long, value_name = "ADDRESS", default_value = "127.0.0.1:8080")]
     listen: SocketAddr,

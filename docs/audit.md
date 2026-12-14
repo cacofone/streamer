@@ -182,7 +182,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-E5-2. Relay speaker after a restart | met |  |
 | TC-E6. A switch fails | met | The switch failure is said, the old station plays on, the failed station is marked *down*. |
 | TC-E6-2. A paused old station | met |  |
-| TC-E7-1. The server's computer sleeps (relay) | met | A jump of the clock of more than 15 s stops a relayed station with the notice *The computer was asleep*; station and speaker stay and Play is a fresh start. Not tried with a real sleep. |
+| TC-E7-1. The server's computer sleeps (relay) | met | A jump of the clock of more than 15 s stops a relayed station with the notice *Streamer was asleep*; station and speaker stay and Play is a fresh start. Not tried with a real sleep. |
 | TC-E7-2. The server's computer sleeps (direct) | met | A direct speaker is left alone and shows what it reports (unit test). |
 | TC-E8. The device showing an interface sleeps | met | The first state after the page opens or the connection returns does not show its notice. |
 

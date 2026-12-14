@@ -39,7 +39,7 @@ Each speaker gets a gear icon that opens its settings:
 
 | Setting | Choices | Default |
 | --- | --- | --- |
-| Playback | **Relay**: the stream goes through this computer as WAV. **Direct**: the speaker is given the station's own address and fetches it itself. | Relay |
+| Playback | **Relay**: the stream goes through Streamer as WAV. **Direct**: the speaker is given the station's own address and fetches it itself. | Relay |
 | Streaming quality (relay only) | **Auto**: the best format, and 16-bit/44.1 kHz if the speaker refuses it; what works is remembered. Or a fixed format: 24/192, 24/96, 24/48, 16/48, 16/44.1. | Auto |
 
 - **Direct is the user's choice, and is not second-guessed.** A direct start that fails is reported, with the hint to switch the speaker to Relay; it is not quietly relayed instead.

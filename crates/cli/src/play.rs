@@ -51,7 +51,7 @@ pub(crate) struct PlayArgs {
     pub buffer: u64,
 
     /// Give the renderer the station's own address, and let it fetch the stream itself, instead
-    /// of sending it through this computer as WAV
+    /// of sending it through Streamer as WAV
     #[arg(long)]
     pub direct: bool,
 }
@@ -139,7 +139,7 @@ pub(crate) async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), C
                     }
                     Err(error) => {
                         return Err(fail(format!(
-                            "the renderer would not play it itself ({error}); leave out --direct to send it through this computer"
+                            "the renderer would not play it itself ({error}); leave out --direct to send it through Streamer"
                         )));
                     }
                 }
