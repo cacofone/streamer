@@ -210,6 +210,9 @@ pub struct Player {
     /// The uuids of the speakers that refused a volume or mute change while they were stopped:
     /// the controls are greyed out for them until they play (V2).
     volume_locked: std::collections::HashSet<String>,
+    /// A speaker was loaded and has not answered yet, with the uuid of the speaker that was
+    /// active before: if it does not answer, the old one stays active (B8).
+    pending_load: Option<Option<String>>,
     limits: crate::limits::Limits,
     /// Why the state is Paused.
     pause: Option<PauseReason>,
@@ -263,6 +266,7 @@ impl Player {
             lost: std::collections::HashSet::new(),
             down: std::collections::HashSet::new(),
             volume_locked: std::collections::HashSet::new(),
+            pending_load: None,
             limits: crate::limits::Limits::default(),
             pause: None,
             kept: None,
@@ -804,6 +808,9 @@ impl Player {
             return commands;
         }
         if self.active != Some(index) {
+            if self.failure_lines {
+                self.pending_load = Some(self.active_renderer().map(|r| r.uuid.clone()));
+            }
             self.active = Some(index);
             self.read_failing_since = None;
             self.playing = None;

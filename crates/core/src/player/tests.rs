@@ -344,6 +344,37 @@ fn failing_start(fault: StartFault, lines: bool) -> Player {
 }
 
 #[test]
+fn a_speaker_that_does_not_answer_when_loaded_is_marked_and_the_old_one_stays_active() {
+    // B8
+    let mut player = Player::new(vec![station("Jazz")], None).with_failure_lines();
+    player.on_msg(Msg::Scanned(Ok(vec![
+        renderer("Speaker", "u1"),
+        renderer("Dead", "u2"),
+    ])));
+    player.choose_renderer(0);
+    player.on_msg(status(TransportState::Stopped));
+    player.take_events();
+    player.choose_renderer(1);
+    assert_eq!(
+        player.active_renderer().map(|r| r.uuid.as_str()),
+        Some("u2")
+    );
+    player.on_msg(Msg::Status {
+        uuid: "u2".to_string(),
+        result: Err("no answer".to_string()),
+    });
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::SpeakerFailed { speaker, .. }] if speaker == "Dead"
+    ));
+    assert!(player.is_not_found("u2"));
+    assert_eq!(
+        player.active_renderer().map(|r| r.uuid.as_str()),
+        Some("u1")
+    );
+}
+
+#[test]
 fn a_setting_changed_while_the_speaker_plays_says_it_applies_at_the_next_play() {
     // G1
     let mut player = Player::new(vec![station("Jazz")], None).with_failure_lines();

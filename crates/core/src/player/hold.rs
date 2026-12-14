@@ -429,3 +429,24 @@ impl Player {
         });
     }
 }
+
+impl Player {
+    /// The speaker that was just loaded did not answer (B8): a speaker failure. It is marked
+    /// *Not found*, the search runs, and the speaker that was active before stays active.
+    pub(super) fn on_load_failed(&mut self, error: String) -> Vec<Command> {
+        let before = self.pending_load.take().flatten();
+        let speaker = self
+            .active_renderer()
+            .map(|r| r.name.clone())
+            .unwrap_or_default();
+        self.mark_active_not_found();
+        self.active = before.and_then(|uuid| self.renderers.iter().position(|r| r.uuid == uuid));
+        self.playing = None;
+        self.emit(Event::SpeakerFailed { speaker, error });
+        if self.active.is_some() {
+            vec![Command::Refresh]
+        } else {
+            Vec::new()
+        }
+    }
+}

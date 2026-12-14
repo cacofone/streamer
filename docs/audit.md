@@ -4,13 +4,13 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 129 met, 16 partly, 7 missing, 6 unsure.
+**Count of 158 cases:** 130 met, 16 partly, 6 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
 - **Start-up:** *Looking for <name>...* in the player line; *No speakers found* in the player line.
 - **Stations:** removal of stations while running (A8-2 to A8-5); a play button should also select the station (A3).
-- **Speakers:** a load of a speaker that does not answer, when nothing plays (B8); speaker name and next step in the failure notices (B4b, E2).
+- **Speakers:** speaker name and next step in the failure notices (B4b, E2).
 - **Playing:** *Buffering* when the buffer runs empty (P9-2); pausing while reconnecting (P2a).
 - **Interfaces:** a missed notice should not show when a device wakes (E8); *Connection lost* should disable the controls (E4-1).
 
@@ -85,7 +85,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-B5-2. Load another speaker during a station switch | met |  |
 | TC-B6. Load the speaker that is already active | met |  |
 | TC-B7. Load a speaker that plays something else | partly | Shows the foreign stream, but not what it plays. |
-| TC-B8. Load a speaker that does not answer any more | missing | Loading a speaker that is off, with nothing playing, gives no notice and no *Not found* mark until it fails on a play. |
+| TC-B8. Load a speaker that does not answer any more | met | The first read of a loaded speaker that fails is a speaker failure: the notice, the *Not found* mark, the search, and the old speaker stays active. |
 | TC-B9-1. Change the settings of the selected speaker | met |  |
 | TC-B9-2. The settings are of the selected speaker, not the active one | met |  |
 | TC-B10. The selected speaker is not found any more | met |  |

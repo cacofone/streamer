@@ -475,7 +475,11 @@ impl Player {
                 self.on_status_while_switching(&playing);
                 Vec::new()
             }
-            Ok(playing) => self.on_status_read(playing),
+            Ok(playing) => {
+                self.pending_load = None;
+                self.on_status_read(playing)
+            }
+            Err(error) if self.pending_load.is_some() => self.on_load_failed(error),
             Err(error) => {
                 self.on_read_failed();
                 self.emit(Event::ReadFailed(error));
