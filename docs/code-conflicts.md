@@ -114,3 +114,5 @@ Still open: items 7 (partly: `HOLD`, `BUFFER`, `SPEAKER_START`, `GONE` are named
 - **Height of the unfolded part:** the settings row of a speaker is as tall as the row above it (an icon and the padding of a row: 36 px, it was 52 px); the round gear button is centred in it. Measured in the browser: head 36.3, settings 36.
 
 - **Speaker row hover:** the background of a speaker row (and its frame) fades with `--fade`, as the station cards do (it changed at once before). Only the set durations were read in the browser (0.4 s), the fade itself was not sampled.
+
+- **Touch screens:** the play button of a card in the grid is always shown when the device cannot hover (it appeared only on a hovered or highlighted card, and since only the station of the player is highlighted, a tap on a card while another station plays showed nothing and the button never appeared; the list always showed its button). Not tried on a real phone.

@@ -38,8 +38,13 @@
    and place, with the bars inside it */
 .module_station_card__eq { position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: var(--z-raised); display: none; overflow: hidden; box-shadow: var(--shadow-float); }
 .module_station_card.is_playing .module_station_card__eq { display: grid; }
+@media (hover: none) {
+  /* a touch screen has no pointer to point at a card: the play button is always in sight, as it is in the list. A tap on the card
+     only selects it, and only a station that nothing else plays is highlighted (A1), so the button cannot wait for that */
+  .module_station_card .module_station_card__play { opacity: 1; }
+}
 @media (pointer: coarse) {
-  /* on a touch screen a tap picks a station (the highlight and its play button) and the play button starts it */
+  /* on a touch screen the play button starts the station */
   .module_station_card .module_station_card__play { width: var(--ctl-lg); height: var(--ctl-lg); transition: background-color var(--fade) ease, opacity var(--fade) ease; }
   .module_station_card__eq { width: var(--ctl-lg); height: var(--ctl-lg); }
 }
