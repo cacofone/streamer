@@ -10,9 +10,9 @@ function drawPlayer() {
   const atRest = now.phase === "none" || (now.phase === "state" && (now.state === "stopped" || now.state === "idle"));
   byId("deck_player__stop").disabled = !hasRenderer || atRest;
   // with no station there is nothing to play or resume: "Select a station" is what the page asks for
-  // paused with no speaker (the speaker is gone): Play stays usable, and asks for a speaker
+  // paused with no speaker (the speaker is gone, K1): Play is disabled until a speaker is loaded
   const pausedWithoutSpeaker = !hasRenderer && now.phase === "state" && now.state === "paused";
-  byId("deck_player__pause").disabled = (!hasRenderer && !pausedWithoutSpeaker) || (!now.title && now.phase !== "reading");
+  byId("deck_player__pause").disabled = !hasRenderer || (!now.title && now.phase !== "reading");
   // one change at a time: while a station starts or a switch is under way, Play/Pause is inactive and says why
   const changing = now.phase === "loading" ? now.title : now.next ? now.next.name : null;
   byId("deck_player__pause").classList.toggle("is_inactive", !!changing);
