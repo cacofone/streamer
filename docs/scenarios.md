@@ -32,7 +32,7 @@ Playing a station selects it. Loading a speaker selects it. Selecting never play
 
 **Two meanings of "select".** The event **Select** is what the lists do (the cursor). The words on the screen are plain language, seen from the player: an empty player says *Select a station* and *Select a speaker*, and the notice N1 says *Please select a speaker to play the station*. From the player's point of view this is right: it asks for a station and a speaker to be chosen. The scenarios use **Select**, **Play** and **Load** only for the events; the quoted screen text is kept as it is.
 
-Playback states: **stopped** (nothing sounds: after Stop, after a restore, after `HOLD`), **buffering** (a station or a speaker is starting, nothing of it sounds yet), **playing**, **paused** (the speaker is not fed; the buffer keeps filling for at most `HOLD`), **switching** (a new station buffers while the old one sounds), **reconnecting**. A failure is not a state: it shows as a failure notice (N6), and it empties the line of what failed (R17).
+Playback states: **stopped** (nothing sounds: after Stop, after a restore, after `HOLD`), **buffering** (a station or a speaker is starting, nothing of it sounds yet), **playing**, **paused** (the speaker is not fed; the buffer keeps filling for at most `HOLD`), **switching** (a new station buffers while the old one sounds), **reconnecting**. A failure is not a state: it shows as a failure notice (N5), and it empties the line of what failed (R17).
 
 ## Time limits
 
@@ -47,7 +47,7 @@ Named constants, kept in one place in the code so they can be adjusted later. Th
 | `RECONNECT` | Longest wait for a dropped station to come back, then a station failure (P8, E1). | 20 s |
 | `SEARCH` | The speaker search at server start, for the remembered speaker (S2e). | 5 s |
 | `GONE` | A speaker that stops answering is marked *Not found* (K1, K7, B10). | 30 s |
-| `NOTICE` | How long a notice (N1 to N7) stays visible. | 4 s |
+| `NOTICE` | How long a notice (N1 to N6) stays visible. | 4 s |
 | `SYNC` | Longest delay before a change shows on the other interfaces, or a change made on the speaker shows on the interface (M1, K5). | 1 s |
 
 The waits are maxima: what succeeds sooner happens sooner.
@@ -58,7 +58,7 @@ The waits are maxima: what succeeds sooner happens sooner.
 - **R2.** The player shows the **current station** and the **active speaker**, never merely selected ones. Two lines: the station, and under it the speaker. A missing one is an empty line with a hint (*Select a station*, *Select a speaker*); when both are missing only the station is asked for. The special texts of S2e, S3 and S4 replace the hint where they apply.
 - **R3.** The Play/Pause button of the player acts on the current station and the active speaker. It plays when both exist and the speaker can be reached (K1), pauses while playing, and is inactive while a station or a speaker is starting (R14).
 - **R4.** Stop is enabled when something is buffering, playing, switching, reconnecting or paused. It is disabled when stopped.
-- **R5.** The play button of a station in the list is always clickable, except on the station that plays (A5). With an active speaker it plays that station: it becomes the current station and starts at once. Otherwise nothing starts and a notice says why: no active speaker (N1), a change is under way (N4), the remembered speaker is still being looked for (N5).
+- **R5.** The play button of a station in the list is always clickable, except on the station that plays (A5). With an active speaker it plays that station: it becomes the current station and starts at once. Otherwise nothing starts and a notice says why: no active speaker (N1), a change is under way (N3), the remembered speaker is still being looked for (N4).
 - **R6.** A speaker has a **load button**: a bar followed by a play triangle (`|>`), drawn as an outline. It loads that speaker. Clicking the row elsewhere only selects. On the active speaker the same button is drawn filled, and its label says *Active*. A station is selected the same way: a click anywhere on it except its play button selects it. A double-click does the same as a single click.
 - **R7.** Each list shows two marks: **selected** (the cursor) and, in the station list, the current station, in the speaker list, the active speaker. A station that is playing or paused shows the bars as well (still when paused). The selected and the current/active can be the same item or two different ones.
 - **R8.** One speaker plays one station at a time. Playing a station on a speaker replaces the one that sounds.
@@ -67,10 +67,10 @@ The waits are maxima: what succeeds sooner happens sooner.
 - **R11.** All interfaces show the same current station, active speaker, state and volume (M1). The selection is per interface.
 - **R12.** Loading another speaker while a station plays **moves the stream**: the old speaker is stopped at once, and the station resumes on the new speaker from the buffer (B4). Loading a speaker while paused moves the pause; while stopped it only loads it (B4a, B3).
 - **R13.** When the speaker stops being fed for any reason other than the user's Stop (it was stopped on the speaker itself, something else started on it, it refuses the stream, it failed or is gone), the state becomes **Paused**: the buffer keeps filling for `HOLD`, and the interface says why. Play resumes from the buffer (P3); if the speaker failed or is gone it is no longer active (R17), and loading a speaker moves the pause to it (B4a). Nothing resumes by itself. A **direct** speaker has no buffer: for it the state becomes Stopped.
-- **R14.** **One change at a time.** While a station is starting (buffering) or switching, the player's Play/Pause is inactive and Stop is active. The play button of any other station, and the load button of any speaker, show the notice N4 and change nothing. Stop is the way out.
+- **R14.** **One change at a time.** While a station is starting (buffering) or switching, the player's Play/Pause is inactive and Stop is active. The play button of any other station, and the load button of any speaker, show the notice N3 and change nothing. Stop is the way out.
 - **R15.** An inactive or greyed control has a hover hint that says why, e.g. *Wait until <name> plays* (the player's Play/Pause during R14), *<name> does not allow volume changes while it is stopped* (volume and mute in V2).
 - **R16.** Closing or leaving an interface (closing the tab, going to another site) changes nothing on the server: what plays goes on playing.
-- **R17.** **Failures.** A failure shows as a failure notice (N6) with the reason, and empties the player's line of what failed. A **station failure** (it does not answer, it stopped: E1, P8) clears the current station. A **speaker failure** (the speaker does not answer or is gone: E3, K1, B4b) clears the active speaker. A speaker that works but refuses this stream (format, address: E2) is a failure of the stream: nothing is cleared.
+- **R17.** **Failures.** A failure shows as a failure notice (N5) with the reason, and empties the player's line of what failed. A **station failure** (it does not answer, it stopped: E1, P8) clears the current station. A **speaker failure** (the speaker does not answer or is gone: E3, K1, B4b) clears the active speaker. A speaker that works but refuses this stream (format, address: E2) is a failure of the stream: nothing is cleared.
 
 Notation: `Player:`, `Stations:`, `Speakers:` say what each shows. *Open* marks a decision still to be made.
 
@@ -79,10 +79,10 @@ Notation: `Player:`, `Stations:`, `Speakers:` say what each shows. *Open* marks 
 | State | Player Play/Pause | Stop | Another station's play button | The current station's play button | Load another speaker |
 | --- | --- | --- | --- | --- | --- |
 | Stopped | Play: fresh start (P1) | off | plays it (P1) | fresh start (P1) | only loads (B3) |
-| Buffering | inactive (R14) | on (P7) | N4 | busy, not clickable | N4 |
+| Buffering | inactive (R14) | on (P7) | N3 | busy, not clickable | N3 |
 | Playing | Pause (P2) | on | switches (P5) | none: the wave, not clickable (A5) | moves the stream (B4) |
 | Paused | Play: resume (P3) | on | plays it, buffer dropped (A4) | resume (A6) | moves the pause (B4a) |
-| Switching | inactive (R14) | on: both stop (P5) | N4 | new station: busy; old station: the wave | N4 |
+| Switching | inactive (R14) | on: both stop (P5) | N3 | new station: busy; old station: the wave | N3 |
 | Reconnecting | Pause: becomes Paused (P2a) | on | plays it | the wave | moves the stream |
 
 ---
@@ -118,7 +118,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 - Player: both lines empty; as the first start (S1).
 
 ### S2e. The speaker answers late
-- During `SEARCH`, the speaker line shows *Looking for <name>...* (the name that was remembered), and the play buttons of the stations answer with N5. If the speaker answers within `SEARCH`, it becomes active as in S2a or S2b, unless an interface loaded a speaker meanwhile: a Load by the user always wins. If `SEARCH` ends without it, S2c or S2d applies.
+- During `SEARCH`, the speaker line shows *Looking for <name>...* (the name that was remembered), and the play buttons of the stations answer with N4. If the speaker answers within `SEARCH`, it becomes active as in S2a or S2b, unless an interface loaded a speaker meanwhile: a Load by the user always wins. If `SEARCH` ends without it, S2c or S2d applies.
 - The player shows the remembered speaker only if it is in the speaker list. A remembered speaker that appears after `SEARCH` only appears in the list (K2); the player stays empty.
 
 ### S3. Start, no speakers found
@@ -169,7 +169,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 
 ### A9. Click the station icon in the player
 - The station list scrolls to the current station and selects it. Only the station icon does this; the rest of the player, and the speaker line, do not.
-- If the current station is hidden by a search or filter, nothing changes and the notice N7 says so.
+- If the current station is hidden by a search or filter, nothing changes and the notice N6 says so.
 
 ---
 
@@ -205,7 +205,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 - A new speaker that plays something else is not a failure: B7.
 
 ### B5. Load another speaker while a station is starting or switching
-- The notice N4 shows; nothing changes (R14). The speaker can be loaded once the station plays.
+- The notice N3 shows; nothing changes (R14). The speaker can be loaded once the station plays.
 
 ### B6. Load the speaker that is already active
 - Nothing changes. If it plays, nothing is interrupted.
@@ -251,11 +251,11 @@ Opening or reloading an interface is not a start: it shows the server's state as
 
 ### P5. Switch station while playing (A4)
 - The new station buffers while the old one plays on; when it is ready the sound switches. No gap is aimed for, none is promised. The old one stops. The player shows the new station at once, with *Switching* and the buffer of the new one.
-- During the switch (R14): the player's Play/Pause is inactive, Stop is active. The old station shows the playing wave, not clickable. The new station's play button is busy. Every other station's play button, and every load button, show N4.
+- During the switch (R14): the player's Play/Pause is inactive, Stop is active. The old station shows the playing wave, not clickable. The new station's play button is busy. Every other station's play button, and every load button, show N3.
 - Stop before the switch: both stop; the new station stays current. There is no other cancel.
 
 ### P6. Press another station while a switch is buffering
-- The notice N4 shows; nothing changes (R14).
+- The notice N3 shows; nothing changes (R14).
 
 ### P7. Stop while buffering
 - Buffering is cancelled. Station and speaker stay. Player: *Stopped*.
@@ -275,7 +275,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 ## 5. Playing and the speakers
 
 ### K1. The playing speaker goes away (power off, network, restart after an update)
-- After `GONE` the speaker is marked *Not found*. This is a speaker failure (R17): the notice N6 says *<name> is gone*, the speaker line empties, and the speaker is no longer active. The station stays current.
+- After `GONE` the speaker is marked *Not found*. This is a speaker failure (R17): the notice N5 says *<name> is gone*, the speaker line empties, and the speaker is no longer active. The station stays current.
 - State *Paused* (R13): the buffer keeps filling for `HOLD`. A **direct** speaker: *Stopped*.
 - Play is disabled; the station play buttons answer with N1; volume and mute are disabled (V1).
 - When the speaker returns, it only appears in the list (K2). Loading it, or another speaker, moves the pause to it (B4a); within `HOLD`, Play then resumes from the buffer, later it is a fresh start. Nothing starts by itself.
@@ -307,7 +307,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 
 ### V2. Speaker active, nothing plays
 - Volume works on the speaker (it is the speaker's). Value shown.
-- A speaker that does not allow volume changes while stopped: the volume and mute controls are **greyed out** and show the volume the speaker is locked on to. On a desktop a hover hint says why; on a touch screen, and on a click, the notice N3 shows (every time).
+- A speaker that does not allow volume changes while stopped: the volume and mute controls are **greyed out** and show the volume the speaker is locked on to. On a desktop a hover hint says why; on a touch screen, and on a click, the notice N2 shows (every time).
 
 ### V3. Mute, then change the volume
 - Changing the volume un-mutes. Mute shows its state clearly.
@@ -324,7 +324,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 
 ### F2. Enter in the search field
 - Selects the first station found. A second Enter plays it (needs an active speaker; otherwise the notice N1 shows).
-- If that station is the one playing, Enter does nothing. While a station is starting or switching, Enter shows N4 (R14).
+- If that station is the one playing, Enter does nothing. While a station is starting or switching, Enter shows N3 (R14).
 
 ### F3. Search without a result
 - Empty notice, the player is unchanged.
@@ -340,15 +340,15 @@ Opening or reloading an interface is not a start: it shows the server's state as
 ## 8. Failures
 
 ### E1. The station is down or cannot be opened
-- No audio within `STATION_START`, or the station cannot be opened: a station failure (R17). The notice N6 says *<name> does not answer* (the reason in words). The station line empties and the station is no longer current: the player looks like S2b (the speaker stays, Play disabled). To try again, press the station's play button in the list.
+- No audio within `STATION_START`, or the station cannot be opened: a station failure (R17). The notice N5 says *<name> does not answer* (the reason in words). The station line empties and the station is no longer current: the player looks like S2b (the speaker stays, Play disabled). To try again, press the station's play button in the list.
 - Stations: the station is marked *down*. The server does not retry in a loop.
 
 ### E2. The speaker refuses the stream (format, address)
-- A failure of the stream, not of the speaker (R17). The notice N6 says *<name> cannot play this station*, with the reason when known and a next step (e.g. *Try another quality in the speaker settings*). Nothing is cleared: station and speaker stay.
+- A failure of the stream, not of the speaker (R17). The notice N5 says *<name> cannot play this station*, with the reason when known and a next step (e.g. *Try another quality in the speaker settings*). Nothing is cleared: station and speaker stay.
 - State *Paused*, a relay station kept in the buffer for `HOLD` (R13); a direct speaker: *Stopped*. Play tries again.
 
 ### E3. The speaker does not answer at all
-- Nothing sounds within `SPEAKER_START`, or the speaker does not answer: a speaker failure (R17). The notice N6 says *<name> did not answer*. The speaker line empties and the speaker is no longer active; it is marked *Not found* and the search runs. The station stays current; a relay station is kept in the buffer for `HOLD` (R13).
+- Nothing sounds within `SPEAKER_START`, or the speaker does not answer: a speaker failure (R17). The notice N5 says *<name> did not answer*. The speaker line empties and the speaker is no longer active; it is marked *Not found* and the search runs. The station stays current; a relay station is kept in the buffer for `HOLD` (R13).
 
 ### E4. The server cannot be reached by the interface
 - The whole interface shows *Connection lost*, controls disabled, no stale state is shown as current. When it returns, the interface shows the actual state as the server holds it.
@@ -357,7 +357,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 - The current station and the active speaker that were saved come back (S2). Whatever played on a relay speaker has stopped; nothing starts by itself.
 
 ### E6. A failure while another station plays (a switch fails)
-- The old one keeps playing. The notice N6 says the switch failed. The current station goes back to the one that plays (A4 had made the new one current at once), and the player returns to showing it. No silence.
+- The old one keeps playing. The notice N5 says the switch failed. The current station goes back to the one that plays (A4 had made the new one current at once), and the player returns to showing it. No silence.
 
 ### E7. The computer running the server sleeps
 - **Relay**: the stream stops. On waking: *Stopped*, with the reason; station and speaker stay; Play is a fresh start.
@@ -380,7 +380,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 - Nothing changes on the server (R16): what plays goes on playing, on the same speaker. The other interfaces see no change.
 
 ### M4. A failure or a notice with two interfaces open
-- A failure (N6) changes the shared state: every interface shows it. A notice about a press (N1, N3, N4, N5, N7) shows only on the interface where it was pressed.
+- A failure (N5) changes the shared state: every interface shows it. A notice about a press (N1, N2, N3, N4, N6) shows only on the interface where it was pressed.
 
 ### M5. Two interfaces change the settings of the same speaker
 - Settings belong to the server. The last change wins, and every interface shows it within `SYNC`.
@@ -405,35 +405,32 @@ All notices follow N1's rules: near the control, every time, gone after `NOTICE`
 - A notice pops up near the button: *Please select a speaker to play the station*. It goes away by itself after `NOTICE`, and appears again on every press. It does not block the interface, and it does not change what is selected, current or active.
 - The notice only says it. It does not open the speaker list or point at it: finding a speaker is the user's job (R10).
 
-### N2. (dropped)
-- A speaker that is gone is no longer active (K1), so N1 applies.
-
-### N3. The volume of a speaker that does not allow it is pressed
+### N2. The volume of a speaker that does not allow it is pressed
 - *<name> does not allow volume changes while it is stopped*. Nothing changes; the shown value stays.
 
-### N4. A station is played, or a speaker loaded, while a station is starting or switching
+### N3. A station is played, or a speaker loaded, while a station is starting or switching
 - *Please wait, <name> is starting* (the station that is starting). Nothing changes (R14).
 
-### N5. A station is played while the remembered speaker is looked for at server start
+### N4. A station is played while the remembered speaker is looked for at server start
 - *Still looking for <name>* (the remembered speaker), during `SEARCH` only (S2e). After `SEARCH`, N1 applies.
 
-### N7. The station icon in the player is clicked while the current station is hidden
-- *<name> is hidden by the search or filter* (A9). Nothing changes.
-
-### N6. A failure
+### N5. A failure
 - The failure in words, with the reason and, where there is one, a next step (R17; E1, E2, E3, E6, K1, P8, B4b). Near the player; same rules as N1: it goes away after `NOTICE`.
+
+### N6. The station icon in the player is clicked while the current station is hidden
+- *<name> is hidden by the search or filter* (A9). Nothing changes.
 
 ---
 
 ## Open questions
 
 1. ~~Wording of the hints~~ Decided: the screen text stays *Select a station*, *Select a speaker* and N1 *Please select a speaker to play the station*. It is written from the player's side, where "select" means "choose", not the Select event of the lists.
-2. ~~V2~~ Decided: the controls are greyed out and show the locked volume; a hover hint on a desktop, the notice N3 on a click or touch.
+2. ~~V2~~ Decided: the controls are greyed out and show the locked volume; a hover hint on a desktop, the notice N2 on a click or touch.
 3. ~~Hint on a grey play button~~ Decided: the button is not grey; it answers with the notice N1 on every press. The notice does not open the speaker list.
 4. ~~The look of the load button~~ Decided: `|>`, outline, filled when the speaker is the active one.
 5. ~~Start-up (S2)~~ Decided: the player is restored with what is still available, each on its own; nothing plays; no setting.
 6. ~~B4 / R12~~ Decided: loading another speaker while a station plays stops the old speaker and resumes the station on the new one from the buffer; no gapless move.
-7. ~~One change at a time~~ Decided: R14 and N4; "newest wins" and the Esc/X cancel are dropped.
+7. ~~One change at a time~~ Decided: R14 and N3; "newest wins" and the Esc/X cancel are dropped.
 8. ~~Long pause~~ Decided: `HOLD`, 10 minutes, for a pause and for a speaker that cannot play or is gone (R13).
 9. ~~Memory~~ Decided: kept by the server; opening an interface is not a restore.
 10. ~~Screen text after a restore~~ Decided: *Stopped*, the same as after Stop.
@@ -441,4 +438,4 @@ All notices follow N1's rules: near the control, every time, gone after `NOTICE`
 12. ~~E6 after a paused old station~~ Follows from R17: nothing sounds to go back to, so it is a station failure (E1) and the station line empties.
 13. ~~Remaining review items~~ Decided: a speaker marked *Not found* stays in the list while the server runs and is not listed after a restart unless it answers (K7); an empty buffer is Buffering (P9); failures on all interfaces, notices on one (M4); settings, last write wins (M5); a resume is not the next play (G1).
 14. *Later phase*: keyboard use beyond the search field, touch screens and narrow layouts. This phase covers a browser with a mouse and a basic keyboard (typing, Enter and Esc in the search field).
-15. ~~Failures~~ Decided: a failure is a notice (N6), not a state; it empties the line of what failed (R17).
+15. ~~Failures~~ Decided: a failure is a notice (N5), not a state; it empties the line of what failed (R17).
