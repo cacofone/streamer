@@ -10,6 +10,7 @@ pub mod budget;
 pub mod check;
 pub mod config;
 pub mod formats;
+pub mod limits;
 pub mod local;
 pub mod logos;
 pub mod player;

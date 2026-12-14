@@ -83,6 +83,8 @@ pub struct RelayOptions {
     /// The MIME type the stream is served as: `audio/wav`, or `audio/x-wav` for a renderer that
     /// lists only that one (some televisions).
     pub mime: &'static str,
+    /// The length of the station's buffer, when it is not the default (four times the prefill).
+    pub buffer: Option<Duration>,
 }
 
 impl Default for RelayOptions {
@@ -93,6 +95,7 @@ impl Default for RelayOptions {
             ready_limit: Duration::from_secs(15),
             silence_first: false,
             mime: "audio/wav",
+            buffer: None,
         }
     }
 }
@@ -161,6 +164,8 @@ struct Shared {
     /// How many announced hand-offs were given up because the renderer asked for the stream
     /// again on its own, which made them moot.
     handoffs_dropped: AtomicU64,
+    /// The next new connection goes on with the buffer as it is, where it would drop it.
+    keep: AtomicBool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -303,6 +308,7 @@ impl PcmRelay {
             continued: AtomicBool::new(false),
             successor_of: Mutex::new(None),
             handoffs_dropped: AtomicU64::new(0),
+            keep: AtomicBool::new(false),
         });
         let url = carrier.url();
         let task = tokio::spawn(accept(carrier, Arc::clone(&shared)));
@@ -341,6 +347,12 @@ impl PcmRelay {
     /// again on its own. Whoever announced them may have to announce again.
     pub(crate) fn handoffs_dropped(&self) -> u64 {
         self.shared.handoffs_dropped.load(Ordering::SeqCst)
+    }
+
+    /// The next new connection is sent what the buffer holds, oldest first, instead of the
+    /// buffer being dropped as old (a resume).
+    pub(crate) fn keep_buffer_for_next_connection(&self) {
+        self.shared.keep.store(true, Ordering::SeqCst);
     }
 
     /// Gives a hand-off up, because the renderer would not take its address.

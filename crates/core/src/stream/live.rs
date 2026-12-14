@@ -55,6 +55,12 @@ impl LiveConfig {
         }
     }
 
+    /// The same, holding `capacity` at most.
+    pub fn with_capacity(mut self, capacity: Duration) -> LiveConfig {
+        self.capacity = capacity;
+        self
+    }
+
     /// A buffer that is ready at `prefill` and holds four times as much (at least two seconds).
     pub fn new(format: OutputFormat, prefill: Duration) -> LiveConfig {
         LiveConfig {
@@ -133,6 +139,7 @@ pub struct Live {
     config: LiveConfig,
     task: Option<JoinHandle<()>>,
     released: AtomicBool,
+    paused: AtomicBool,
 }
 
 impl Live {
@@ -161,6 +168,7 @@ impl Live {
             config,
             task: Some(task),
             released: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
         }
     }
 
@@ -182,6 +190,7 @@ impl Live {
             config,
             task: None,
             released: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
         }
     }
 
@@ -241,6 +250,25 @@ impl Live {
             source: *lock(&self.shared.source),
             silent_for,
         }
+    }
+
+    /// Nobody is fed from this buffer now (a pause): the station goes on filling it, and when it
+    /// is full its oldest block is dropped.
+    pub fn pause(&self) {
+        self.paused.store(true, Ordering::SeqCst);
+        self.fifo.set_dropping(true);
+    }
+
+    /// Feeding goes on from the oldest block that is left.
+    pub fn resume(&self) {
+        self.paused.store(false, Ordering::SeqCst);
+        self.fifo.set_dropping(false);
+        self.fifo.wake();
+    }
+
+    /// Whether the buffer is paused (see [`Live::pause`]).
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
     }
 
     /// Declares the buffer ready, however full it is: whoever waits for it stops waiting.

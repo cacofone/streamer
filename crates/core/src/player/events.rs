@@ -3,7 +3,7 @@
 use crate::check::Checked;
 use crate::upnp::TransportState;
 
-use super::{Already, Done, Failure, SwitchFailure};
+use super::{Already, Done, Failure, Fault, PauseReason, SwitchFailure};
 
 /// What could not be written into the configuration file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,6 +134,19 @@ pub enum Event {
     },
     /// A paused station is being resumed already.
     AlreadyResuming,
+    /// The state is Paused for this reason (with [`super::Player::with_fifo_pause`]).
+    PausedBecause(PauseReason),
+    /// Nothing was fed for `HOLD`: the station is closed, the buffer dropped, the state Stopped.
+    HoldExpired,
+    /// A direct speaker has no buffer: pause stopped it, and play starts live.
+    DirectPaused,
+    /// The stream could not be moved to the speaker (B4b).
+    MoveFailed {
+        /// Which side failed.
+        fault: Fault,
+        /// Why.
+        error: String,
+    },
     /// The configuration file could not be written.
     SaveFailed {
         /// What was to be saved.
@@ -153,6 +166,7 @@ impl Event {
             | Event::ReadFailed(_)
             | Event::IdleWhileLoading(_)
             | Event::SwitchFailed { .. }
+            | Event::MoveFailed { .. }
             | Event::Failed(_)
             | Event::CheckFailed(_)
             | Event::SaveFailed { .. } => true,

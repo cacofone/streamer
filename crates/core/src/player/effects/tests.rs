@@ -3,6 +3,7 @@ use crate::session::HandoffMode;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
+mod fifo_pause;
 mod local;
 
 const OGG_FLAC: &[u8] = include_bytes!("../../../tests/fixtures/flac/tone440.oga");

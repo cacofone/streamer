@@ -29,6 +29,8 @@ struct State {
     queue: VecDeque<Chunk>,
     buffered: Duration,
     closed: bool,
+    /// A full buffer drops its oldest chunk instead of making the writer wait (a pause).
+    dropping: bool,
 }
 
 /// The buffer. Share it with an `Arc`: one task pushes, another pops.
@@ -56,6 +58,14 @@ impl Fifo {
         self.lock().buffered
     }
 
+    /// Chooses what a full buffer does: drop its oldest chunk (`true`, while paused) or make the
+    /// writer wait (`false`).
+    pub(crate) fn set_dropping(&self, dropping: bool) {
+        self.lock().dropping = dropping;
+        // a writer that waited for room can go on
+        self.space.notify_waiters();
+    }
+
     /// Whether the buffer was closed: the stream is over.
     pub(crate) fn is_closed(&self) -> bool {
         self.lock().closed
@@ -79,6 +89,19 @@ impl Fifo {
                     return false;
                 }
                 if state.buffered < capacity || state.queue.is_empty() {
+                    state.buffered += chunk.duration;
+                    state.queue.push_back(chunk);
+                    drop(state);
+                    self.data.notify_waiters();
+                    return true;
+                }
+                if state.dropping {
+                    while state.buffered >= capacity {
+                        let Some(old) = state.queue.pop_front() else {
+                            break;
+                        };
+                        state.buffered = state.buffered.saturating_sub(old.duration);
+                    }
                     state.buffered += chunk.duration;
                     state.queue.push_back(chunk);
                     drop(state);
@@ -226,6 +249,23 @@ mod tests {
         );
         assert_eq!(fifo.pop().await.unwrap().bytes, [2]);
         assert_eq!(fifo.pop().await.unwrap().bytes, [3]);
+    }
+
+    #[tokio::test]
+    async fn a_dropping_buffer_pushes_its_oldest_chunk_out() {
+        // the example of the pause: 5 one-second blocks hold 5 4 3 2 1; two seconds later 7 6 5 4 3
+        let fifo = Fifo::new();
+        let room = Duration::from_secs(5);
+        for tag in 1..=5 {
+            fifo.push(chunk(tag, 1), room).await;
+        }
+        fifo.set_dropping(true);
+        fifo.push(chunk(6, 1), room).await;
+        fifo.push(chunk(7, 1), room).await;
+        assert_eq!(fifo.buffered(), room);
+        for tag in 3..=7 {
+            assert_eq!(fifo.pop().await.unwrap().bytes, [tag]);
+        }
     }
 
     #[tokio::test]

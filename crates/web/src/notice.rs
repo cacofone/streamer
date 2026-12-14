@@ -1,6 +1,8 @@
 //! The words for what the player tells, as the page shows them under the controls.
 
-use streamer_core::player::{Action, Already, Done, Event, Failure, SaveTarget, SwitchFailure};
+use streamer_core::player::{
+    Action, Already, Done, Event, Failure, Fault, PauseReason, SaveTarget, SwitchFailure,
+};
 
 /// What the page says about an event of the player, or `None` for one that is shown otherwise
 /// than as a message.
@@ -64,6 +66,21 @@ pub(crate) fn event_text(event: &Event) -> Option<String> {
             Failure::Unexpected => "Unexpected command".to_string(),
         },
         Event::Stopped => "Stopped".to_string(),
+        Event::PausedBecause(reason) => match reason {
+            PauseReason::User => "Paused".to_string(),
+            PauseReason::StoppedOnSpeaker => "Paused: stopped on the speaker".to_string(),
+            PauseReason::SomethingElse => "The speaker plays something else".to_string(),
+            PauseReason::Refused(why) | PauseReason::SpeakerFailed(why) => {
+                format!("Paused: {why}")
+            }
+            PauseReason::Gone => "Paused: the speaker is gone".to_string(),
+        },
+        Event::HoldExpired => "Stopped: no speaker played for 10 minutes".to_string(),
+        Event::DirectPaused => "Paused: this speaker plays live again on resume".to_string(),
+        Event::MoveFailed { fault, error } => match fault {
+            Fault::Speaker => format!("The speaker did not answer: {error}"),
+            Fault::Stream => format!("The speaker cannot play this station: {error}"),
+        },
         Event::CheckFailed(error) => format!("Cannot check: {error}"),
         Event::Checked {
             ok,

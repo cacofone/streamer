@@ -163,6 +163,7 @@ async fn main() -> ExitCode {
         .or_else(streamer_core::config::default_config_path);
     let mut player = Player::new(stations, args.device)
         .with_one_change_at_a_time()
+        .with_fifo_pause(streamer_core::limits::Limits::default())
         .with_config_path(config_path.clone());
     if let Some(path) = &config_path {
         match streamer_core::config::Config::load(path) {

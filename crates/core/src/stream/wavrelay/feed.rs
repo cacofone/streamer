@@ -56,7 +56,8 @@ async fn begin(shared: &Shared, continuing: bool) -> (Arc<Live>, u64) {
         // from before and that waited since is old, and is dropped; a buffer nobody has read
         // from is fresh, and is sent as it is. Either way it is full enough before anything is
         // sent.
-        if shared.started.swap(generation, Ordering::SeqCst) == generation {
+        let keep = shared.keep.swap(false, Ordering::SeqCst);
+        if shared.started.swap(generation, Ordering::SeqCst) == generation && !keep {
             live.fifo().clear();
         }
         if !shared.options.silence_first {
@@ -156,6 +157,18 @@ pub(super) async fn stream(
                 Switched::Go(next, number) => (live, generation) = (next, number),
             }
             starved = Duration::ZERO;
+            continue;
+        }
+        if live.is_paused() {
+            // paused: the connection is kept and fed silence in real time, and the station goes
+            // on filling the buffer
+            let bytes = format.silence(POLL);
+            let frames = out.write(socket, &bytes).await?;
+            shared.silent.fetch_add(frames, Ordering::SeqCst);
+            tokio::select! {
+                () = tokio::time::sleep(POLL) => {}
+                () = peer_closed(socket) => return Ok(()),
+            }
             continue;
         }
         let popped = tokio::select! {

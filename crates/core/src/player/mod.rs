@@ -14,6 +14,7 @@
 
 mod effects;
 mod events;
+mod hold;
 mod messages;
 mod playback;
 mod signal;
@@ -35,6 +36,7 @@ use crate::stream::live::LiveStatus;
 pub use effects::Effects;
 pub use effects::Input;
 pub use events::{Event, SaveTarget};
+pub use hold::{Fault, PauseReason};
 pub use messages::{Action, Done, Failure, Msg, Playing, SwitchFailure};
 pub use playback::Handover;
 pub use playback::{Already, Incoming, Playback, Switch};
@@ -65,6 +67,14 @@ pub enum Command {
     CancelSwitch,
     /// Pause.
     Pause,
+    /// Give the speaker the stream again and play from what the buffer holds (the speaker had
+    /// stopped, or something else played).
+    ResumeBuffered,
+    /// Play the current station on the active speaker from the buffer that is kept, or live when
+    /// the speaker plays direct (a move of the stream).
+    MoveTo(Station),
+    /// Stop the speaker with this uuid, which is not the active one.
+    StopSpeaker(String),
     /// Resume what is loaded.
     Resume,
     /// Stop.
@@ -88,6 +98,7 @@ impl Command {
             self,
             Command::Play(_)
                 | Command::AutoPlay(_)
+                | Command::MoveTo(_)
                 | Command::Switch(_)
                 | Command::CancelSwitch
                 | Command::Stop
@@ -97,7 +108,10 @@ impl Command {
     /// Whether this is a start that the program makes by itself, and can be taken back by
     /// [`Command::replaces_automatic_start`].
     pub fn is_automatic(&self) -> bool {
-        matches!(self, Command::AutoPlay(_) | Command::Switch(_))
+        matches!(
+            self,
+            Command::AutoPlay(_) | Command::Switch(_) | Command::MoveTo(_)
+        )
     }
 }
 
@@ -178,6 +192,23 @@ pub struct Player {
     /// One change at a time (R14): while a station starts or a switch is under way, no other
     /// station is started and no other speaker is chosen. Off, the newest ask wins.
     one_change_at_a_time: bool,
+    /// The pause that keeps the buffer, and the move of the stream (see `with_fifo_pause`).
+    fifo_pause: bool,
+    limits: crate::limits::Limits,
+    /// Why the state is Paused.
+    pause: Option<PauseReason>,
+    /// The buffer of the station while no speaker is fed from it.
+    kept: Option<Arc<crate::stream::live::Live>>,
+    /// Since when no speaker has been fed.
+    hold_since: Option<Instant>,
+    /// Commands the player asks for by itself, handed out by [`Player::admit`].
+    deferred: Vec<Command>,
+    /// How many reads in a row say that the speaker does not play our stream.
+    unfed_reads: u8,
+    /// Since when the speaker has not answered.
+    read_failing_since: Option<Instant>,
+    /// The stream is being moved to a speaker.
+    moving: bool,
 }
 
 impl Player {
@@ -209,6 +240,15 @@ impl Player {
             station_state: SavedState::Playing,
             format_caps: FormatCaps::new(),
             one_change_at_a_time: false,
+            fifo_pause: false,
+            limits: crate::limits::Limits::default(),
+            pause: None,
+            kept: None,
+            hold_since: None,
+            deferred: Vec::new(),
+            unfed_reads: 0,
+            read_failing_since: None,
+            moving: false,
         }
     }
 
@@ -484,6 +524,14 @@ impl Player {
     /// Pauses what plays and resumes what is paused. A station that was left paused when the
     /// program was left last is started, from live.
     pub fn pause_or_resume(&mut self) -> Vec<Command> {
+        if self.fifo_pause {
+            if self.pause.is_some() {
+                return self.with_renderer(|player| player.resume_paused());
+            }
+            if let Some(commands) = self.pause_feeding() {
+                return commands;
+            }
+        }
         // no station is shown, but one is picked: play starts it
         if let Some(station) = self.picked_station().cloned() {
             return self.with_renderer(|player| vec![player.start(station)]);
@@ -547,7 +595,16 @@ impl Player {
 
     /// Stops.
     pub fn stop(&mut self) -> Vec<Command> {
-        self.with_renderer(|_| vec![Command::Stop])
+        self.with_renderer(|player| {
+            if player.fifo_pause {
+                // Stop closes the station and drops the buffer; a move that is under way is over
+                if player.moving && matches!(player.playback, Playback::Starting { .. }) {
+                    player.playback = Playback::Idle;
+                }
+                player.clear_hold();
+            }
+            vec![Command::Stop]
+        })
     }
 
     /// Turns the volume up by one step.
@@ -654,8 +711,15 @@ impl Player {
         if self.one_change_at_a_time && self.active != Some(index) && self.say_change_underway() {
             return Vec::new();
         }
+        if self.fifo_pause
+            && self.active != Some(index)
+            && let Some(commands) = self.move_to_speaker(index)
+        {
+            return commands;
+        }
         if self.active != Some(index) {
             self.active = Some(index);
+            self.read_failing_since = None;
             self.playing = None;
             self.session = None;
             // what was being started belonged to the renderer that was left; a station left
@@ -690,6 +754,7 @@ impl Player {
     /// Decides which of the commands that are due are run: a station that went over by itself
     /// is read from the renderer at once, and a read that is under way is not asked for again.
     pub fn admit(&mut self, mut commands: Vec<Command>) -> Vec<Command> {
+        commands.append(&mut self.deferred);
         if std::mem::take(&mut self.refresh_wanted) {
             commands.push(Command::Refresh);
         }
@@ -705,6 +770,9 @@ impl Player {
     /// Moves time on: a station whose hand-over time has come is shown as the one that plays.
     /// Call it often (ten times a second) while [`Player::plays_in`] is some.
     pub fn tick(&mut self) {
+        if self.fifo_pause {
+            self.tick_hold();
+        }
         if self.plays_in().is_some_and(|left| left.is_zero()) {
             self.flush_handover("timer");
         }

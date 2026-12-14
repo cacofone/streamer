@@ -91,6 +91,11 @@ pub(super) fn event_text(event: &Event) -> String {
         Event::Done(done) => done_text(*done),
         Event::Failed(failure) => failure_text(failure),
         Event::Stopped => "Stopped".to_string(),
+        // the pause that keeps the buffer is not used by this interface
+        Event::PausedBecause(_)
+        | Event::HoldExpired
+        | Event::DirectPaused
+        | Event::MoveFailed { .. } => "Paused".to_string(),
         Event::CheckFailed(error) => format!("Cannot check: {error}"),
         Event::Checked {
             ok,

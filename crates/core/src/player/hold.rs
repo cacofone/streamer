@@ -1,0 +1,315 @@
+//! The pause that keeps the buffer (P2, P3, R13), the move of the stream to another speaker
+//! (B4, B4a, B4b, R12) and the limit of how long nothing is fed (`HOLD`). All of it is on only
+//! with [`Player::with_fifo_pause`]; the terminal interface keeps the UPnP pause.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use crate::limits::Limits;
+use crate::stream::live::Live;
+use crate::upnp::TransportState;
+
+use super::{Command, Done, Event, Playback, Player, Playing};
+
+/// Why the state is Paused (R13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PauseReason {
+    /// The user paused.
+    User,
+    /// The speaker was stopped on the speaker itself (K3).
+    StoppedOnSpeaker,
+    /// Something else was started on the speaker (K4).
+    SomethingElse,
+    /// The speaker refuses this stream (E2, B4b).
+    Refused(String),
+    /// The speaker did not answer when the stream was moved to it (E3, B4b).
+    SpeakerFailed(String),
+    /// The speaker went away (K1).
+    Gone,
+}
+
+/// Which side failed when a stream could not be moved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    /// The speaker did not answer: a speaker failure (E3).
+    Speaker,
+    /// The speaker works but refuses this stream (E2).
+    Stream,
+}
+
+impl Player {
+    /// Turns on the pause that keeps the buffer, the move of the stream when another speaker is
+    /// loaded and the limits `limits`: pause feeds the speaker silence and no UPnP Pause is sent;
+    /// resume plays from the oldest block that is left; a speaker that stops being fed leaves the
+    /// state Paused with the buffer kept for `HOLD`.
+    pub fn with_fifo_pause(mut self, limits: Limits) -> Player {
+        self.fifo_pause = true;
+        self.limits = limits;
+        self
+    }
+
+    /// Whether [`Player::with_fifo_pause`] is on.
+    pub fn fifo_pause(&self) -> bool {
+        self.fifo_pause
+    }
+
+    /// The limits in use.
+    pub fn limits(&self) -> Limits {
+        self.limits
+    }
+
+    /// Why the state is Paused, when it is (only with [`Player::with_fifo_pause`]).
+    pub fn pause_reason(&self) -> Option<&PauseReason> {
+        self.pause.as_ref()
+    }
+
+    /// The buffer that is kept while no speaker is fed from it.
+    pub fn kept_buffer(&self) -> Option<Arc<Live>> {
+        self.kept.clone()
+    }
+
+    /// Whether the buffer is held for a speaker (paused, or being moved).
+    pub fn is_held(&self) -> bool {
+        self.hold_since.is_some()
+    }
+
+    pub(super) fn clear_hold(&mut self) {
+        self.pause = None;
+        self.kept = None;
+        self.hold_since = None;
+        self.unfed_reads = 0;
+        self.moving = false;
+    }
+
+    /// The speaker is not fed from now on: Paused, and the buffer is kept for `HOLD`.
+    pub(super) fn enter_pause(&mut self, reason: PauseReason) {
+        self.hold_since.get_or_insert_with(Instant::now);
+        self.station_state = crate::config::SavedState::Paused;
+        self.moving = false;
+        if let Some(p) = self.playing.as_mut() {
+            p.state = TransportState::Paused;
+        }
+        self.pause = Some(reason.clone());
+        self.emit(Event::PausedBecause(reason));
+    }
+
+    /// The pause button while playing.
+    pub(super) fn pause_feeding(&mut self) -> Option<Vec<Command>> {
+        if self.pause.is_some() || !self.is_playing() || !matches!(self.playback, Playback::Idle) {
+            return None;
+        }
+        if let Some(session) = &self.session {
+            session.pause_feed();
+            self.enter_pause(PauseReason::User);
+            return Some(vec![Command::Refresh]);
+        }
+        if self.direct {
+            // no buffer: pause is stop, and resume plays live
+            self.emit(Event::DirectPaused);
+            return Some(vec![Command::Stop]);
+        }
+        None
+    }
+
+    /// The play button while paused (P3).
+    pub(super) fn resume_paused(&mut self) -> Vec<Command> {
+        let Some(reason) = self.pause.clone() else {
+            return Vec::new();
+        };
+        if let Some(session) = &self.session {
+            if reason == PauseReason::User && session.is_connected() {
+                // the speaker holds the connection: it is fed from the oldest block that is left
+                session.resume_feed();
+                self.clear_hold();
+                self.station_state = crate::config::SavedState::Playing;
+                if let Some(p) = self.playing.as_mut() {
+                    p.state = TransportState::Playing;
+                }
+                self.emit(Event::Done(Done::Resumed));
+                return vec![Command::Refresh];
+            }
+            self.playback = Playback::Resuming;
+            return vec![Command::ResumeBuffered];
+        }
+        let Some(station) = self.stopped_station() else {
+            self.clear_hold();
+            return Vec::new();
+        };
+        match self.kept.clone() {
+            Some(live) => {
+                self.moving = true;
+                self.playback = Playback::Starting {
+                    name: station.name.clone(),
+                    loading: Some(live),
+                };
+                vec![Command::MoveTo(station)]
+            }
+            None => {
+                self.clear_hold();
+                vec![self.start(station)]
+            }
+        }
+    }
+
+    /// Another speaker is loaded (R12). `None` when nothing is to be moved: only the active
+    /// speaker changes.
+    pub(super) fn move_to_speaker(&mut self, index: usize) -> Option<Vec<Command>> {
+        let old = self.active_renderer().map(|r| r.uuid.clone());
+        self.renderers.get(index)?;
+        let stop_old = || old.clone().map(Command::StopSpeaker);
+        if let Some(session) = self.session.clone() {
+            let live = session.buffer();
+            if self.pause.is_none() && self.is_playing() {
+                // B4: the old speaker is stopped at once, the buffer goes on filling as in a
+                // pause, and the station resumes on the new speaker from its oldest block
+                let station = self.stopped_station()?;
+                live.pause();
+                self.kept = Some(Arc::clone(&live));
+                self.session = None;
+                self.hold_since = Some(Instant::now());
+                self.moving = true;
+                self.switch_active(index);
+                self.playback = Playback::Starting {
+                    name: station.name.clone(),
+                    loading: Some(live),
+                };
+                let mut commands: Vec<Command> = stop_old().into_iter().collect();
+                commands.push(Command::MoveTo(station));
+                return Some(commands);
+            }
+            if self.pause.is_some() {
+                // B4a: the pause moves; the new speaker is not asked to play before Play
+                self.kept = Some(live);
+                self.session = None;
+                self.switch_active(index);
+                let mut commands: Vec<Command> = stop_old().into_iter().collect();
+                commands.push(Command::Refresh);
+                return Some(commands);
+            }
+        }
+        if self.direct && self.is_playing() && self.pause.is_none() {
+            // the old speaker had no buffer: the new one is a fresh start (P1)
+            let station = self.stopped_station()?;
+            self.direct = false;
+            self.switch_active(index);
+            let mut commands: Vec<Command> = stop_old().into_iter().collect();
+            commands.push(self.start(station));
+            return Some(commands);
+        }
+        None
+    }
+
+    fn switch_active(&mut self, index: usize) {
+        self.active = Some(index);
+        self.playing = None;
+        self.buffer = None;
+        self.track = None;
+        self.read_failing_since = None;
+    }
+
+    /// The stream could not be moved to the speaker (B4b): Paused, the buffer kept.
+    pub(super) fn on_move_failed(&mut self, fault: Fault, error: String) -> Vec<Command> {
+        if matches!(self.playback, Playback::Starting { .. }) {
+            self.playback = Playback::Idle;
+        }
+        let reason = match fault {
+            Fault::Speaker => {
+                // a speaker failure empties the speaker line (R17)
+                self.active = None;
+                self.playing = None;
+                PauseReason::SpeakerFailed(error.clone())
+            }
+            Fault::Stream => PauseReason::Refused(error.clone()),
+        };
+        self.enter_pause(reason);
+        self.emit(Event::MoveFailed { fault, error });
+        Vec::new()
+    }
+
+    /// The speaker stopped being fed for a reason of its own (R13, K3, K4): read from what it
+    /// reports. `playing` is what it says now; `self.playing` still what it said before.
+    pub(super) fn detect_unfed(&mut self, playing: &Playing) {
+        if self.session.is_none()
+            || self.pause.is_some()
+            || !matches!(self.playback, Playback::Idle)
+            || !(self.is_playing() || self.unfed_reads > 0)
+        {
+            self.unfed_reads = 0;
+            return;
+        }
+        let foreign = self.is_foreign(playing);
+        let stopped = playing.state.is_idle() || playing.state == TransportState::Paused;
+        if !foreign && !stopped {
+            self.unfed_reads = 0;
+            return;
+        }
+        // a read made before the speaker settled is not enough: twice in a row
+        self.unfed_reads += 1;
+        if self.unfed_reads < 2 {
+            return;
+        }
+        if let Some(session) = &self.session {
+            session.pause_feed();
+        }
+        self.enter_pause(if foreign {
+            PauseReason::SomethingElse
+        } else {
+            PauseReason::StoppedOnSpeaker
+        });
+    }
+
+    /// The paused state, shown when the speaker is read.
+    pub(super) fn show_pause(&self, playing: &mut Playing) {
+        playing.state = TransportState::Paused;
+        if self.session.is_none()
+            && let Some(station) = self.stopped_station()
+        {
+            playing.title = Some(station.name.clone());
+            playing.quality = Some(station.quality()).filter(|q| !q.is_empty());
+            playing.container = station.container.clone();
+            playing.station_url = Some(station.url);
+        }
+    }
+
+    /// The speaker did not answer for `GONE` (K1).
+    pub(super) fn on_read_failed(&mut self) {
+        if !self.fifo_pause || self.session.is_none() && !self.direct {
+            return;
+        }
+        let since = *self.read_failing_since.get_or_insert_with(Instant::now);
+        if since.elapsed() < self.limits.gone {
+            return;
+        }
+        self.read_failing_since = None;
+        if let Some(session) = self.session.take() {
+            session.pause_feed();
+            self.kept = Some(session.buffer());
+            self.enter_pause(PauseReason::Gone);
+        } else {
+            // a direct speaker has no buffer: Stopped
+            self.direct = false;
+            self.station_state = crate::config::SavedState::Stopped;
+        }
+        self.active = None;
+        self.playing = None;
+        self.playback = Playback::Idle;
+    }
+
+    /// Time moves on: nothing fed for `HOLD` closes the station and drops the buffer.
+    pub(super) fn tick_hold(&mut self) {
+        let Some(since) = self.hold_since else { return };
+        if since.elapsed() < self.limits.hold || !matches!(self.playback, Playback::Idle) {
+            return;
+        }
+        self.clear_hold();
+        self.session = None;
+        self.station_state = crate::config::SavedState::Stopped;
+        if let Some(p) = self.playing.as_mut() {
+            p.state = TransportState::Stopped;
+        }
+        if self.active.is_some() {
+            self.deferred.push(Command::Stop);
+        }
+        self.emit(Event::HoldExpired);
+    }
+}

@@ -95,6 +95,23 @@ pub struct PcmOptions {
     pub handoff: HandoffMode,
 }
 
+impl PcmOptions {
+    /// A buffer of a station in this fixed format, of the length that is asked for.
+    fn live_config(&self, format: OutputFormat) -> LiveConfig {
+        self.sized(LiveConfig::new(format, self.prefill))
+    }
+
+    fn sized(&self, config: LiveConfig) -> LiveConfig {
+        match self.relay.buffer {
+            Some(buffer) => LiveConfig {
+                prefill: config.prefill.min(buffer),
+                ..config.with_capacity(buffer)
+            },
+            None => config,
+        }
+    }
+}
+
 impl Default for PcmOptions {
     fn default() -> PcmOptions {
         PcmOptions {
@@ -343,6 +360,38 @@ impl Renderer {
         on_loading: &(dyn Fn(Arc<Live>) + Sync),
         on_lower: &(dyn Fn() + Sync),
     ) -> Result<PcmSession, PlayError> {
+        self.start_pcm_inner(None, station, options, caps, budget, on_loading, on_lower)
+            .await
+    }
+
+    /// Plays `station` on this renderer through a new session, from a buffer that already
+    /// exists: the one of the station on the speaker that it is moved from (B4), or that was
+    /// kept while nothing was fed. The renderer is sent what the buffer holds, oldest first, in
+    /// the format it was decoded to; if the renderer will not take that, it is an error, as the
+    /// buffer cannot be decoded again.
+    pub async fn start_pcm_from(
+        &self,
+        live: Arc<Live>,
+        station: &Station,
+        options: &PcmOptions,
+        caps: &FormatCaps,
+        budget: Budget,
+    ) -> Result<PcmSession, PlayError> {
+        self.start_pcm_inner(Some(live), station, options, caps, budget, &|_| {}, &|| {})
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn start_pcm_inner(
+        &self,
+        existing: Option<Arc<Live>>,
+        station: &Station,
+        options: &PcmOptions,
+        caps: &FormatCaps,
+        budget: Budget,
+        on_loading: &(dyn Fn(Arc<Live>) + Sync),
+        on_lower: &(dyn Fn() + Sync),
+    ) -> Result<PcmSession, PlayError> {
         let (options, mime, address) = self.prepare(options).await?;
         let options = &options;
         let modes = self.modes().map_or_else(ModeSet::default, ModeSet::new);
@@ -359,14 +408,20 @@ impl Renderer {
             // before the station is decoded, so it is the one the playlist recorded for the
             // station, up to what the renderer takes; the station is converted to it.
             let format = first_format(station, max_format, modes);
-            let live = Arc::new(Live::start(
-                &station.url,
-                if options.handoff == HandoffMode::Off {
-                    LiveConfig::new(max_format, options.prefill)
-                } else {
-                    LiveConfig::new(format, options.prefill)
-                },
-            ));
+            let live = existing.clone().unwrap_or_else(|| {
+                Arc::new(Live::start(
+                    &station.url,
+                    options.live_config(if options.handoff == HandoffMode::Off {
+                        max_format
+                    } else {
+                        format
+                    }),
+                ))
+            });
+            if existing.is_some() {
+                // whatever it holds is played, and the buffer waits for the first audio if empty
+                live.release();
+            }
             on_loading(Arc::clone(&live));
             let format = live.format().unwrap_or(format);
             // the song is not known yet: the renderer is told it at the next song
@@ -403,6 +458,8 @@ impl Renderer {
                     if lowered {
                         caps.learn_cap(&self.uuid, max_format);
                     }
+                    // the speaker sounds: from here the buffer is fed to it, oldest block first
+                    live.resume();
                     return Ok(PcmSession::new(
                         relay,
                         self.transport.clone(),
@@ -420,6 +477,7 @@ impl Renderer {
                 // a device of this computer is never given a lower ceiling because it refused
                 Err(Failure::Refused)
                     if !self.is_local()
+                        && existing.is_none()
                         && quality == Quality::Auto
                         && max_format != OutputFormat::SAFE
                         && budget.room_for_an_attempt() =>
@@ -757,11 +815,11 @@ impl PcmSession {
             HandoffMode::FreshStart => true,
             HandoffMode::Gapless => self.hands_off(),
         };
-        if own {
+        self.options.sized(if own {
             LiveConfig::native(*lock(&self.max_format), self.modes, self.options.prefill)
         } else {
             LiveConfig::new(self.format(), self.options.prefill)
-        }
+        })
     }
 
     /// Tells the renderer the next address, with the details of the station that is to play.
@@ -809,6 +867,53 @@ impl PcmSession {
             lag_samples,
             heard_at: spliced.at + lag,
         }
+    }
+
+    /// Pauses: the speaker is sent silence on the connection it has, and the station goes on
+    /// filling the buffer, which drops its oldest block when it is full. Nothing is sent to the
+    /// speaker's transport.
+    pub fn pause_feed(&self) {
+        self.relay.current().pause();
+    }
+
+    /// The buffer that is fed to the speaker, for keeping it when the speaker changes.
+    pub fn buffer(&self) -> Arc<Live> {
+        self.relay.current()
+    }
+
+    /// Whether the speaker holds the connection of the stream.
+    pub fn is_connected(&self) -> bool {
+        self.relay.is_connected()
+    }
+
+    /// Feeds the speaker from the oldest block that is left, on the connection it has.
+    pub fn resume_feed(&self) {
+        self.relay.current().resume();
+    }
+
+    /// Resumes on a speaker that has no connection any more (it was stopped, or something else
+    /// played): it is given the stream again, and the buffer is not dropped.
+    pub async fn resume_buffered(&self) -> Result<(), ControlError> {
+        let live = self.relay.current();
+        live.release();
+        self.relay.keep_buffer_for_next_connection();
+        let _ = self.transport.stop().await;
+        self.relay.cancel_handoff();
+        let named = lock(&self.told.named).clone();
+        let song = lock(&self.told.song).clone();
+        let started = self
+            .transport
+            .start_stream(
+                &self.relay.fresh_url(),
+                &named.meta(song.as_ref()),
+                Some(self.relay.meter()),
+                Budget::start(),
+            )
+            .await;
+        if started.is_ok() {
+            live.resume();
+        }
+        started
     }
 
     /// Plays on from the live point after a pause: the renderer is stopped and given a fresh

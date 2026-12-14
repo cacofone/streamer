@@ -18,7 +18,7 @@ use crate::renderer::{self, Renderer, discover_renderers};
 use crate::session::{PcmOptions, PcmSession};
 use crate::upnp::VolumeChange;
 
-use super::{Action, Command, Done, Failure, Msg, Player, Playing, SwitchFailure};
+use super::{Action, Command, Done, Failure, Fault, Msg, Player, Playing, SwitchFailure};
 
 /// How long a search for renderers takes.
 const SCAN_TIME: Duration = Duration::from_secs(4);
@@ -86,6 +86,11 @@ impl Effects {
         let (tx, rx) = unbounded_channel();
         let mut ticker = tokio::time::interval(REFRESH_EVERY);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut options = options;
+        if player.fifo_pause() {
+            // the buffer is the FIFO of `BUFFER` seconds (P2)
+            options.relay.buffer = Some(player.limits().buffer);
+        }
         Effects {
             tx,
             rx,
@@ -204,6 +209,40 @@ fn spawn(
             let _ = tx.send(Msg::Scanned(result));
         });
         return None;
+    }
+    if let Command::StopSpeaker(uuid) = &command {
+        // the speaker that was left: stopped at once, whatever it answers
+        let old = player.renderers().iter().find(|r| &r.uuid == uuid)?.clone();
+        tokio::spawn(async move {
+            let _ = old.transport.stop().await;
+        });
+        return None;
+    }
+    let limits = player.limits();
+    if let Command::MoveTo(station) = command {
+        let renderer = player.active_renderer().cloned()?;
+        let live = player.kept_buffer();
+        return Some(tokio::spawn(async move {
+            let msg = move_stream(&renderer, &station, live, options, &caps, limits).await;
+            let _ = tx.send(msg);
+        }));
+    }
+    if command == Command::ResumeBuffered {
+        let renderer = player.active_renderer().cloned()?;
+        let session = player.session().cloned()?;
+        return Some(tokio::spawn(async move {
+            let result = tokio::time::timeout(limits.speaker_start, session.resume_buffered())
+                .await
+                .unwrap_or(Err(crate::upnp::ControlError::Stuck));
+            if result.is_err() {
+                renderer.transport.stop_in_background();
+            }
+            let msg = match result {
+                Ok(()) => Msg::Done(Done::Resumed),
+                Err(e) => failed(Action::Play, &e),
+            };
+            let _ = tx.send(msg);
+        }));
     }
     let renderer = player.active_renderer().cloned()?;
     let stations = Arc::clone(stations);
@@ -448,6 +487,70 @@ async fn switch(
     }
 }
 
+/// Plays the station on the speaker from the buffer that was kept (B4, B4a, P3): the speaker is
+/// given the stream, and when it sounds the buffer is fed to it from its oldest block. A speaker
+/// that plays direct is given the station's own address instead, and plays live.
+async fn move_stream(
+    renderer: &Renderer,
+    station: &Station,
+    live: Option<Arc<crate::stream::live::Live>>,
+    options: PcmOptions,
+    caps: &FormatCaps,
+    limits: crate::limits::Limits,
+) -> Msg {
+    use crate::upnp::ControlError;
+    let direct = !renderer.is_local() && caps.settings(&renderer.uuid).playback == Playback::Direct;
+    let started = tokio::time::timeout(limits.speaker_start, async {
+        if direct {
+            return renderer
+                .play_direct(station, Budget::start())
+                .await
+                .map(|()| None);
+        }
+        let Some(live) = live else {
+            return Err(renderer::PlayError::Unsupported(
+                "the buffer of the station is gone".into(),
+            ));
+        };
+        renderer
+            .start_pcm_from(live, station, &options, caps, Budget::start())
+            .await
+            .map(Some)
+    })
+    .await;
+    match started {
+        Ok(Ok(Some(session))) => Msg::Playing {
+            station: station.name.clone(),
+            session: Arc::new(session),
+            station_url: station.url.clone(),
+        },
+        Ok(Ok(None)) => Msg::PlayingDirect {
+            station: station.name.clone(),
+            station_url: station.url.clone(),
+        },
+        Ok(Err(error)) => {
+            let fault = match &error {
+                renderer::PlayError::Unsupported(_)
+                | renderer::PlayError::Control(ControlError::Refused)
+                | renderer::PlayError::Control(ControlError::Fault { .. }) => Fault::Stream,
+                _ => Fault::Speaker,
+            };
+            let quality = caps.settings(&renderer.uuid).quality;
+            Msg::MoveFailed {
+                fault,
+                error: explain(&error, quality),
+            }
+        }
+        Err(_) => {
+            renderer.transport.stop_in_background();
+            Msg::MoveFailed {
+                fault: Fault::Speaker,
+                error: "the speaker did not answer".to_string(),
+            }
+        }
+    }
+}
+
 /// Goes on from the live point: the renderer is given a fresh address of the stream, so that
 /// what waited in its buffers is not played.
 async fn resume(
@@ -535,9 +638,13 @@ async fn execute(
             }
         }
         // handled by `spawn`, or by the loop
-        Command::Scan | Command::Connect(_) | Command::Check(_) | Command::CancelSwitch => {
-            Msg::Failed(Failure::Unexpected)
-        }
+        Command::Scan
+        | Command::Connect(_)
+        | Command::Check(_)
+        | Command::CancelSwitch
+        | Command::ResumeBuffered
+        | Command::MoveTo(_)
+        | Command::StopSpeaker(_) => Msg::Failed(Failure::Unexpected),
     }
 }
 

@@ -112,6 +112,7 @@ impl Player {
         station_url: String,
     ) -> Vec<Command> {
         self.playback = Playback::Idle;
+        self.clear_hold();
         self.last_started = Some(station_url);
         self.session = Some(session);
         self.emit(Event::Playing {
@@ -133,6 +134,7 @@ impl Player {
             _ => None,
         };
         self.playback = Playback::Idle;
+        self.clear_hold();
         self.last_started = Some(station_url);
         tracing::debug!(
             trigger,
@@ -272,6 +274,7 @@ impl Player {
     /// Starts a station: from now on until it plays, it is shown as loading.
     pub(super) fn start(&mut self, station: Station) -> Command {
         self.picked = None;
+        self.clear_hold();
         // While one of our stations plays it goes on until the new station is ready. Something
         // else that plays (another input of the renderer, say) has nothing to hand over: the new
         // station starts afresh.

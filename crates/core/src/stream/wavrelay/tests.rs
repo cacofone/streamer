@@ -639,3 +639,49 @@ async fn a_pipe_cannot_be_opened_before_a_relay_serves_it_or_after_it_has_gone()
         assert!(matches!(read, Ok(Ok(0) | Err(_))), "{read:?}");
     }
 }
+
+/// A chunk of 100 ms whose every byte is `tag`.
+fn block(tag: u8) -> Chunk {
+    Chunk {
+        bytes: vec![tag; FORMAT.bytes_for(Duration::from_millis(100))],
+        duration: Duration::from_millis(100),
+        track: None,
+    }
+}
+
+#[tokio::test]
+async fn a_paused_stream_feeds_silence_and_resumes_from_the_oldest_block_that_is_left() {
+    // the example of P2/P3 with blocks of 100 ms and a buffer of 500 ms: at the pause it holds
+    // 1 2 3 4 5; two blocks later 3 4 5 6 7, and resume plays 3 first
+    let room = Duration::from_millis(500);
+    let first =
+        Live::detached(LiveConfig::new(FORMAT, Duration::from_millis(100)).with_capacity(room));
+    first.note_audio();
+    for tag in 1..=5 {
+        first.fifo().push(block(tag), room).await;
+    }
+    first.pause();
+    first.fifo().push(block(6), room).await;
+    first.fifo().push(block(7), room).await;
+    let relay = relay(first, options()).await;
+    let mut socket = connect(&relay).await;
+    read_head(&mut socket).await;
+    // paused: the connection is kept and gets silence, not the station
+    let silence = read_bytes(&mut socket, 40_000).await;
+    assert!(silence.iter().all(|b| *b == 0), "silence while paused");
+    assert!(relay.is_connected());
+    relay.current().resume();
+    let mut first_sound = None;
+    for _ in 0..40 {
+        let data = read_bytes(&mut socket, 9_600).await;
+        if let Some(byte) = data.iter().find(|b| **b != 0) {
+            first_sound = Some(*byte);
+            break;
+        }
+    }
+    assert_eq!(
+        first_sound,
+        Some(3),
+        "the oldest block that is left comes first"
+    );
+}

@@ -11,7 +11,7 @@ use crate::stream::TrackInfo;
 use crate::stream::live::Live;
 use crate::upnp::TransportState;
 
-use super::{Command, Event, Handover, Playback, Player, Search};
+use super::{Command, Event, Fault, Handover, Playback, Player, Search};
 
 /// An answer to a [`Command`].
 // The messages are sent one at a time over a channel: a smaller variant costs no more than a
@@ -113,6 +113,13 @@ pub enum Msg {
     },
     /// A command failed.
     Failed(Failure),
+    /// The stream could not be moved to the speaker (B4b).
+    MoveFailed {
+        /// Which side failed.
+        fault: Fault,
+        /// Why.
+        error: String,
+    },
 }
 
 /// What a command that worked has done.
@@ -274,9 +281,14 @@ impl Player {
                 self.emit(Event::SwitchFailed { station, failure });
                 Vec::new()
             }
+            Msg::MoveFailed { fault, error } => self.on_move_failed(fault, error),
             Msg::Done(done) => {
                 if matches!(self.playback, Playback::Resuming) {
                     self.playback = Playback::Idle;
+                    if done == Done::Resumed && self.fifo_pause {
+                        self.clear_hold();
+                        self.station_state = SavedState::Playing;
+                    }
                 }
                 self.emit(Event::Done(done));
                 vec![Command::Refresh]
@@ -384,6 +396,7 @@ impl Player {
             }
             Ok(playing) => self.on_status_read(playing),
             Err(error) => {
+                self.on_read_failed();
                 self.emit(Event::ReadFailed(error));
                 Vec::new()
             }
@@ -421,6 +434,10 @@ impl Player {
             playing.container = station.container.clone();
             playing.station_url = Some(station.url.clone());
         }
+        if self.fifo_pause {
+            self.read_failing_since = None;
+            self.detect_unfed(&playing);
+        }
         // This program was started again while a station played: the speaker holds the address of
         // the old stream, which nobody serves. That is a stop, not a station that plays, so it
         // does not stand in the way of the start below, and a press of play starts the station
@@ -435,6 +452,9 @@ impl Player {
             .map(|(url, state)| self.autostart(&url, state, &playing))
             .unwrap_or_default();
         self.note_station_state(&playing);
+        if self.fifo_pause && self.pause.is_some() {
+            self.show_pause(&mut playing);
+        }
         self.playing = Some(playing);
         // a station that was left paused is shown as paused
         if let (Playback::Held(url), Some(playing)) = (&self.playback, &mut self.playing) {
@@ -512,6 +532,9 @@ impl Player {
         }
         self.station_state = SavedState::Stopped;
         self.session = None;
+        if self.fifo_pause {
+            self.clear_hold();
+        }
         self.emit(Event::Stopped);
         vec![Command::Refresh]
     }
