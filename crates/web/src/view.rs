@@ -108,6 +108,9 @@ pub(crate) struct Now {
     pub next: Option<Next>,
     /// What the pause button does: `pause` or `resume`.
     pub pause_action: &'static str,
+    /// The speaker does not allow volume changes while it is stopped: the controls are greyed out,
+    /// still showing the volume it is locked on (V2).
+    pub volume_locked: bool,
     /// The station has stopped sending while it plays and is being reconnected (P8): the page
     /// says *Reconnecting*.
     pub reconnecting: bool,
@@ -316,6 +319,7 @@ fn now_of_renderer(player: &Player) -> Now {
         buffer: player.buffer().map(LiveStatus::percent),
         fullness: player.buffer().map(LiveStatus::fullness),
         next: player.incoming().map(|incoming| next(player, incoming)),
+        volume_locked: player.volume_locked(),
         reconnecting: player.is_playing()
             && player
                 .session()

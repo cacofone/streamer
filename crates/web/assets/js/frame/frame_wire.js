@@ -8,7 +8,7 @@ function wire() {
   holdToRepeat(byId("deck_player__volume_up"), "/api/volume/up");
   holdToRepeat(byId("deck_player__volume_down"), "/api/volume/down");
   dragVolume(byId("deck_player__volume_hit"));
-  byId("deck_player__mute").addEventListener("click", () => send("/api/mute"));
+  byId("deck_player__mute").addEventListener("click", () => sendVolume("/api/mute"));
   byId("deck_side__check_all").addEventListener("click", () => send("/api/check"));
   byId("deck_head__hero_play").addEventListener("click", () => featured && send(`/api/play/${featured.index}`));
   byId("deck_side__refresh_speakers").addEventListener("click", () => send("/api/renderers/search"));
@@ -86,6 +86,7 @@ function onKey(event) {
     event.preventDefault();
     byId("deck_head__search_input").focus();
   } else if (actions[event.key]) {
-    send(actions[event.key]);
+    if (actions[event.key].startsWith("/api/volume") || actions[event.key] === "/api/mute") sendVolume(actions[event.key]);
+    else send(actions[event.key]);
   }
 }

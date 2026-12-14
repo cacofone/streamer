@@ -336,6 +336,23 @@ impl Player {
                 ) {
                     self.playback = Playback::Idle;
                 }
+                // a speaker that refuses the volume while it is stopped locks its controls (V2)
+                if self.failure_lines
+                    && matches!(
+                        failure,
+                        Failure::Failed {
+                            action: Action::Volume | Action::Mute,
+                            ..
+                        }
+                    )
+                    && !self.is_playing()
+                    && let Some(renderer) = self.active_renderer()
+                {
+                    let speaker = renderer.name.clone();
+                    self.volume_locked.insert(renderer.uuid.clone());
+                    self.emit(Event::VolumeLocked { speaker });
+                    return Vec::new();
+                }
                 self.emit(Event::Failed(failure));
                 Vec::new()
             }
@@ -501,6 +518,12 @@ impl Player {
         if self.fifo_pause {
             self.read_failing_since = None;
             self.detect_unfed(&playing);
+        }
+        // a speaker that plays allows the volume again (V2)
+        if playing.state.is_playing()
+            && let Some(uuid) = self.active_renderer().map(|r| r.uuid.clone())
+        {
+            self.volume_locked.remove(&uuid);
         }
         // This program was started again while a station played: the speaker holds the address of
         // the old stream, which nobody serves. That is a stop, not a station that plays, so it

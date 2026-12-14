@@ -24,3 +24,6 @@
   .module_volume_meter #deck_player__volume_down { grid-column: 4; justify-self: center; }
   .module_volume_meter #deck_player__volume_up { grid-column: 5; justify-self: center; }
 }
+
+/* a speaker that does not allow volume changes while it is stopped: greyed out, still pressable for the notice (V2) */
+.module_volume_meter.is_locked .module_meter__label, .module_volume_meter.is_locked .module_volume_meter__hit, .module_volume_meter.is_locked .module_meter__value, .module_volume_meter.is_locked .module_meter__actions { opacity: var(--alpha-disabled); }

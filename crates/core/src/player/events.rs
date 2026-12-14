@@ -148,6 +148,12 @@ pub enum Event {
         /// Why.
         error: String,
     },
+    /// The speaker refused a volume or mute change while it was stopped, with
+    /// [`super::Player::with_failure_lines`]: its controls are greyed out until it plays (V2, N2).
+    VolumeLocked {
+        /// Its name.
+        speaker: String,
+    },
     /// The speaker did not answer, with [`super::Player::with_failure_lines`]: the active speaker
     /// is cleared (R17, E3).
     SpeakerFailed {
@@ -192,6 +198,7 @@ impl Event {
             | Event::SwitchFailed { .. }
             | Event::MoveFailed { .. }
             | Event::StationFailed { .. }
+            | Event::VolumeLocked { .. }
             | Event::SpeakerFailed { .. }
             | Event::StreamRefused { .. }
             | Event::Failed(_)

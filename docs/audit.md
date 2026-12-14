@@ -4,7 +4,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 124 met, 16 partly, 12 missing, 6 unsure.
+**Count of 158 cases:** 127 met, 16 partly, 9 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
@@ -12,7 +12,6 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 - **Stations:** removal of stations while running (A8-2 to A8-5); a play button should also select the station (A3).
 - **Speakers:** a load of a speaker that does not answer, when nothing plays (B8); speaker name and next step in the failure notices (B4b, E2).
 - **Playing:** *Buffering* when the buffer runs empty (P9-2); pausing while reconnecting (P2a).
-- **Volume:** the lock while stopped, its hint and N2 (V2-2, V2-3, N2).
 - **Interfaces:** notices of a press should show only on that interface (M4-2); a missed notice should not show when a device wakes (E8); *Connection lost* should disable the controls (E4-1).
 - **Settings:** *Applies at the next play* (G1-1).
 
@@ -152,8 +151,8 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | --- | --- | --- |
 | TC-V1. No active speaker | met |  |
 | TC-V2-1. Speaker active, nothing plays | met |  |
-| TC-V2-2. A speaker that locks the volume while stopped | missing | No volume lock while stopped, no hint, no notice N2. |
-| TC-V2-3. The lock ends when it plays | missing | No volume lock while stopped, no hint, no notice N2. |
+| TC-V2-2. A speaker that locks the volume while stopped | met | The controls are greyed out and show the locked volume, with a hint; a click shows the notice every time, nothing is sent. The lock is learned: the first refused change locks it. |
+| TC-V2-3. The lock ends when it plays | met | The lock ends when the speaker plays. |
 | TC-V3. Mute, then change the volume | partly | Mute going off when the volume changes is not checked. |
 | TC-V4-1. Another station keeps the volume | met |  |
 | TC-V4-2. Another speaker has its own volume | partly | The volume shows the new speaker from the click; not checked during the move. |
@@ -223,7 +222,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-N1-1. No active speaker | met |  |
 | TC-N1-2. It repeats | met |  |
 | TC-N1-3. The common rules | met |  |
-| TC-N2. Volume is locked | missing | No volume lock while stopped, no hint, no notice N2. |
+| TC-N2. Volume is locked | met | The notice is *<name> does not allow volume changes while it is stopped*. |
 | TC-N3-1. A change is under way (station) | met |  |
 | TC-N3-2. A change is under way (speaker) | met |  |
 | TC-N4-1. Still looking for the speaker | met |  |

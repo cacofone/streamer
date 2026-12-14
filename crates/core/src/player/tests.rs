@@ -344,6 +344,42 @@ fn failing_start(fault: StartFault, lines: bool) -> Player {
 }
 
 #[test]
+fn a_speaker_that_refuses_the_volume_while_stopped_locks_its_controls_until_it_plays() {
+    // V2, N2
+    let volume_failed = || {
+        Msg::Failed(Failure::Failed {
+            action: Action::Volume,
+            error: "not now".to_string(),
+        })
+    };
+    let mut player = Player::new(vec![station("Jazz")], None).with_failure_lines();
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    player.choose_renderer(0);
+    player.take_events();
+    assert!(!player.volume_locked());
+    player.on_msg(volume_failed());
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::VolumeLocked { speaker }] if speaker == "Speaker"
+    ));
+    assert!(player.volume_locked());
+    // it plays: the lock ends
+    player.on_msg(status(TransportState::Playing));
+    assert!(!player.volume_locked());
+    // without the switch a refused volume is only said
+    let mut old = Player::new(vec![station("Jazz")], None);
+    old.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    old.choose_renderer(0);
+    old.take_events();
+    old.on_msg(volume_failed());
+    assert!(matches!(
+        old.take_events().as_slice(),
+        [Event::Failed(Failure::Failed { .. })]
+    ));
+    assert!(!old.volume_locked());
+}
+
+#[test]
 fn a_station_that_fails_is_marked_down_until_it_plays() {
     // A7, E1
     let mut player = failing_start(StartFault::Station, true);

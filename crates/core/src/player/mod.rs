@@ -207,6 +207,9 @@ pub struct Player {
     /// The addresses of the stations that failed to start or stopped sending, since the server
     /// started: marked *down* in the list until one of them plays (A7, E1).
     down: std::collections::HashSet<String>,
+    /// The uuids of the speakers that refused a volume or mute change while they were stopped:
+    /// the controls are greyed out for them until they play (V2).
+    volume_locked: std::collections::HashSet<String>,
     limits: crate::limits::Limits,
     /// Why the state is Paused.
     pause: Option<PauseReason>,
@@ -259,6 +262,7 @@ impl Player {
             missing_since: std::collections::HashMap::new(),
             lost: std::collections::HashSet::new(),
             down: std::collections::HashSet::new(),
+            volume_locked: std::collections::HashSet::new(),
             limits: crate::limits::Limits::default(),
             pause: None,
             kept: None,
@@ -268,6 +272,13 @@ impl Player {
             read_failing_since: None,
             moving: false,
         }
+    }
+
+    /// Whether the active speaker does not allow volume changes now: it refused one while it was
+    /// stopped, and has not played since (V2).
+    pub fn volume_locked(&self) -> bool {
+        self.active_renderer()
+            .is_some_and(|r| self.volume_locked.contains(&r.uuid) && !self.is_playing())
     }
 
     /// The addresses of the stations that are marked *down*, in a stable order.

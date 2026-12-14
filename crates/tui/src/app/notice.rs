@@ -126,6 +126,9 @@ pub(super) fn event_text(event: &Event) -> String {
         }
         Event::GoingOverNow { station } => format!("Going over to {station} now"),
         Event::HandoverUnderway => "Going over to the new station: wait a moment".to_string(),
+        Event::VolumeLocked { speaker } => {
+            format!("{speaker} does not allow volume changes while it is stopped")
+        }
         Event::StationFailed { station, error } => format!("{station} does not answer: {error}"),
         Event::SpeakerFailed { speaker, error } => format!("{speaker} did not answer: {error}"),
         Event::StreamRefused { station, error } => {

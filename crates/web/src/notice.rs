@@ -77,6 +77,9 @@ pub(crate) fn event_text(event: &Event) -> Option<String> {
         },
         Event::HoldExpired => "Stopped: no speaker played for 10 minutes".to_string(),
         Event::DirectPaused => "Paused: this speaker plays live again on resume".to_string(),
+        Event::VolumeLocked { speaker } => {
+            format!("{speaker} does not allow volume changes while it is stopped")
+        }
         Event::StationFailed { station, error } => format!("{station} does not answer: {error}"),
         Event::SpeakerFailed { speaker, error } => format!("{speaker} did not answer: {error}"),
         Event::StreamRefused { station, error } => {
