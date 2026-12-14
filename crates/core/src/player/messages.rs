@@ -227,7 +227,7 @@ impl Player {
     /// Handles an answer and returns what to do next.
     pub fn on_msg(&mut self, msg: Msg) -> Vec<Command> {
         if matches!(msg, Msg::Status { .. }) {
-            self.refresh_in_flight = false;
+            self.refresh.in_flight = false;
         }
         match msg {
             Msg::Scanned(result) => self.on_scanned(result),
@@ -258,7 +258,7 @@ impl Player {
                 session,
                 station_url,
             } => {
-                self.direct = false;
+                self.stream.direct = false;
                 self.apply_started(&station, session, station_url)
             }
             Msg::PlayingDirect {
@@ -266,8 +266,8 @@ impl Player {
                 station_url,
             } => {
                 // whatever stream of ours there was is not needed any more
-                self.session = None;
-                self.direct = true;
+                self.stream.session = None;
+                self.stream.direct = true;
                 self.apply_switched(&station, station_url, "direct")
             }
             Msg::Switched {
@@ -298,7 +298,7 @@ impl Player {
                 if matches!(self.playback, Playback::Switching(_)) {
                     self.playback = Playback::Idle;
                 }
-                if self.failure_lines
+                if self.switches.failure_lines
                     && matches!(failure, SwitchFailure::Station(_))
                     && let Some(url) = self
                         .stations
@@ -306,7 +306,7 @@ impl Player {
                         .find(|s| s.name == station)
                         .map(|s| s.url.clone())
                 {
-                    self.down.insert(url);
+                    self.marks.down.insert(url);
                 }
                 self.emit(Event::SwitchFailed { station, failure });
                 Vec::new()
@@ -315,7 +315,7 @@ impl Player {
             Msg::Done(done) => {
                 if matches!(self.playback, Playback::Resuming) {
                     self.playback = Playback::Idle;
-                    if done == Done::Resumed && self.fifo_pause {
+                    if done == Done::Resumed && self.switches.fifo_pause {
                         self.clear_hold();
                         self.station_state = SavedState::Playing;
                     }
@@ -337,7 +337,7 @@ impl Player {
                     self.playback = Playback::Idle;
                 }
                 // a speaker that refuses the volume while it is stopped locks its controls (V2)
-                if self.failure_lines
+                if self.switches.failure_lines
                     && matches!(
                         failure,
                         Failure::Failed {
@@ -349,7 +349,7 @@ impl Player {
                     && let Some(renderer) = self.active_renderer()
                 {
                     let speaker = renderer.name.clone();
-                    self.volume_locked.insert(renderer.uuid.clone());
+                    self.marks.volume_locked.insert(renderer.uuid.clone());
                     self.emit(Event::VolumeLocked { speaker });
                     return Vec::new();
                 }
@@ -387,7 +387,7 @@ impl Player {
             Ok(renderers) => {
                 self.search = Search::Idle;
                 let keep = self.active_renderer().map(|r| r.uuid.clone());
-                self.renderers = if self.failure_lines {
+                self.renderers = if self.switches.failure_lines {
                     self.keep_the_missing(renderers)
                 } else {
                     renderers
@@ -421,19 +421,20 @@ impl Player {
     fn keep_the_missing(&mut self, found: Vec<Renderer>) -> Vec<Renderer> {
         let mut list = found;
         for renderer in &list {
-            self.not_found.remove(&renderer.uuid);
-            self.missing_since.remove(&renderer.uuid);
+            self.marks.not_found.remove(&renderer.uuid);
+            self.marks.missing_since.remove(&renderer.uuid);
         }
         for renderer in std::mem::take(&mut self.renderers) {
             if list.iter().any(|f| f.uuid == renderer.uuid) {
                 continue;
             }
             let since = *self
+                .marks
                 .missing_since
                 .entry(renderer.uuid.clone())
                 .or_insert_with(std::time::Instant::now);
             if since.elapsed() >= self.limits.gone {
-                self.not_found.insert(renderer.uuid.clone());
+                self.marks.not_found.insert(renderer.uuid.clone());
             }
             list.push(renderer);
         }
@@ -452,7 +453,7 @@ impl Player {
                 self.active = Some(0);
                 // the others are looked for meanwhile, so that the list is whole when it is opened
                 self.search = Search::Merging;
-                self.last_scan = std::time::Instant::now();
+                self.refresh.last_scan = std::time::Instant::now();
                 vec![Command::Refresh, Command::Scan]
             }
             Err(error) => {
@@ -503,7 +504,7 @@ impl Player {
         // read, and a front end that shows it already leaves it as it is
         // not for a speaker that plays a station by itself (Direct): the start of the next one
         // stops it, which is no reason to warn
-        if playing.state.is_idle() && !self.direct {
+        if playing.state.is_idle() && !self.stream.direct {
             self.emit(Event::IdleWhileLoading(playing.state.clone()));
         }
     }
@@ -512,7 +513,7 @@ impl Player {
     fn on_status_read(&mut self, mut playing: Playing) -> Vec<Command> {
         // Every station goes through the same stream, so the renderer reports the same address
         // whatever is heard. The station that is heard is the one this program put in the stream.
-        if self.session.is_some()
+        if self.stream.session.is_some()
             && let Some(station) = self
                 .last_started
                 .as_deref()
@@ -523,15 +524,15 @@ impl Player {
             playing.container = station.container.clone();
             playing.station_url = Some(station.url.clone());
         }
-        if self.fifo_pause {
-            self.read_failing_since = None;
+        if self.switches.fifo_pause {
+            self.hold.read_failing_since = None;
             self.detect_unfed(&playing);
         }
         // a speaker that plays allows the volume again (V2)
         if playing.state.is_playing()
             && let Some(uuid) = self.active_renderer().map(|r| r.uuid.clone())
         {
-            self.volume_locked.remove(&uuid);
+            self.marks.volume_locked.remove(&uuid);
         }
         // This program was started again while a station played: the speaker holds the address of
         // the old stream, which nobody serves. That is a stop, not a station that plays, so it
@@ -542,12 +543,12 @@ impl Player {
             self.station_state = SavedState::Stopped;
         }
         // the first time the renderer is heard from: start the station that was started last
-        let first = self.autostart.take();
+        let first = self.saved.autostart.take();
         let commands = first
             .map(|(url, state)| self.autostart(&url, state, &playing))
             .unwrap_or_default();
         self.note_station_state(&playing);
-        if self.fifo_pause && self.pause.is_some() {
+        if self.switches.fifo_pause && self.hold.pause.is_some() {
             self.show_pause(&mut playing);
         }
         self.playing = Some(playing);
@@ -626,8 +627,8 @@ impl Player {
             self.last_started = Some(url);
         }
         self.station_state = SavedState::Stopped;
-        self.session = None;
-        if self.fifo_pause {
+        self.stream.session = None;
+        if self.switches.fifo_pause {
             self.clear_hold();
         }
         self.emit(Event::Stopped);

@@ -9,13 +9,13 @@ impl Player {
         &mut self.playing
     }
     pub fn track_mut(&mut self) -> &mut Option<TrackInfo> {
-        &mut self.track
+        &mut self.stream.track
     }
     pub fn buffer_mut(&mut self) -> &mut Option<LiveStatus> {
-        &mut self.buffer
+        &mut self.stream.buffer
     }
     pub fn session_mut(&mut self) -> &mut Option<Arc<PcmSession>> {
-        &mut self.session
+        &mut self.stream.session
     }
     pub fn search_mut(&mut self) -> &mut Search {
         &mut self.search
@@ -39,13 +39,13 @@ impl Player {
         &mut self.last_started
     }
     pub fn autostart_mut(&mut self) -> &mut Option<(String, SavedState)> {
-        &mut self.autostart
+        &mut self.saved.autostart
     }
     pub fn refresh_wanted_mut(&mut self) -> &mut bool {
-        &mut self.refresh_wanted
+        &mut self.refresh.wanted
     }
     pub fn last_scan_mut(&mut self) -> &mut Instant {
-        &mut self.last_scan
+        &mut self.refresh.last_scan
     }
     /// A station was just asked for.
     pub fn set_starting(&mut self, name: &str) {

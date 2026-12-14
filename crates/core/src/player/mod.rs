@@ -25,6 +25,7 @@ mod playback;
 mod renderers;
 mod settings;
 mod signal;
+mod state;
 mod stations;
 #[cfg(any(test, feature = "testing"))]
 mod testing;
@@ -52,6 +53,7 @@ pub use messages::{Action, Done, Failure, Msg, Playing, StartFault, SwitchFailur
 pub use playback::Handover;
 pub use playback::{Already, Incoming, Playback, Switch};
 pub use signal::SignalPath;
+use state::{Hold, Marks, Refresh, Saved, Stream, Switches};
 
 /// How much one step of the volume changes it.
 pub const VOLUME_STEP: i16 = 1;
@@ -161,37 +163,10 @@ pub struct Player {
     playback: Playback,
     /// What the renderer said last.
     playing: Option<Playing>,
-    /// How full the buffer of the station is. Read again by [`Player::sync_meters`].
-    buffer: Option<LiveStatus>,
-    /// The song that is heard, from the session. Read again by [`Player::sync_meters`], because
-    /// a song changes at a moment of its own.
-    track: Option<TrackInfo>,
     /// A check of streams is running: (done, total).
     checking: Option<(usize, usize)>,
-    /// The stream the renderer is played to, kept for as long as it plays. Every station goes
-    /// through it, so the renderer's own report never says which one is heard.
-    session: Option<Arc<PcmSession>>,
-    /// Whether the station that plays was given to the renderer to play by itself (Direct).
-    direct: bool,
     /// What happened, for the front end to show; taken by [`Player::take_events`].
     events: Vec<Event>,
-    /// Set when the renderer's state should be read again at once.
-    refresh_wanted: bool,
-    /// A read of the renderer's state is under way: another is not started meanwhile.
-    refresh_in_flight: bool,
-    /// The configuration file, which keeps the renderer and the station that were used last.
-    config_path: Option<PathBuf>,
-    /// A renderer that was asked for by name or uuid.
-    device_hint: Option<String>,
-    /// The renderer that the configuration file holds (the one that was used last).
-    saved: Option<SavedRenderer>,
-    /// When a search last started, for the one that runs now and then in the background.
-    last_scan: Instant,
-    /// The station that the configuration file holds (the one started last).
-    saved_station: Option<SavedStation>,
-    /// The address of the station to start when the renderer's state is first known, if it is
-    /// not playing anything then: the one that was started last.
-    autostart: Option<(String, SavedState)>,
     /// The address of the station that was started last from here.
     last_started: Option<String>,
     /// The address of the station that was picked in the list and not started yet.
@@ -200,45 +175,24 @@ pub struct Player {
     station_state: SavedState,
     /// What each renderer is found to take: the best format, and whether it plays `https`.
     format_caps: FormatCaps,
-    /// One change at a time (R14): while a station starts or a switch is under way, no other
-    /// station is started and no other speaker is chosen. Off, the newest ask wins.
-    one_change_at_a_time: bool,
-    /// The pause that keeps the buffer, and the move of the stream (see `with_fifo_pause`).
-    fifo_pause: bool,
-    /// R17: a failed start empties the line of what failed (see [`Player::with_failure_lines`]).
-    failure_lines: bool,
-    /// The uuids of the speakers that were not found for `GONE` or that failed (K1, K7, E3): they
-    /// stay in the list, marked, while the server runs.
-    not_found: std::collections::HashSet<String>,
-    /// When each speaker that the last scan did not find was first missed.
-    missing_since: std::collections::HashMap<String, Instant>,
-    /// The speakers that were active and went away or failed: a search that finds one again does
-    /// not make it active by itself (K2); the user loads it.
-    lost: std::collections::HashSet<String>,
-    /// The addresses of the stations that failed to start or stopped sending, since the server
-    /// started: marked *down* in the list until one of them plays (A7, E1).
-    down: std::collections::HashSet<String>,
-    /// The uuids of the speakers that refused a volume or mute change while they were stopped:
-    /// the controls are greyed out for them until they play (V2).
-    volume_locked: std::collections::HashSet<String>,
     /// A speaker was loaded and has not answered yet, with the uuid of the speaker that was
     /// active before: if it does not answer, the old one stays active (B8).
     pending_load: Option<Option<String>>,
     limits: crate::limits::Limits,
-    /// Why the state is Paused.
-    pause: Option<PauseReason>,
-    /// The buffer of the station while no speaker is fed from it.
-    kept: Option<Arc<crate::stream::live::Live>>,
-    /// Since when no speaker has been fed.
-    hold_since: Option<Instant>,
     /// Commands the player asks for by itself, handed out by [`Player::admit`].
     deferred: Vec<Command>,
-    /// How many reads in a row say that the speaker does not play our stream.
-    unfed_reads: u8,
-    /// Since when the speaker has not answered.
-    read_failing_since: Option<Instant>,
-    /// The stream is being moved to a speaker.
-    moving: bool,
+    /// How the player behaves: set once by the front end.
+    switches: Switches,
+    /// What the configuration file holds.
+    saved: Saved,
+    /// What was found out about speakers and stations.
+    marks: Marks,
+    /// A pause and the buffer kept while no speaker is fed.
+    hold: Hold,
+    /// The stream the speaker is played, and what is read from it.
+    stream: Stream,
+    /// When the state of the renderer is read again.
+    refresh: Refresh,
 }
 
 impl Player {
@@ -251,41 +205,28 @@ impl Player {
             search: Search::Scanning,
             playback: Playback::Idle,
             playing: None,
-            buffer: None,
-            track: None,
             checking: None,
-            session: None,
-            direct: false,
             events: Vec::new(),
-            refresh_wanted: false,
-            refresh_in_flight: false,
-            config_path: None,
-            device_hint,
-            saved: None,
-            last_scan: Instant::now(),
-            saved_station: None,
-            autostart: None,
             last_started: None,
             picked: None,
             station_state: SavedState::Playing,
             format_caps: FormatCaps::new(),
-            one_change_at_a_time: false,
-            fifo_pause: false,
-            failure_lines: false,
-            not_found: std::collections::HashSet::new(),
-            missing_since: std::collections::HashMap::new(),
-            lost: std::collections::HashSet::new(),
-            down: std::collections::HashSet::new(),
-            volume_locked: std::collections::HashSet::new(),
             pending_load: None,
             limits: crate::limits::Limits::default(),
-            pause: None,
-            kept: None,
-            hold_since: None,
             deferred: Vec::new(),
-            unfed_reads: 0,
-            read_failing_since: None,
-            moving: false,
+            switches: Switches::default(),
+            saved: Saved {
+                device_hint,
+                ..Saved::default()
+            },
+            marks: Marks::default(),
+            hold: Hold::default(),
+            stream: Stream::default(),
+            refresh: Refresh {
+                wanted: false,
+                in_flight: false,
+                last_scan: Instant::now(),
+            },
         }
     }
 
@@ -293,21 +234,21 @@ impl Player {
     /// answer is no longer the current station; a speaker that does not answer is no longer the
     /// active speaker; a speaker that refuses the stream clears nothing.
     pub fn with_failure_lines(mut self) -> Player {
-        self.failure_lines = true;
+        self.switches.failure_lines = true;
         self
     }
 
     /// Turns on one change at a time (R14): while a station starts or a switch is under way, a
     /// press on another station or speaker only says so, and pause is inactive.
     pub fn with_one_change_at_a_time(mut self) -> Player {
-        self.one_change_at_a_time = true;
+        self.switches.one_change_at_a_time = true;
         self
     }
 
     /// Tells the player where the configuration file is: what is learned about the renderer and
     /// the station in use is written there by [`Player::save_config`].
     pub fn with_config_path(mut self, path: Option<PathBuf>) -> Player {
-        self.config_path = path;
+        self.saved.config_path = path;
         self
     }
 }

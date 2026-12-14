@@ -28,25 +28,28 @@ impl Player {
         }
         // the user loads a speaker: it may be found again without being lost (K2)
         if let Some(renderer) = self.renderers.get(index) {
-            self.lost.remove(&renderer.uuid);
+            self.marks.lost.remove(&renderer.uuid);
         }
-        if self.one_change_at_a_time && self.active != Some(index) && self.say_change_underway() {
+        if self.switches.one_change_at_a_time
+            && self.active != Some(index)
+            && self.say_change_underway()
+        {
             return Vec::new();
         }
-        if self.fifo_pause
+        if self.switches.fifo_pause
             && self.active != Some(index)
             && let Some(commands) = self.move_to_speaker(index)
         {
             return commands;
         }
         if self.active != Some(index) {
-            if self.failure_lines {
+            if self.switches.failure_lines {
                 self.pending_load = Some(self.active_renderer().map(|r| r.uuid.clone()));
             }
             self.active = Some(index);
-            self.read_failing_since = None;
+            self.hold.read_failing_since = None;
             self.playing = None;
-            self.session = None;
+            self.stream.session = None;
             // what was being started belonged to the renderer that was left; a station left
             // paused is shown on the new one as well
             if !matches!(self.playback, Playback::Held(_)) {
@@ -80,14 +83,14 @@ impl Player {
     /// is read from the renderer at once, and a read that is under way is not asked for again.
     pub fn admit(&mut self, mut commands: Vec<Command>) -> Vec<Command> {
         commands.append(&mut self.deferred);
-        if std::mem::take(&mut self.refresh_wanted) {
+        if std::mem::take(&mut self.refresh.wanted) {
             commands.push(Command::Refresh);
         }
         commands.retain(|command| {
             if *command != Command::Refresh {
                 return true;
             }
-            !std::mem::replace(&mut self.refresh_in_flight, true)
+            !std::mem::replace(&mut self.refresh.in_flight, true)
         });
         commands
     }
@@ -102,26 +105,26 @@ impl Player {
     /// A search in the background, unless one runs. `now` is for the user's ask; without it the
     /// search waits for its time.
     pub(super) fn search_in_background(&mut self, now: bool) -> Vec<Command> {
-        let waiting = !now && self.last_scan.elapsed() < BACKGROUND_SCAN_EVERY;
+        let waiting = !now && self.refresh.last_scan.elapsed() < BACKGROUND_SCAN_EVERY;
         if self.active.is_none() || self.search != Search::Idle || waiting {
             return Vec::new();
         }
         self.search = Search::Merging;
-        self.last_scan = Instant::now();
+        self.refresh.last_scan = Instant::now();
         vec![Command::Scan]
     }
 
     /// The renderer to use without asking: the one asked for by name, or the only one.
     pub(super) fn choose_without_asking(&self) -> Option<usize> {
-        let index = if let Some(hint) = &self.device_hint {
+        let index = if let Some(hint) = &self.saved.device_hint {
             self.renderers.iter().position(|r| r.matches(hint))
-        } else if self.failure_lines {
+        } else if self.switches.failure_lines {
             // the server never decides for the user (R10): a lone speaker only appears in the list
             None
         } else {
             (self.renderers.len() == 1).then_some(0)
         };
         // a speaker that was active and went away is not made active again by itself (K2)
-        index.filter(|&i| !self.lost.contains(&self.renderers[i].uuid))
+        index.filter(|&i| !self.marks.lost.contains(&self.renderers[i].uuid))
     }
 }

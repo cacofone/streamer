@@ -351,7 +351,7 @@ fn a_direct_speaker_stopped_from_outside_is_stopped_with_station_and_speaker_kep
         .with_fifo_pause(crate::limits::Limits::default());
     player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
     player.choose_renderer(0);
-    player.direct = true;
+    player.stream.direct = true;
     player.station_state = SavedState::Playing;
     player.on_msg(status(TransportState::Stopped));
     assert_eq!(player.station_state, SavedState::Playing);

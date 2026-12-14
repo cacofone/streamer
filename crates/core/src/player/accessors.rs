@@ -5,7 +5,7 @@ impl Player {
     /// stopped, and has not played since (V2).
     pub fn volume_locked(&self) -> bool {
         self.active_renderer()
-            .is_some_and(|r| self.volume_locked.contains(&r.uuid) && !self.is_playing())
+            .is_some_and(|r| self.marks.volume_locked.contains(&r.uuid) && !self.is_playing())
     }
 
     // ---- what the front end shows ----
@@ -53,18 +53,18 @@ impl Player {
 
     /// How full the buffer of the station is, as of the last [`Player::sync_meters`].
     pub fn buffer(&self) -> Option<&LiveStatus> {
-        self.buffer.as_ref()
+        self.stream.buffer.as_ref()
     }
 
     /// The song from the stream of this program, as of the last [`Player::sync_meters`]. See
     /// [`Player::current_track`] for the song to show.
     pub fn track(&self) -> Option<&TrackInfo> {
-        self.track.as_ref()
+        self.stream.track.as_ref()
     }
 
     /// The stream the renderer is played to, while one plays.
     pub fn session(&self) -> Option<&Arc<PcmSession>> {
-        self.session.as_ref()
+        self.stream.session.as_ref()
     }
 
     /// A check of streams that is running: how many are done, of how many.

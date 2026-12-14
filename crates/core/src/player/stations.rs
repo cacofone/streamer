@@ -18,7 +18,7 @@ impl Player {
             .map(|old| old.name.clone())
             .collect();
         self.stations = stations;
-        self.down.retain(|url| !removed.contains(url));
+        self.marks.down.retain(|url| !removed.contains(url));
         if !names.is_empty() {
             self.emit(Event::StationsRemoved { names });
         }
@@ -27,7 +27,10 @@ impl Player {
 
     /// A station that is gone from the list and not playing or paused is no longer current (A8).
     pub(super) fn tick_gone_station(&mut self) {
-        if self.is_playing() || self.pause.is_some() || !matches!(self.playback, Playback::Idle) {
+        if self.is_playing()
+            || self.hold.pause.is_some()
+            || !matches!(self.playback, Playback::Idle)
+        {
             return;
         }
         let gone = |url: &str| !self.stations.iter().any(|s| s.url == url);
@@ -41,7 +44,7 @@ impl Player {
 
     /// The addresses of the stations that are marked *down*, in a stable order.
     pub fn down_urls(&self) -> Vec<String> {
-        let mut urls: Vec<String> = self.down.iter().cloned().collect();
+        let mut urls: Vec<String> = self.marks.down.iter().cloned().collect();
         urls.sort();
         urls
     }
@@ -49,14 +52,14 @@ impl Player {
     /// Whether the speaker is marked *Not found*: it did not answer for `GONE`, or failed, and
     /// has not been found since (K1, K7, B10).
     pub fn is_not_found(&self, uuid: &str) -> bool {
-        self.not_found.contains(uuid)
+        self.marks.not_found.contains(uuid)
     }
 
     /// Marks the speaker that is active *Not found*, and has the search run again (E3, K1).
     pub(super) fn mark_active_not_found(&mut self) {
         if let Some(uuid) = self.active_renderer().map(|r| r.uuid.clone()) {
-            self.lost.insert(uuid.clone());
-            self.not_found.insert(uuid);
+            self.marks.lost.insert(uuid.clone());
+            self.marks.not_found.insert(uuid);
             self.deferred.push(Command::Scan);
         }
     }

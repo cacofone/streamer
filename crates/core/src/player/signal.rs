@@ -41,8 +41,8 @@ impl Player {
     /// The signal path of what plays now, when it is known.
     pub fn signal_path(&self) -> Option<SignalPath> {
         let playing = self.playing.as_ref().filter(|p| p.state.is_playing())?;
-        match &self.session {
-            Some(session) => compare(self.buffer.as_ref()?.source?, session.format()),
+        match &self.stream.session {
+            Some(session) => compare(self.stream.buffer.as_ref()?.source?, session.format()),
             // a station of the playlist that the speaker fetches itself
             None => playing.station_url.as_ref().map(|_| SignalPath::Direct),
         }

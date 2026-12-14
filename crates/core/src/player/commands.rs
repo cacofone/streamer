@@ -24,7 +24,7 @@ impl Player {
         if let Some(state) = self.already(&station) {
             // without one change at a time, the station that loads behind the one that plays: a
             // second ask does not wait for its buffer to fill
-            if !self.one_change_at_a_time
+            if !self.switches.one_change_at_a_time
                 && state == Already::Starting
                 && let Playback::Switching(Switch {
                     incoming,
@@ -45,7 +45,7 @@ impl Player {
             });
             return Vec::new();
         }
-        if self.one_change_at_a_time {
+        if self.switches.one_change_at_a_time {
             // one change at a time: while a station starts or a switch is under way, no other
             // station is started
             if self.say_change_underway() {
@@ -80,8 +80,8 @@ impl Player {
     /// Pauses what plays and resumes what is paused. A station that was left paused when the
     /// program was left last is started, from live.
     pub fn pause_or_resume(&mut self) -> Vec<Command> {
-        if self.fifo_pause {
-            if self.pause.is_some() {
+        if self.switches.fifo_pause {
+            if self.hold.pause.is_some() {
                 return self.with_renderer(|player| player.resume_paused());
             }
             if let Some(commands) = self.pause_feeding() {
@@ -110,7 +110,7 @@ impl Player {
             // nothing to pause or resume yet
             Playback::Starting { .. } => return Vec::new(),
             // not while a switch is under way (R14)
-            Playback::Switching(_) if self.one_change_at_a_time => return Vec::new(),
+            Playback::Switching(_) if self.switches.one_change_at_a_time => return Vec::new(),
             Playback::Resuming => {
                 // a second resume would start the stream again while it is starting again
                 self.emit(Event::AlreadyResuming);
@@ -136,7 +136,7 @@ impl Player {
         let url = self
             .last_started
             .as_deref()
-            .or_else(|| self.saved_station.as_ref().map(|s| s.url.as_str()))?;
+            .or_else(|| self.saved.station.as_ref().map(|s| s.url.as_str()))?;
         self.stations.iter().find(|s| s.url == url).cloned()
     }
 
@@ -152,9 +152,9 @@ impl Player {
     /// Stops.
     pub fn stop(&mut self) -> Vec<Command> {
         self.with_renderer(|player| {
-            if player.fifo_pause {
+            if player.switches.fifo_pause {
                 // Stop closes the station and drops the buffer; a move that is under way is over
-                if player.moving && matches!(player.playback, Playback::Starting { .. }) {
+                if player.stream.moving && matches!(player.playback, Playback::Starting { .. }) {
                     player.playback = Playback::Idle;
                 }
                 player.clear_hold();
@@ -175,7 +175,7 @@ impl Player {
 
     /// A change of the volume: it un-mutes first (V3), with `with_failure_lines`.
     pub(super) fn change_volume(&mut self, step: i16) -> Vec<Command> {
-        let unmute = self.failure_lines && self.is_muted();
+        let unmute = self.switches.failure_lines && self.is_muted();
         self.with_renderer(|_| {
             let mut commands = Vec::new();
             if unmute {

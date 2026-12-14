@@ -113,9 +113,9 @@ impl Player {
     ) -> Vec<Command> {
         self.playback = Playback::Idle;
         self.clear_hold();
-        self.down.remove(&station_url);
+        self.marks.down.remove(&station_url);
         self.last_started = Some(station_url);
-        self.session = Some(session);
+        self.stream.session = Some(session);
         self.emit(Event::Playing {
             station: station.to_string(),
         });
@@ -136,7 +136,7 @@ impl Player {
         };
         self.playback = Playback::Idle;
         self.clear_hold();
-        self.down.remove(&station_url);
+        self.marks.down.remove(&station_url);
         self.last_started = Some(station_url);
         tracing::debug!(
             trigger,
@@ -159,7 +159,7 @@ impl Player {
             return false;
         };
         self.apply_switched(&handover.station, handover.station_url, trigger);
-        self.refresh_wanted = true;
+        self.refresh.wanted = true;
         true
     }
 
@@ -209,10 +209,10 @@ impl Player {
     /// the stream itself.
     pub fn current_track(&self) -> Option<&TrackInfo> {
         // a song with nothing in it is no song
-        if let Some(song) = self.track.as_ref().filter(|t| !t.is_empty()) {
+        if let Some(song) = self.stream.track.as_ref().filter(|t| !t.is_empty()) {
             return Some(song);
         }
-        if self.session.is_some() {
+        if self.stream.session.is_some() {
             // through the stream of this program: what the renderer reports is only what it
             // was told
             return None;
@@ -320,9 +320,9 @@ impl Player {
         self.station_state = SavedState::Playing;
         // the buffer of the old station is of no interest now; the new one is shown when it
         // exists
-        self.session = None;
-        self.buffer = None;
-        self.track = None;
+        self.stream.session = None;
+        self.stream.buffer = None;
+        self.stream.track = None;
     }
 
     /// Whether what the renderer has loaded is not ours: another input (an optical one, say) or
@@ -358,7 +358,9 @@ impl Player {
     /// serves any more. It is not playing, whatever it says, and it cannot be resumed.
     pub(super) fn is_stale_relay(&self, playing: &Playing) -> bool {
         // a stream that is being started, or is played by this program now, is not stale
-        if self.session.is_some() || !matches!(self.playback, Playback::Idle | Playback::Held(_)) {
+        if self.stream.session.is_some()
+            || !matches!(self.playback, Playback::Idle | Playback::Held(_))
+        {
             return false;
         }
         let Some(uri) = playing

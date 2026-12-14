@@ -56,9 +56,9 @@ impl Player {
         uuid: &str,
         before: crate::formats::SpeakerSettings,
     ) {
-        if self.failure_lines
+        if self.switches.failure_lines
             && self.active == Some(index)
-            && (self.is_playing() || self.pause.is_some())
+            && (self.is_playing() || self.hold.pause.is_some())
             && self.format_caps.settings(uuid) != before
         {
             self.emit(Event::AppliesAtNextPlay);

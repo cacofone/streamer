@@ -5,11 +5,11 @@ impl Player {
     /// speaker and the station kept: Play is a fresh start. A direct speaker plays on by itself
     /// and shows what it reports.
     pub fn woke_up(&mut self) -> Vec<Command> {
-        if !self.failure_lines || self.session.is_none() {
+        if !self.switches.failure_lines || self.stream.session.is_none() {
             return Vec::new();
         }
         self.clear_hold();
-        self.session = None;
+        self.stream.session = None;
         self.station_state = SavedState::Stopped;
         if let Some(p) = self.playing.as_mut() {
             p.state = crate::upnp::TransportState::Stopped;
@@ -21,10 +21,10 @@ impl Player {
     /// Moves time on: a station whose hand-over time has come is shown as the one that plays.
     /// Call it often (ten times a second) while [`Player::plays_in`] is some.
     pub fn tick(&mut self) {
-        if self.fifo_pause {
+        if self.switches.fifo_pause {
             self.tick_hold();
         }
-        if self.failure_lines {
+        if self.switches.failure_lines {
             self.tick_station_silent();
             self.tick_gone_station();
         }
@@ -40,7 +40,8 @@ impl Player {
             Playback::Starting { loading, .. } => loading.as_ref(),
             _ => None,
         };
-        self.buffer = self
+        self.stream.buffer = self
+            .stream
             .session
             .as_ref()
             .map(|session| session.status())
@@ -54,7 +55,11 @@ impl Player {
         // clock when the renderer takes a new connection's first seconds at once, so it would
         // clear the song before the station changes.
         if !matches!(self.playback, Playback::Switching(_)) {
-            self.track = self.session.as_ref().and_then(|session| session.track());
+            self.stream.track = self
+                .stream
+                .session
+                .as_ref()
+                .and_then(|session| session.track());
         }
     }
 }
