@@ -127,7 +127,7 @@ pub enum Event {
     /// station has to wait a moment.
     HandoverUnderway,
     /// A station or a speaker was asked for while a station is starting or switching, with
-    /// [`Player::with_one_change_at_a_time`]: nothing was done (R14).
+    /// [`super::Player::with_one_change_at_a_time`]: nothing was done (R14).
     ChangeUnderway {
         /// The name of the station that is starting.
         station: String,
