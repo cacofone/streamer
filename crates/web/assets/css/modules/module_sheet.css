@@ -8,6 +8,9 @@
 .module_sheet h2 { font-size: var(--fs-lg); margin: 0; }
 .module_sheet h3 { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
 .module_sheet__note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+/* the choices stand in three columns of the same width, whatever they say */
+.module_sheet__chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.module_sheet__chips .part_button { justify-content: center; flex-wrap: wrap; gap: 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); text-align: center; line-height: var(--lh-snug); }
 .module_sheet__foot { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
 .module_sheet__foot .part_button.as_pill { justify-content: center; }
 .module_sheet__foot .module_sheet__done { flex: 1; }

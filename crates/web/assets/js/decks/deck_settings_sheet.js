@@ -47,5 +47,5 @@ function drawSettings() {
   forget.textContent = renderer.learned ? `Forget what was found (${renderer.learned})` : "Forget what was found";
   forget.onclick = () => send(`/api/renderers/${renderer.index}/forget`);
   // a speaker that is not found: the settings can be read, not changed (B10)
-  for (const button of byId("deck_settings_sheet").querySelectorAll(".part_chip, #deck_settings_sheet__forget_format")) button.disabled = renderer.not_found;
+  for (const button of byId("deck_settings_sheet").querySelectorAll(".part_button[aria-pressed], #deck_settings_sheet__forget_format")) button.disabled = renderer.not_found;
 }
