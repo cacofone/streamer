@@ -69,8 +69,11 @@ function drawStations() {
 
 function markPlaying() {
   const url = view ? view.playing_url : null;
-  const picked = view ? view.picked_url : null;
-  const selected = selectedUrl;
+  // one card is highlighted: the station the player shows. A selection counts only when the player shows it, that is
+  // while nothing plays; then it takes the place of the station the player had (A1)
+  const chosen = view ? restingSelection() : null;
+  const selected = chosen ? chosen.url : null;
+  const picked = view && !chosen ? view.picked_url : null;
   const down = view ? view.down_urls : [];
   for (const element of byId("deck_library__grid").children) {
     element.classList.toggle("is_playing", !!url && element.dataset.url === url);
