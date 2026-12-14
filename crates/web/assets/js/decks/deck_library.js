@@ -62,8 +62,10 @@ function drawStations() {
 
 function markPlaying() {
   const url = view ? view.playing_url : null;
+  const picked = view ? view.picked_url : null;
   for (const element of byId("deck_library__grid").children) {
     element.classList.toggle("is_playing", !!url && element.dataset.url === url);
+    element.classList.toggle("is_picked", !!picked && element.dataset.url === picked);
   }
   markLoading();
 }

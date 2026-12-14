@@ -43,10 +43,6 @@ let filterTimer = null;
 
 let featured = null;
 
-// how long a picked station stays picked when it is not played
-const PICK_SECONDS = 5;
-
-let pickTimer = null;
 
 // how the list is ordered: a column and a direction, or none (the order of the playlist)
 let sort = JSON.parse(localStorage.getItem("sort") || "null");

@@ -269,6 +269,19 @@ fn a_card_that_was_left_for_another_speaker_is_started_again_not_resumed() {
 }
 
 #[test]
+fn a_picked_station_is_started_by_play_and_is_let_go_then() {
+    let mut player = Player::new(vec![station("Jazz"), station("Rock")], None);
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    player.pick_index(1);
+    assert_eq!(
+        player.picked_station().map(|s| s.name.as_str()),
+        Some("Rock")
+    );
+    assert_eq!(player.pause_or_resume(), [Command::Play(station("Rock"))]);
+    assert_eq!(player.picked_url(), None);
+}
+
+#[test]
 fn a_stream_of_another_computer_is_left_alone() {
     let mut player = Player::new(vec![station("Rock")], None)
         .with_saved_station(Some(saved_rock(SavedState::Playing)), true);

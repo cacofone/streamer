@@ -31,6 +31,8 @@ pub(crate) struct View {
     pub now: Now,
     /// The address of the station that plays, for the list to mark it.
     pub playing_url: Option<String>,
+    /// The address of the station that was picked and not started, for the list to mark it.
+    pub picked_url: Option<String>,
     /// A check that is running: how many are done, of how many.
     pub checking: Option<(usize, usize)>,
     /// Goes up whenever the stations change.
@@ -240,6 +242,7 @@ impl View {
                 .playing()
                 .filter(|p| p.state.is_playing())
                 .and_then(|p| p.station_url.clone()),
+            picked_url: player.picked_url().map(str::to_string),
             checking: player.checking(),
             stations_rev: extras.stations_rev,
             host: machine_name(),
@@ -250,6 +253,21 @@ impl View {
 }
 
 fn now(player: &Player) -> Now {
+    let mut now = now_of_renderer(player);
+    // no station of the renderer is shown: the one that was picked takes its place
+    if now.title.is_none()
+        && let Some(station) = player.picked_station()
+    {
+        now.title = Some(station.name.clone());
+        now.logo = station.logo.as_deref().map(local_logo);
+        now.quality = Some(station.quality().format().to_string()).filter(|q| !q.is_empty());
+        now.container = station.container.clone();
+    }
+    now
+}
+
+/// What the renderer says it plays.
+fn now_of_renderer(player: &Player) -> Now {
     let mut now = Now {
         pause_action: match player.pause_action() {
             PauseAction::Pause => "pause",

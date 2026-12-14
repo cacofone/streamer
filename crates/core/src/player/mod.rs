@@ -169,6 +169,8 @@ pub struct Player {
     autostart: Option<(String, SavedState)>,
     /// The address of the station that was started last from here.
     last_started: Option<String>,
+    /// The address of the station that was picked in the list and not started yet.
+    picked: Option<String>,
     /// What that station was doing last, as far as this program knows.
     station_state: SavedState,
     /// What each renderer is found to take: the best format, and whether it plays `https`.
@@ -200,6 +202,7 @@ impl Player {
             saved_station: None,
             autostart: None,
             last_started: None,
+            picked: None,
             station_state: SavedState::Playing,
             format_caps: FormatCaps::new(),
         }
@@ -441,6 +444,10 @@ impl Player {
     /// Pauses what plays and resumes what is paused. A station that was left paused when the
     /// program was left last is started, from live.
     pub fn pause_or_resume(&mut self) -> Vec<Command> {
+        // no station is shown, but one is picked: play starts it
+        if let Some(station) = self.picked_station().cloned() {
+            return self.with_renderer(|player| vec![player.start(station)]);
+        }
         if let Playback::Held(url) = &self.playback
             && let Some(station) = self.stations.iter().find(|s| s.url == *url).cloned()
         {
@@ -570,6 +577,31 @@ impl Player {
             return Vec::new();
         }
         self.search_in_background(true)
+    }
+
+    /// Picks the station with this index: it is shown in the player, and play starts it. A pick
+    /// is held until a station starts.
+    pub fn pick_index(&mut self, index: usize) {
+        if let Some(station) = self.stations.get(index) {
+            self.picked = Some(station.url.clone());
+        }
+    }
+
+    /// The address of the station that is picked, for the list to mark it.
+    pub fn picked_url(&self) -> Option<&str> {
+        self.picked.as_deref()
+    }
+
+    /// The picked station, when the player shows no station of the renderer in its place: nothing
+    /// is loading, and the renderer is stopped or not read yet.
+    pub fn picked_station(&self) -> Option<&Station> {
+        if self.starting_name().is_some()
+            || self.playing.as_ref().is_some_and(|p| !p.state.is_idle())
+        {
+            return None;
+        }
+        let url = self.picked.as_deref()?;
+        self.stations.iter().find(|s| s.url == url)
     }
 
     /// Controls the renderer with this index in [`Player::renderers`] from now on.

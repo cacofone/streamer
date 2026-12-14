@@ -271,6 +271,7 @@ impl Player {
 
     /// Starts a station: from now on until it plays, it is shown as loading.
     pub(super) fn start(&mut self, station: Station) -> Command {
+        self.picked = None;
         // While one of our stations plays it goes on until the new station is ready. Something
         // else that plays (another input of the renderer, say) has nothing to hand over: the new
         // station starts afresh.

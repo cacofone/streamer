@@ -41,12 +41,8 @@ function card(station) {
     if (event.target.closest(".module_station_card__play, .module_station_row__play")) {
       send(`/api/play/${station.index}`);
     } else {
-      // a click on the card only picks the station; its play button starts it
-      for (const other of byId("deck_library__grid").querySelectorAll(".is_picked")) other.classList.remove("is_picked");
-      article.classList.add("is_picked");
-      // a pick that is not used is let go after a few seconds
-      clearTimeout(pickTimer);
-      pickTimer = setTimeout(() => article.classList.remove("is_picked"), PICK_SECONDS * 1000);
+      // a click on the card picks the station: the player shows it, and its play button starts it
+      send(`/api/pick/${station.index}`);
     }
   });
   return article;
