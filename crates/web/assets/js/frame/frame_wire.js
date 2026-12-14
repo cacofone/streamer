@@ -3,6 +3,7 @@
 function wire() {
   byId("deck_player__pause").addEventListener("click", () => send("/api/pause"));
   byId("deck_player__stop").addEventListener("click", () => send("/api/stop"));
+  byId("deck_player__art").addEventListener("click", showCurrentStation);
   holdToRepeat(byId("deck_player__volume_up"), "/api/volume/up");
   holdToRepeat(byId("deck_player__volume_down"), "/api/volume/down");
   dragVolume(byId("deck_player__volume_hit"));

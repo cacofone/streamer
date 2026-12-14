@@ -34,3 +34,6 @@
   .module_now_playing__sub.is_scrolling .module_now_playing__roll { animation: marq var(--cycle) linear infinite; will-change: transform; }
   .module_now_playing__art { width: var(--ctl-lg); }
 }
+
+/* the station icon scrolls the list to the current station (A9) */
+.module_now_playing__art { cursor: pointer; }

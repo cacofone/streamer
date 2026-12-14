@@ -73,6 +73,29 @@ function markPlaying() {
   drawStationDetails();
 }
 
+/** A click on the station icon of the player (A9): the list scrolls to the current station and selects it; when a
+ * search or filter hides it, nothing changes and the notice N6 says so (on this interface only). */
+function showCurrentStation() {
+  const name = view && view.now.title;
+  if (!name) return;
+  const known = view.playing_url || view.picked_url;
+  const station = stations.find((s) => (known ? s.url === known : s.name === name));
+  if (!station) {
+    showNotice({ id: -1, text: `${name} is hidden by the search or filter` });
+    return;
+  }
+  selectedUrl = station.url;
+  markPlaying();
+  // the cards are drawn a chunk per frame: wait for this one for a moment
+  let tries = 0;
+  const scroll = () => {
+    const card = document.querySelector(`.module_station_card[data-url="${CSS.escape(station.url)}"]`);
+    if (card) card.scrollIntoView({ block: "center", behavior: "smooth" });
+    else if (++tries < 60) requestAnimationFrame(scroll);
+  };
+  scroll();
+}
+
 /** The details of the station that is selected in this interface (A1); nothing else changes. */
 function drawStationDetails() {
   const box = byId("deck_library__details");
