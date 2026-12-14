@@ -196,6 +196,11 @@ pub struct Player {
     fifo_pause: bool,
     /// R17: a failed start empties the line of what failed (see [`Player::with_failure_lines`]).
     failure_lines: bool,
+    /// The uuids of the speakers that were not found for `GONE` or that failed (K1, K7, E3): they
+    /// stay in the list, marked, while the server runs.
+    not_found: std::collections::HashSet<String>,
+    /// When each speaker that the last scan did not find was first missed.
+    missing_since: std::collections::HashMap<String, Instant>,
     limits: crate::limits::Limits,
     /// Why the state is Paused.
     pause: Option<PauseReason>,
@@ -244,6 +249,8 @@ impl Player {
             one_change_at_a_time: false,
             fifo_pause: false,
             failure_lines: false,
+            not_found: std::collections::HashSet::new(),
+            missing_since: std::collections::HashMap::new(),
             limits: crate::limits::Limits::default(),
             pause: None,
             kept: None,
@@ -252,6 +259,20 @@ impl Player {
             unfed_reads: 0,
             read_failing_since: None,
             moving: false,
+        }
+    }
+
+    /// Whether the speaker is marked *Not found*: it did not answer for `GONE`, or failed, and
+    /// has not been found since (K1, K7, B10).
+    pub fn is_not_found(&self, uuid: &str) -> bool {
+        self.not_found.contains(uuid)
+    }
+
+    /// Marks the speaker that is active *Not found*, and has the search run again (E3, K1).
+    pub(super) fn mark_active_not_found(&mut self) {
+        if let Some(uuid) = self.active_renderer().map(|r| r.uuid.clone()) {
+            self.not_found.insert(uuid);
+            self.deferred.push(Command::Scan);
         }
     }
 

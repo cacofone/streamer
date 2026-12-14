@@ -221,6 +221,7 @@ impl Player {
         let reason = match fault {
             Fault::Speaker => {
                 // a speaker failure empties the speaker line (R17)
+                self.mark_active_not_found();
                 self.active = None;
                 self.playing = None;
                 PauseReason::SpeakerFailed(error.clone())
@@ -287,6 +288,7 @@ impl Player {
             return;
         }
         self.read_failing_since = None;
+        self.mark_active_not_found();
         if let Some(session) = self.session.take() {
             session.pause_feed();
             self.kept = Some(session.buffer());
@@ -356,7 +358,9 @@ impl Player {
                 self.emit(Event::StationFailed { station, error });
             }
             super::StartFault::Speaker => {
-                // the speaker is no longer active; the station stays current
+                // the speaker is no longer active; the station stays current; it is marked
+                // *Not found* and the search runs
+                self.mark_active_not_found();
                 let speaker = self
                     .active_renderer()
                     .map(|r| r.name.clone())

@@ -399,6 +399,44 @@ fn without_failure_lines_a_failed_start_is_only_said_and_clears_nothing() {
 }
 
 #[test]
+fn a_speaker_that_a_search_misses_stays_in_the_list_and_is_marked_after_gone() {
+    // K7: not removed at once; marked once it has been missing for GONE
+    let limits = crate::limits::Limits {
+        gone: std::time::Duration::from_millis(30),
+        ..crate::limits::Limits::default()
+    };
+    let mut player = Player::new(vec![station("Jazz")], None)
+        .with_failure_lines()
+        .with_fifo_pause(limits);
+    player.on_msg(Msg::Scanned(Ok(vec![
+        renderer("Kitchen", "u1"),
+        renderer("Hall", "u2"),
+    ])));
+    // the next search finds only the kitchen: the hall stays, not marked yet
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Kitchen", "u1")])));
+    assert_eq!(player.renderers().len(), 2);
+    assert!(!player.is_not_found("u2"));
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Kitchen", "u1")])));
+    assert_eq!(player.renderers().len(), 2);
+    assert!(player.is_not_found("u2"));
+    assert!(!player.is_not_found("u1"));
+    // it answers again: the mark goes
+    player.on_msg(Msg::Scanned(Ok(vec![
+        renderer("Kitchen", "u1"),
+        renderer("Hall", "u2"),
+    ])));
+    assert!(!player.is_not_found("u2"));
+}
+
+#[test]
+fn a_speaker_failure_marks_the_speaker_not_found_and_searches_again() {
+    // E3
+    let player = failing_start(StartFault::Speaker, true);
+    assert!(player.is_not_found("u1"));
+}
+
+#[test]
 fn after_a_restart_play_starts_the_saved_station_instead_of_resuming_a_stream_that_is_gone() {
     let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(saved_rock(SavedState::Playing)), false);

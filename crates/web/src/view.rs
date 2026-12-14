@@ -67,6 +67,8 @@ pub(crate) struct RendererRow {
     /// The best format it was found to take, when that is less than what is sent otherwise, such as
     /// `24-bit / 48 kHz`. It is found out when the renderer plays less than it was sent, and kept.
     pub learned: Option<String>,
+    /// It did not answer for a while, or failed: it stays in the list, marked, until it answers.
+    pub not_found: bool,
 }
 
 /// The top of the page: the renderer's state, the station, the meters.
@@ -234,6 +236,7 @@ impl View {
                         .map(|(i, _)| i)
                         .collect(),
                     learned: player.format_limit(index).map(|f| f.to_string()),
+                    not_found: player.is_not_found(&r.uuid),
                 })
                 .collect(),
             search,

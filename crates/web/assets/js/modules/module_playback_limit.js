@@ -19,6 +19,8 @@ function settingsRow(renderer) {
     on: { click: () => openSettings(renderer.index) },
   });
   open.innerHTML = '<svg><use href="#icon_gear"/></svg>';
+  // a speaker that is not found: its settings can be read, not changed (B10)
+  if (renderer.not_found) open.title = "Settings of this speaker (not found: read only)";
   const set = renderer.playback === "direct" || renderer.quality !== null || renderer.learned;
   return el(
     "div",

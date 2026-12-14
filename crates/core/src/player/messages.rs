@@ -360,7 +360,11 @@ impl Player {
             Ok(renderers) => {
                 self.search = Search::Idle;
                 let keep = self.active_renderer().map(|r| r.uuid.clone());
-                self.renderers = renderers;
+                self.renderers = if self.failure_lines {
+                    self.keep_the_missing(renderers)
+                } else {
+                    renderers
+                };
                 self.active =
                     keep.and_then(|uuid| self.renderers.iter().position(|r| r.uuid == uuid));
                 if self.active.is_none() {
@@ -382,6 +386,31 @@ impl Player {
             }
         }
         Vec::new()
+    }
+
+    /// The result of a search, with the speakers of the list that it did not find kept in place
+    /// (K7): one that is missing for `GONE` is marked *Not found*, and the mark goes when it
+    /// answers again.
+    fn keep_the_missing(&mut self, found: Vec<Renderer>) -> Vec<Renderer> {
+        let mut list = found;
+        for renderer in &list {
+            self.not_found.remove(&renderer.uuid);
+            self.missing_since.remove(&renderer.uuid);
+        }
+        for renderer in std::mem::take(&mut self.renderers) {
+            if list.iter().any(|f| f.uuid == renderer.uuid) {
+                continue;
+            }
+            let since = *self
+                .missing_since
+                .entry(renderer.uuid.clone())
+                .or_insert_with(std::time::Instant::now);
+            if since.elapsed() >= self.limits.gone {
+                self.not_found.insert(renderer.uuid.clone());
+            }
+            list.push(renderer);
+        }
+        list
     }
 
     /// The saved renderer, found at its saved address, or why it was not.

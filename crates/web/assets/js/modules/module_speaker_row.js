@@ -8,7 +8,12 @@ function speakerButton(renderer, className) {
         "span",
         { className: "module_speaker_row__who" },
         el("span", { className: "part_dot" }),
-        el("span", { className: "module_speaker_row__names", title: renderer.model || "" }, el("b", { textContent: renderer.name })),
+        el(
+          "span",
+          { className: "module_speaker_row__names", title: renderer.model || "" },
+          el("b", { textContent: renderer.name }),
+          ...(renderer.not_found ? [el("small", { textContent: "Not found" })] : []),
+        ),
       ),
     );
   } else {
@@ -42,7 +47,7 @@ function loadButton(renderer) {
     attrs: { "aria-label": active ? `${renderer.name} is active` : `Load ${renderer.name}` },
     innerHTML: `<svg><use href="#icon_load"/></svg>${active ? "<span>Active</span>" : ""}`,
   });
-  button.disabled = active;
+  button.disabled = active || renderer.not_found;
   button.addEventListener("click", () => loadSpeaker(renderer));
   return button;
 }
@@ -52,6 +57,6 @@ function speakerDetails(renderer) {
   return el(
     "div",
     { className: "module_speaker_details" },
-    el("span", { textContent: [renderer.model, renderer.address].filter(Boolean).join(" \u00b7 ") }),
+    el("span", { textContent: [renderer.not_found ? "Not found" : "", renderer.model, renderer.address].filter(Boolean).join(" \u00b7 ") }),
   );
 }
