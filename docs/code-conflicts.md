@@ -109,4 +109,6 @@ Still open: items 7 (partly: `HOLD`, `BUFFER`, `SPEAKER_START`, `GONE` are named
 
 - **Speaker row unfolds with a transition:** the details and the settings of every speaker are always in the list and folded (`.module_speaker_more`); a click unfolds one and folds the others in place (the list is no longer rebuilt when the selection changes). It uses `--fade`, the speed of the other fades, and none with reduced motion. Measured in the browser: a row went from 36 to 89 px in about 0.4 s and back.
 
-- **Selected speaker row:** it has the frame of the selected station card: the same background and the same hairline colour (measured equal in the browser), faded in with `--fade`. The loaded speaker keeps its accent frame.
+- **Active speaker row:** it has the frame of the station that plays: the same background and hairline colour (measured equal in the browser), in place of the accent-tinted frame and the lighter background.
+
+- **Height of the unfolded part:** the settings row of a speaker is as tall as the row above it (an icon and the padding of a row: 36 px, it was 52 px); the round gear button is centred in it. Measured in the browser: head 36.3, settings 36.
