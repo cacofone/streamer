@@ -4,12 +4,12 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 132 met, 16 partly, 4 missing, 6 unsure.
+**Count of 158 cases:** 136 met, 16 partly, 0 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
 - **Start-up:** *Looking for <name>...* in the player line; *No speakers found* in the player line.
-- **Stations:** removal of stations while running (A8-2 to A8-5); a play button should also select the station (A3).
+- **Stations:** a play button should also select the station (A3).
 - **Speakers:** speaker name and next step in the failure notices (B4b, E2).
 - **Interfaces:** a missed notice should not show when a device wakes (E8); *Connection lost* should disable the controls (E4-1).
 
@@ -55,10 +55,10 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-A6-3. Press play on the current station after a restore | met |  |
 | TC-A7. Select a station that is marked down | met | A station that fails to start or stops sending is marked *down* (list and details) until it plays. |
 | TC-A8-1. Hidden by a search | met |  |
-| TC-A8-2. Removed for good while playing | missing | Stations cannot be removed while the server runs (the playlist is read at start). |
-| TC-A8-3. Removed for good while paused | missing | Stations cannot be removed while the server runs (the playlist is read at start). |
-| TC-A8-4. Removed while playing, then stopped | missing | Stations cannot be removed while the server runs (the playlist is read at start). |
-| TC-A8-5. Removed while paused, then `HOLD` passes | missing | Stations cannot be removed while the server runs (the playlist is read at start). |
+| TC-A8-2. Removed for good while playing | met | The playlist file is looked at every two seconds; a removed station gives a notice and clears the selection on the pages; the player keeps showing it while it plays. |
+| TC-A8-3. Removed for good while paused | met | The same while paused: it stays, Paused, and Play resumes it. |
+| TC-A8-4. Removed while playing, then stopped | met | Once stopped, the station is no longer current: line 1 empties, the speaker stays. |
+| TC-A8-5. Removed while paused, then `HOLD` passes | met | After `HOLD` the state is Stopped and the line empties as in A8-4. |
 | TC-A9-1. Click the station icon in the player | met |  |
 | TC-A9-2. Click elsewhere in the player | met |  |
 | TC-A9-3. The current station is hidden by the search | met |  |

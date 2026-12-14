@@ -93,7 +93,10 @@ pub(crate) async fn run(
     mut effects: Effects,
     mut requests: mpsc::Receiver<Request>,
     published: Published,
+    playlist: Option<std::path::PathBuf>,
 ) {
+    let mut seen = playlist.as_deref().and_then(modified);
+    let mut ticks = 0u32;
     let mut extras = Extras::default();
     let mut counter = 0u64;
     let mut pending = vec![player.first_command()];
@@ -145,9 +148,37 @@ pub(crate) async fn run(
                 None => return,
             },
             input = effects.next() => pending = effects.apply(&mut player, input),
-            _ = clock.tick() => player.tick(),
+            _ = clock.tick() => {
+                player.tick();
+                // the playlist file is looked at every two seconds: a station that was removed
+                // from it is gone from the list (A8)
+                ticks += 1;
+                if ticks.is_multiple_of(20)
+                    && let Some(path) = &playlist
+                    && let now = modified(path)
+                    && now != seen
+                {
+                    seen = now;
+                    if let Ok(stations) = streamer_core::playlist::load(path)
+                        && stations != player.stations()
+                    {
+                        counter += 1;
+                        let removed = player.replace_stations(stations);
+                        extras.stations_rev += 1;
+                        published.stations.send_replace(player.stations().to_vec());
+                        if !removed.is_empty() {
+                            extras.removed = Some(crate::view::Removed { id: counter, urls: removed });
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+/// When the file was last written.
+fn modified(path: &std::path::Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 #[cfg(test)]

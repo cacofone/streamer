@@ -49,6 +49,9 @@ let featured = null;
 /** The address of the station that is selected in this interface: it is only marked, the player does not change (A1). */
 let selectedUrl = null;
 
+/** The id of the last removal of stations that was handled, so that it is handled once. */
+let lastRemoved = null;
+
 /** Why the station list could not be loaded, or null (S4). */
 let stationsError = null;
 

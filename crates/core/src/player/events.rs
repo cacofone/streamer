@@ -148,6 +148,11 @@ pub enum Event {
         /// Why.
         error: String,
     },
+    /// Stations are gone from the list for good, because the playlist file was edited (A8).
+    StationsRemoved {
+        /// Their names.
+        names: Vec<String>,
+    },
     /// A setting of the active speaker was changed while it plays or is paused, with
     /// [`super::Player::with_failure_lines`]: it takes effect at the next play (G1).
     AppliesAtNextPlay,

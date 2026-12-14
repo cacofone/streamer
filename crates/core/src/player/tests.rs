@@ -344,6 +344,33 @@ fn failing_start(fault: StartFault, lines: bool) -> Player {
 }
 
 #[test]
+fn a_station_removed_from_the_list_stays_current_while_it_plays_and_is_cleared_once_stopped() {
+    // A8
+    let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
+        .with_failure_lines()
+        .with_saved_station(Some(saved_rock(SavedState::Stopped)), false);
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    player.choose_renderer(0);
+    player.on_msg(status(TransportState::Stopped));
+    player.take_events();
+    assert_eq!(
+        player.picked_station().map(|s| s.name.as_str()),
+        Some("Rock")
+    );
+    // Rock is removed from the file while the speaker is stopped: it is no longer current
+    let removed = player.replace_stations(vec![station("Jazz")]);
+    assert_eq!(removed, [station("Rock").url]);
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::StationsRemoved { names }] if names == &["Rock".to_string()]
+    ));
+    player.tick();
+    assert!(player.picked_station().is_none());
+    // an unchanged list removes nothing
+    assert!(player.replace_stations(vec![station("Jazz")]).is_empty());
+}
+
+#[test]
 fn a_speaker_that_does_not_answer_when_loaded_is_marked_and_the_old_one_stays_active() {
     // B8
     let mut player = Player::new(vec![station("Jazz")], None).with_failure_lines();

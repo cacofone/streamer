@@ -202,6 +202,7 @@ async fn main() -> ExitCode {
             view: view_tx,
             stations: stations_tx,
         },
+        Some(args.playlist.clone()),
     ));
     let app = server::router(server::Shared {
         requests,

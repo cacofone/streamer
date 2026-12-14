@@ -285,6 +285,44 @@ impl Player {
             .is_some_and(|r| self.volume_locked.contains(&r.uuid) && !self.is_playing())
     }
 
+    /// The station list changed, because the playlist file was edited (A8): returns the addresses
+    /// of the stations that are gone for good. A station that is gone stays current while it
+    /// plays or is paused; once it is stopped it is cleared (see `tick`).
+    pub fn replace_stations(&mut self, stations: Vec<Station>) -> Vec<String> {
+        let removed: Vec<String> = self
+            .stations
+            .iter()
+            .filter(|old| !stations.iter().any(|s| s.url == old.url))
+            .map(|old| old.url.clone())
+            .collect();
+        let names: Vec<String> = self
+            .stations
+            .iter()
+            .filter(|old| removed.contains(&old.url))
+            .map(|old| old.name.clone())
+            .collect();
+        self.stations = stations;
+        self.down.retain(|url| !removed.contains(url));
+        if !names.is_empty() {
+            self.emit(Event::StationsRemoved { names });
+        }
+        removed
+    }
+
+    /// A station that is gone from the list and not playing or paused is no longer current (A8).
+    fn tick_gone_station(&mut self) {
+        if self.is_playing() || self.pause.is_some() || !matches!(self.playback, Playback::Idle) {
+            return;
+        }
+        let gone = |url: &str| !self.stations.iter().any(|s| s.url == url);
+        if self.picked.as_deref().is_some_and(gone) {
+            self.picked = None;
+        }
+        if self.last_started.as_deref().is_some_and(gone) {
+            self.last_started = None;
+        }
+    }
+
     /// The addresses of the stations that are marked *down*, in a stable order.
     pub fn down_urls(&self) -> Vec<String> {
         let mut urls: Vec<String> = self.down.iter().cloned().collect();
@@ -868,6 +906,7 @@ impl Player {
         }
         if self.failure_lines {
             self.tick_station_silent();
+            self.tick_gone_station();
         }
         if self.plays_in().is_some_and(|left| left.is_zero()) {
             self.flush_handover("timer");

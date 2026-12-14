@@ -46,6 +46,9 @@ pub(crate) struct View {
     pub notice: Option<Notice>,
     /// A station that the player made the current one by itself: the list scrolls to it.
     pub selected: Option<Cue>,
+    /// Stations that were removed from the list for good: the page clears its selection if it
+    /// is one of them (A8).
+    pub removed: Option<Removed>,
 }
 
 /// A renderer of the list.
@@ -168,6 +171,13 @@ pub(crate) struct Notice {
     pub to: Option<String>,
 }
 
+/// Stations that are gone from the list, once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct Removed {
+    pub id: u64,
+    pub urls: Vec<String>,
+}
+
 /// Something for the page to do once, such as scrolling to a station.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub(crate) struct Cue {
@@ -181,6 +191,7 @@ pub(crate) struct Cue {
 pub(crate) struct Extras {
     pub notice: Option<Notice>,
     pub selected: Option<Cue>,
+    pub removed: Option<Removed>,
     pub stations_rev: u64,
 }
 
@@ -265,6 +276,7 @@ impl View {
             host: machine_name(),
             notice: extras.notice.clone(),
             selected: extras.selected,
+            removed: extras.removed.clone(),
         }
     }
 }

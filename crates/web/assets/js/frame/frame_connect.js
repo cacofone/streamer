@@ -27,6 +27,14 @@ function draw(next) {
   } else {
     markPlaying();
   }
+  // a station that was removed from the list for good is no longer selected (A8)
+  if (view.removed && view.removed.id !== lastRemoved) {
+    lastRemoved = view.removed.id;
+    if (selectedUrl && view.removed.urls.includes(selectedUrl)) {
+      selectedUrl = null;
+      markPlaying();
+    }
+  }
   if (view.selected && view.selected.id !== lastCue) {
     lastCue = view.selected.id;
     // the player chose this station by itself: it is shown, whatever the search
