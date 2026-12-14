@@ -30,8 +30,8 @@ function drawSettings() {
   );
   byId("deck_settings_sheet__playback_note").textContent =
     renderer.playback === "direct"
-      ? "The speaker fetches the station itself, so this computer can be off. Won't play? Use Relay."
-      : "The stream goes through this computer as WAV, so any station plays and songs switch without a gap.";
+      ? "The speaker fetches the station itself, so Streamer need not keep running. Won't play? Use Relay."
+      : "The stream goes through Streamer as WAV, so any station plays and songs switch without a gap.";
   byId("deck_settings_sheet__quality_part").hidden = renderer.playback === "direct";
   // a format is two lines in its chip: the depth, and the rate under it
   const two = (f) => f.split(" / ");
