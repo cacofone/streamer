@@ -78,9 +78,9 @@ function drawPlayer() {
   // the word is the label of the bar beside it, and the bar is the buffer: it says "Buffer", whatever the speaker does.
   // Only the start (Loading, Resuming) is a word about the buffer, which is what fills then
   const aboutBuffer = kind === "loading" || kind === "resuming";
-  // a speaker that fetches the stream itself has no buffer here: the word is not shown
-  const direct = !!now.path && now.path.kind === "direct";
-  byId("deck_player__state").textContent = aboutBuffer ? word : direct ? "" : "Buffer";
+  byId("deck_player__state").textContent = aboutBuffer ? word : "Buffer";
+  // a speaker set to Direct fetches the stream itself: there is no buffer here, so nothing about one is shown
+  byId("deck_player__state").closest(".module_buffer_line").classList.toggle("is_direct", !!speaker && speaker.playback === "direct");
   byId("deck_player__state").className = `module_buffer_line__state${kind === "playing" || aboutBuffer ? ` is_${kind}` : ""}`;
   // on a phone the state has no row of its own: it is said under the title when it is not simply "playing"
   if (isPhone() && kind && kind !== "playing" && !now.next) {

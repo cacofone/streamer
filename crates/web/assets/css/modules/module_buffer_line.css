@@ -14,3 +14,6 @@
   .module_buffer_line .module_buffer_line__state, .module_buffer_line__value { display: none; }
   .module_buffer_line .part_bar { height: var(--sp-1); }
 }
+
+/* a speaker set to Direct has no buffer: the word, the bar and the value are not shown */
+.module_buffer_line.is_direct { display: none; }
