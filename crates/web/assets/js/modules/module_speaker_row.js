@@ -12,7 +12,6 @@ function speakerButton(renderer, className) {
           "span",
           { className: "module_speaker_row__names", title: renderer.model || "" },
           el("b", { textContent: renderer.name }),
-          ...(renderer.not_found ? [el("small", { textContent: "Not found" })] : []),
         ),
       ),
     );
