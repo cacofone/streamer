@@ -14,7 +14,6 @@
   --text: #f1e9e1;
   --muted: #a99d92;
   --accent: #e48a5c;
-  --accent-soft: #3a2619;
   --accent-ink: #17130f;
   /* the play buttons are the accent, so they are the same orange as the rest of the page in both themes,
      with the accent's own ink on them */
@@ -108,14 +107,13 @@
   --text: #2a2420;
   --muted: #6b625b;
   --accent: #b4532a;
-  --accent-soft: #f3e4da;
   --accent-ink: #ffffff;
   --warn: #8f6200;
   --bad: #b3372f;
 }
 
 @media (max-width: 760px) {
-  :root { --side: 0px; --player: 160px; --side-col: 92px; --gutter: var(--sp-3); --card-min: 140px; }
+  :root { --side: 0px; --player: 160px; --gutter: var(--sp-3); --card-min: 140px; }
 }
 
 @media (max-width: 1000px) {

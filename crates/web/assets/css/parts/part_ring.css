@@ -12,8 +12,7 @@
   mask: var(--ring-mask);
 }
 /* a buffer that is not known: a quarter of the ring goes round */
-.part_ring.is_spinning { animation: ring-spin var(--dur-ring-turn) linear infinite; }
-@keyframes ring-spin { to { transform: rotate(1turn); } }
+.part_ring.is_spinning { animation: spin var(--dur-ring-turn) linear infinite; }
 @media (prefers-reduced-motion: reduce) {
   .part_ring.is_spinning { animation: none; }
 }
