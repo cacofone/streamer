@@ -1,29 +1,23 @@
 .module_volume_meter { display: contents; }
-.module_volume_meter__hit { display: flex; align-items: center; height: var(--btn); }
-/* the volume: the speaker, minus, the bar, plus and the number, with round buttons that are always there */
+/* the volume: the speaker, minus, the bar and plus, with round buttons that are always there */
 .module_volume_meter .module_meter__label .util_muted { display: none; }
 .deck_player__meters #deck_player__volume_up { justify-self: end; }  /* the last button ends on the right edge of the page content, as the play buttons and the filter button do */
 .module_volume_meter .module_meter__label .part_button svg { width: var(--icon-lg); height: var(--icon-lg); }
-.module_volume_meter .module_meter__label, .module_volume_meter #deck_player__volume_down, .module_volume_meter .module_volume_meter__hit, .module_volume_meter #deck_player__volume_up, .module_volume_meter .module_meter__value { grid-row: 2; }
+.module_volume_meter .module_meter__label, .module_volume_meter #deck_player__volume_down, .module_volume_meter .part_bar, .module_volume_meter #deck_player__volume_up { grid-row: 2; }
 .module_volume_meter .module_meter__label { grid-column: 1; justify-content: flex-start; }
 .module_volume_meter #deck_player__volume_down { grid-column: 2; }
-.module_volume_meter .module_volume_meter__hit { grid-column: 3 / 5; }
+.module_volume_meter .part_bar { grid-column: 3 / 5; }
 .module_volume_meter #deck_player__volume_up { grid-column: 5; }
-/* the level is not written here: a pill says it for a moment when it changes */
-.module_volume_meter .module_meter__value { display: none; }
-.module_volume_meter__hit .part_bar { width: 100%; }
 /* the buffer bar above and the volume bar below are the same bar: same columns, same height */
-.module_volume_meter__bar .part_bar__fill { background: var(--text); }
-.module_volume_meter.is_muted .module_volume_meter__bar .part_bar__fill { background: var(--muted); }
-.module_volume_meter.is_muted .module_meter__value { text-decoration: line-through; }
+.module_volume_meter .part_bar__fill { background: var(--text); }
+.module_volume_meter.is_muted .module_volume_meter .part_bar__fill { background: var(--muted); }
 @media (max-width: 760px) {
-  /* mute at the left, the bar, then minus and plus under Stop and Pause; the number is not shown (the toast says it) */
+  /* mute at the left, the bar, then minus and plus under Stop and Pause */
   .module_volume_meter .module_meter__label { grid-column: 1; justify-self: center; }
-  .module_volume_meter .module_volume_meter__hit { grid-column: 2 / 4; }
-  .module_volume_meter .module_meter__value { display: none; }
+  .module_volume_meter .part_bar { grid-column: 2 / 4; }
   .module_volume_meter #deck_player__volume_down { grid-column: 4; justify-self: center; }
   .module_volume_meter #deck_player__volume_up { grid-column: 5; justify-self: center; }
 }
 
 /* a speaker that does not allow volume changes while it is stopped: greyed out, still pressable for the notice (V2) */
-.module_volume_meter.is_locked .module_meter__label, .module_volume_meter.is_locked .module_volume_meter__hit, .module_volume_meter.is_locked .module_meter__value, .module_volume_meter.is_locked .module_meter__actions { opacity: var(--alpha-disabled); }
+.module_volume_meter.is_locked .module_meter__label, .module_volume_meter.is_locked .part_bar, .module_volume_meter.is_locked .module_meter__actions { opacity: var(--alpha-disabled); }

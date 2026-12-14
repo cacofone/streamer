@@ -7,7 +7,6 @@
 .module_next_meter .part_bar { grid-row: 1; grid-column: 3 / 5; }
 /* the name and the seconds or percent are one label, ending at the bar */
 .module_next_meter .module_meter__value { flex: none; }
-.module_next_meter .module_meter__actions { display: contents; }
 .module_next_meter .part_bar .part_bar__fill { background: var(--accent); }
 @media (max-width: 760px) {
   .module_next_meter { display: none; }
