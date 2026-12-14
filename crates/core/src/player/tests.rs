@@ -430,6 +430,21 @@ fn a_speaker_that_a_search_misses_stays_in_the_list_and_is_marked_after_gone() {
 }
 
 #[test]
+fn a_speaker_that_was_lost_is_not_made_active_again_when_it_is_found() {
+    // K2: the only speaker went away and returns: it appears in the list, nothing activates it
+    let mut player = failing_start(StartFault::Speaker, true);
+    assert!(player.active_renderer().is_none());
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    assert!(!player.is_not_found("u1"));
+    assert!(player.active_renderer().is_none());
+    // loading it makes it active, and a later search keeps it so
+    player.choose_renderer(0);
+    assert!(player.active_renderer().is_some());
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    assert!(player.active_renderer().is_some());
+}
+
+#[test]
 fn a_speaker_failure_marks_the_speaker_not_found_and_searches_again() {
     // E3
     let player = failing_start(StartFault::Speaker, true);

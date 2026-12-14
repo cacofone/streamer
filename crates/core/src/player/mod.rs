@@ -201,6 +201,9 @@ pub struct Player {
     not_found: std::collections::HashSet<String>,
     /// When each speaker that the last scan did not find was first missed.
     missing_since: std::collections::HashMap<String, Instant>,
+    /// The speakers that were active and went away or failed: a search that finds one again does
+    /// not make it active by itself (K2); the user loads it.
+    lost: std::collections::HashSet<String>,
     limits: crate::limits::Limits,
     /// Why the state is Paused.
     pause: Option<PauseReason>,
@@ -251,6 +254,7 @@ impl Player {
             failure_lines: false,
             not_found: std::collections::HashSet::new(),
             missing_since: std::collections::HashMap::new(),
+            lost: std::collections::HashSet::new(),
             limits: crate::limits::Limits::default(),
             pause: None,
             kept: None,
@@ -271,6 +275,7 @@ impl Player {
     /// Marks the speaker that is active *Not found*, and has the search run again (E3, K1).
     pub(super) fn mark_active_not_found(&mut self) {
         if let Some(uuid) = self.active_renderer().map(|r| r.uuid.clone()) {
+            self.lost.insert(uuid.clone());
             self.not_found.insert(uuid);
             self.deferred.push(Command::Scan);
         }
@@ -740,6 +745,10 @@ impl Player {
         if index >= self.renderers.len() {
             return Vec::new();
         }
+        // the user loads a speaker: it may be found again without being lost (K2)
+        if let Some(renderer) = self.renderers.get(index) {
+            self.lost.remove(&renderer.uuid);
+        }
         if self.one_change_at_a_time && self.active != Some(index) && self.say_change_underway() {
             return Vec::new();
         }
@@ -934,10 +943,13 @@ impl Player {
 
     /// The renderer to use without asking: the one asked for by name, or the only one.
     fn choose_without_asking(&self) -> Option<usize> {
-        if let Some(hint) = &self.device_hint {
-            return self.renderers.iter().position(|r| r.matches(hint));
-        }
-        (self.renderers.len() == 1).then_some(0)
+        let index = if let Some(hint) = &self.device_hint {
+            self.renderers.iter().position(|r| r.matches(hint))
+        } else {
+            (self.renderers.len() == 1).then_some(0)
+        };
+        // a speaker that was active and went away is not made active again by itself (K2)
+        index.filter(|&i| !self.lost.contains(&self.renderers[i].uuid))
     }
 }
 
