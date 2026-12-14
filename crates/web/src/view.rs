@@ -295,7 +295,7 @@ fn paused_because(reason: &PauseReason) -> Option<String> {
         PauseReason::SomethingElse => "The speaker plays something else".to_string(),
         PauseReason::Refused(why) => format!("The speaker refuses it: {why}"),
         PauseReason::SpeakerFailed(why) => format!("The speaker failed: {why}"),
-        PauseReason::Gone => "The speaker is gone".to_string(),
+        PauseReason::Gone(name) => format!("{name} is gone"),
     })
 }
 
@@ -520,8 +520,8 @@ mod tests {
             Some("Stopped on the speaker")
         );
         assert_eq!(
-            paused_because(&PauseReason::Gone).as_deref(),
-            Some("The speaker is gone")
+            paused_because(&PauseReason::Gone("Kitchen".to_string())).as_deref(),
+            Some("Kitchen is gone")
         );
     }
 

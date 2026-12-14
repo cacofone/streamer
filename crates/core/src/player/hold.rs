@@ -24,8 +24,8 @@ pub enum PauseReason {
     Refused(String),
     /// The speaker did not answer when the stream was moved to it (E3, B4b).
     SpeakerFailed(String),
-    /// The speaker went away (K1).
-    Gone,
+    /// The speaker went away (K1): its name.
+    Gone(String),
 }
 
 /// Which side failed when a stream could not be moved.
@@ -288,11 +288,15 @@ impl Player {
             return;
         }
         self.read_failing_since = None;
+        let name = self
+            .active_renderer()
+            .map(|r| r.name.clone())
+            .unwrap_or_default();
         self.mark_active_not_found();
         if let Some(session) = self.session.take() {
             session.pause_feed();
             self.kept = Some(session.buffer());
-            self.enter_pause(PauseReason::Gone);
+            self.enter_pause(PauseReason::Gone(name));
         } else {
             // a direct speaker has no buffer: Stopped
             self.direct = false;

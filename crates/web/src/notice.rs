@@ -73,7 +73,7 @@ pub(crate) fn event_text(event: &Event) -> Option<String> {
             PauseReason::Refused(why) | PauseReason::SpeakerFailed(why) => {
                 format!("Paused: {why}")
             }
-            PauseReason::Gone => "Paused: the speaker is gone".to_string(),
+            PauseReason::Gone(name) => format!("{name} is gone"),
         },
         Event::HoldExpired => "Stopped: no speaker played for 10 minutes".to_string(),
         Event::DirectPaused => "Paused: this speaker plays live again on resume".to_string(),
