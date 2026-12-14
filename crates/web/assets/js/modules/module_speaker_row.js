@@ -52,11 +52,9 @@ function loadButton(renderer) {
   return button;
 }
 
-/** What is known of a speaker, shown when it is selected or active. */
+/** What is said of a speaker that is selected or active: only that it was not found; null when there is nothing to say. */
 function speakerDetails(renderer) {
-  return el(
-    "div",
-    { className: "module_speaker_details" },
-    el("span", { textContent: [renderer.not_found ? "Not found" : "", renderer.model, renderer.address].filter(Boolean).join(" \u00b7 ") }),
-  );
+  // the model and the address are not shown: the name and the settings are enough; only a missing speaker says so
+  if (!renderer.not_found) return null;
+  return el("div", { className: "module_speaker_details" }, el("span", { textContent: "Not found" }));
 }

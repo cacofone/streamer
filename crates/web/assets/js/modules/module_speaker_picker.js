@@ -13,7 +13,7 @@ function speakerPicker(renderers) {
       "li",
       { className: `${renderer.active ? "is_active" : ""}${selected ? " is_selected" : ""}`.trim() },
       el("div", { className: "module_speaker_head" }, speakerButton(renderer, "module_speaker_row"), loadButton(renderer)),
-      ...(open ? [speakerDetails(renderer), settingsRow(renderer)] : []),
+      ...(open ? [speakerDetails(renderer), settingsRow(renderer)].filter(Boolean) : []),
     );
   });
 }
