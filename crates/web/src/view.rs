@@ -296,6 +296,13 @@ fn now(player: &Player) -> Now {
         now.container = station.container.clone();
     }
     now.paused_because = player.pause_reason().and_then(paused_because);
+    // what the speaker plays instead is said (B7, K4)
+    if (player.pause_reason().is_none()
+        || matches!(player.pause_reason(), Some(PauseReason::SomethingElse)))
+        && let Some(what) = player.foreign_playing()
+    {
+        now.paused_because = Some(format!("The speaker plays something else: {what}"));
+    }
     // the station stopped sending while the user's pause holds its buffer (P2a)
     if matches!(player.pause_reason(), Some(PauseReason::User))
         && player

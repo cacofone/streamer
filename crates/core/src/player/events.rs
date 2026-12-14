@@ -154,6 +154,8 @@ pub enum Event {
         /// Its name.
         speaker: String,
     },
+    /// The computer was asleep while a station played through this program (E7).
+    Slept,
     /// Stations are gone from the list for good, because the playlist file was edited (A8).
     StationsRemoved {
         /// Their names.

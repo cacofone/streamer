@@ -126,6 +126,7 @@ pub(super) fn event_text(event: &Event) -> String {
         }
         Event::GoingOverNow { station } => format!("Going over to {station} now"),
         Event::HandoverUnderway => "Going over to the new station: wait a moment".to_string(),
+        Event::Slept => "The computer was asleep: the station was stopped".to_string(),
         Event::SpeakerGone { speaker } => format!("{speaker} is gone"),
         Event::StationsRemoved { names } => {
             format!("Removed from the station list: {}", names.join(", "))

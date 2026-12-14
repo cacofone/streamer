@@ -130,9 +130,11 @@ async fn main() -> ExitCode {
     let args = Args::parse();
     let stations = match playlist::load(&args.playlist) {
         Ok(stations) => stations,
+        // the list cannot be loaded: the server starts with an empty one and tries again when the
+        // file changes (S4)
         Err(error) => {
-            eprintln!("error: {error}");
-            return ExitCode::FAILURE;
+            eprintln!("warning: {error}; starting without stations");
+            Vec::new()
         }
     };
     match &args.log {

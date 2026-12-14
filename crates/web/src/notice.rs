@@ -77,6 +77,7 @@ pub(crate) fn event_text(event: &Event) -> Option<String> {
         },
         Event::HoldExpired => "Stopped: no speaker played for 10 minutes".to_string(),
         Event::DirectPaused => "Paused: this speaker plays live again on resume".to_string(),
+        Event::Slept => "The computer was asleep: the station was stopped".to_string(),
         Event::SpeakerGone { speaker } => format!("{speaker} is gone"),
         Event::StationsRemoved { names } => {
             format!("Removed from the station list: {}", names.join(", "))

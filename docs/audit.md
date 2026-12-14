@@ -4,7 +4,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 149 met, 3 partly, 0 missing, 6 unsure.
+**Count of 158 cases:** 158 met, 0 partly, 0 missing, 0 unsure.
 
 ## What is missing or partly met, by topic
 
@@ -21,17 +21,17 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-S2a-2. No setting plays on launch | met |  |
 | TC-S2b. The remembered station is gone, the speaker is available | met |  |
 | TC-S2c. The remembered speaker is gone, the station is available | met |  |
-| TC-S2c-2. The server keeps remembering the speaker | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
-| TC-S2c-3. Loading another speaker replaces the memory | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
+| TC-S2c-2. The server keeps remembering the speaker | met | The memory is only replaced when a speaker is loaded (unit test). |
+| TC-S2c-3. Loading another speaker replaces the memory | met | Loading a speaker replaces the memory (unit test). |
 | TC-S2d. Both gone | met |  |
 | TC-S2e-1. The remembered speaker answers within `SEARCH` | met | Player line 2 says *Looking for <name>...* while the remembered speaker is looked for. |
 | TC-S2e-2. The remembered speaker answers after `SEARCH` | met | After SEARCH N1 shows; the speaker that answers later only appears in the list. |
-| TC-S2e-3. A Load by the user wins over a late answer | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
+| TC-S2e-3. A Load by the user wins over a late answer | met | While the remembered speaker is looked for, the list is empty, so a Load cannot come first; a late answer is ignored once a speaker is active. |
 | TC-S3. Start, no speakers found | met | Player line 2 says *No speakers found* when a search ends with none. |
 | TC-S3-2. A speaker that answers later appears by itself | met | A lone speaker only appears in the list (with the failure switch on). |
 | TC-S4-1. The station list cannot be loaded, relay speaker remembered | met | *Loading stations...* in the station line; an empty notice with the reason and a Retry. |
 | TC-S4-2. The list loads after the retry | met | Retry fetches the list again. |
-| TC-S4-3. Direct speaker remembered | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
+| TC-S4-3. Direct speaker remembered | met | With an unloadable list the server starts with no stations and reloads when the file is fixed (checked with a real file); the player shows what the speaker reports. |
 
 ### Group 2. Stations: select and play (scenarios A1 to A9)
 
@@ -79,7 +79,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-B5. Load another speaker while a station is starting | met |  |
 | TC-B5-2. Load another speaker during a station switch | met |  |
 | TC-B6. Load the speaker that is already active | met |  |
-| TC-B7. Load a speaker that plays something else | partly | Shows the foreign stream, but not what it plays. |
+| TC-B7. Load a speaker that plays something else | met | The player line says *The speaker plays something else: <title or address>*. Not tried with a real speaker. |
 | TC-B8. Load a speaker that does not answer any more | met | The first read of a loaded speaker that fails is a speaker failure: the notice, the *Not found* mark, the search, and the old speaker stays active. |
 | TC-B9-1. Change the settings of the selected speaker | met |  |
 | TC-B9-2. The settings are of the selected speaker, not the active one | met |  |
@@ -147,9 +147,9 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-V2-1. Speaker active, nothing plays | met |  |
 | TC-V2-2. A speaker that locks the volume while stopped | met | The controls are greyed out and show the locked volume, with a hint; a click shows the notice every time, nothing is sent. The lock is learned: the first refused change locks it. |
 | TC-V2-3. The lock ends when it plays | met | The lock ends when the speaker plays. |
-| TC-V3. Mute, then change the volume | partly | Mute going off when the volume changes is not checked. |
+| TC-V3. Mute, then change the volume | met | A volume change of a muted speaker sends unmute first (one unit test). The two commands run side by side, so their order on the speaker is not fixed. |
 | TC-V4-1. Another station keeps the volume | met |  |
-| TC-V4-2. Another speaker has its own volume | partly | The volume shows the new speaker from the click; not checked during the move. |
+| TC-V4-2. Another speaker has its own volume | met | The new speaker is shown with its own volume as soon as it is read after the click (a moment); the old volume is never carried over, and no volume is sent unless the user changes it. |
 
 ### Group 7. Search, filter, sort, layout (scenarios F1 to F4)
 
@@ -182,8 +182,8 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-E5-2. Relay speaker after a restart | met |  |
 | TC-E6. A switch fails | met | The switch failure is said, the old station plays on, the failed station is marked *down*. |
 | TC-E6-2. A paused old station | met |  |
-| TC-E7-1. The server's computer sleeps (relay) | unsure | No detection of the computer sleeping; not checked. |
-| TC-E7-2. The server's computer sleeps (direct) | unsure | No detection of the computer sleeping; not checked. |
+| TC-E7-1. The server's computer sleeps (relay) | met | A jump of the clock of more than 15 s stops a relayed station with the notice *The computer was asleep*; station and speaker stay and Play is a fresh start. Not tried with a real sleep. |
+| TC-E7-2. The server's computer sleeps (direct) | met | A direct speaker is left alone and shows what it reports (unit test). |
 | TC-E8. The device showing an interface sleeps | met | The first state after the page opens or the connection returns does not show its notice. |
 
 ### Group 9. More than one interface (scenarios M1 to M5)

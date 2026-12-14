@@ -733,12 +733,25 @@ impl Player {
 
     /// Turns the volume up by one step.
     pub fn volume_up(&mut self) -> Vec<Command> {
-        self.with_renderer(|_| vec![Command::Volume(VOLUME_STEP)])
+        self.change_volume(VOLUME_STEP)
     }
 
     /// Turns the volume down by one step.
     pub fn volume_down(&mut self) -> Vec<Command> {
-        self.with_renderer(|_| vec![Command::Volume(-VOLUME_STEP)])
+        self.change_volume(-VOLUME_STEP)
+    }
+
+    /// A change of the volume: it un-mutes first (V3), with `with_failure_lines`.
+    fn change_volume(&mut self, step: i16) -> Vec<Command> {
+        let unmute = self.failure_lines && self.is_muted();
+        self.with_renderer(|_| {
+            let mut commands = Vec::new();
+            if unmute {
+                commands.push(Command::Mute(false));
+            }
+            commands.push(Command::Volume(step));
+            commands
+        })
     }
 
     /// Mutes the renderer, or unmutes it when it is muted.
@@ -896,6 +909,18 @@ impl Player {
             !std::mem::replace(&mut self.refresh_in_flight, true)
         });
         commands
+    }
+
+    /// The computer was asleep (E7). A station that went through this program is stopped, with the
+    /// speaker and the station kept: Play is a fresh start. A direct speaker plays on by itself
+    /// and shows what it reports.
+    pub fn woke_up(&mut self) -> Vec<Command> {
+        if !self.failure_lines || self.session.is_none() {
+            return Vec::new();
+        }
+        self.clear_hold();
+        self.emit(Event::Slept);
+        vec![Command::Stop]
     }
 
     /// Moves time on: a station whose hand-over time has come is shown as the one that plays.

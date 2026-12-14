@@ -361,6 +361,57 @@ fn a_direct_speaker_stopped_from_outside_is_stopped_with_station_and_speaker_kep
 }
 
 #[test]
+fn changing_the_volume_of_a_muted_speaker_unmutes_it() {
+    // V3
+    let mut player = Player::new(vec![station("Jazz")], None).with_failure_lines();
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    player.choose_renderer(0);
+    let mut muted = status(TransportState::Playing);
+    if let Msg::Status {
+        result: Ok(playing),
+        ..
+    } = &mut muted
+    {
+        playing.muted = Some(true);
+    }
+    player.on_msg(muted);
+    let commands = player.volume_up();
+    assert!(matches!(
+        commands.as_slice(),
+        [Command::Mute(false), Command::Volume(_)]
+    ));
+}
+
+#[test]
+fn the_remembered_speaker_is_kept_until_another_one_is_loaded() {
+    // S2c-2, S2c-3
+    let saved = SavedRenderer {
+        name: "Gone".to_string(),
+        uuid: "old".to_string(),
+        location: "http://127.0.0.1:1/".to_string(),
+    };
+    let mut player = Player::new(vec![station("Jazz")], None)
+        .with_failure_lines()
+        .with_saved_renderer(Some(saved.clone()));
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("New", "new")])));
+    // nothing was loaded: nothing replaces the memory
+    assert_eq!(player.renderer_to_save(), None);
+    player.choose_renderer(0);
+    let now = player
+        .renderer_to_save()
+        .expect("the loaded speaker is remembered");
+    assert_eq!(now.uuid, "new");
+}
+
+#[test]
+fn waking_up_without_a_session_changes_nothing() {
+    // E7-2: a direct speaker plays on by itself
+    let mut player = Player::new(vec![station("Jazz")], None).with_failure_lines();
+    assert!(player.woke_up().is_empty());
+    assert!(player.take_events().is_empty());
+}
+
+#[test]
 fn a_station_removed_from_the_list_stays_current_while_it_plays_and_is_cleared_once_stopped() {
     // A8
     let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)

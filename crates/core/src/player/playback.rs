@@ -327,6 +327,20 @@ impl Player {
 
     /// Whether what the renderer has loaded is not ours: another input (an optical one, say) or
     /// an address that is neither a station of the playlist nor the stream of this program.
+    /// What the active speaker plays when it is not a stream of this program (B7, K4): its
+    /// title, or else its address.
+    pub fn foreign_playing(&self) -> Option<String> {
+        let playing = self.playing.as_ref()?;
+        if !self.is_foreign(playing) {
+            return None;
+        }
+        playing
+            .title
+            .clone()
+            .filter(|t| !t.is_empty())
+            .or_else(|| playing.uri.clone())
+    }
+
     pub(super) fn is_foreign(&self, playing: &Playing) -> bool {
         let Some(uri) = playing.uri.as_deref().filter(|u| !u.is_empty()) else {
             return false;

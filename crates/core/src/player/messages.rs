@@ -443,6 +443,10 @@ impl Player {
     /// The saved renderer, found at its saved address, or why it was not.
     fn on_connected(&mut self, result: Result<Box<Renderer>, String>) -> Vec<Command> {
         match result {
+            // a late answer does not take the place of a speaker that is active meanwhile (S2e)
+            Ok(_) if self.active.is_some() && !matches!(self.search, Search::Connecting(_)) => {
+                Vec::new()
+            }
             Ok(renderer) => {
                 self.renderers = vec![*renderer];
                 self.active = Some(0);

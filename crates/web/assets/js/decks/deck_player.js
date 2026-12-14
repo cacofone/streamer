@@ -31,7 +31,9 @@ function drawPlayer() {
   // the speaker is always the line under the station; the song follows it, when the station tells one
   // no time: speakers report it differently (or not at all), and for a live station it only says how long ago it was
   // started. A stream that is stopped or paused says that instead (on a phone the state is added below, for every state)
-  const heldWord = now.phase === "state" && now.state && now.state !== "playing" && !isPhone() ? [now.state.charAt(0).toUpperCase() + now.state.slice(1), now.paused_because].filter(Boolean).join(": ") : "";
+  const foreignWord = now.phase === "state" && now.state === "playing" && now.paused_because ? now.paused_because : "";
+  const stateWord = now.phase === "state" && now.state && now.state !== "playing" && !isPhone() ? [now.state.charAt(0).toUpperCase() + now.state.slice(1), now.paused_because].filter(Boolean).join(": ") : "";
+  const heldWord = foreignWord || stateWord;
   let subText = [speaker ? speaker.name : "", trackLine || heldWord].filter(Boolean).join(" · ");
   // a missing speaker is asked for under the station, but not when the station is asked for as well; with no station the line is only the speaker
   // while the remembered speaker is looked for, and when none is found, the speaker line says so (S2e, S3)

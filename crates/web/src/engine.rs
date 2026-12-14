@@ -97,6 +97,7 @@ pub(crate) async fn run(
 ) {
     let mut seen = playlist.as_deref().and_then(modified);
     let mut ticks = 0u32;
+    let mut last_tick = std::time::SystemTime::now();
     let mut extras = Extras::default();
     let mut counter = 0u64;
     let mut pending = vec![player.first_command()];
@@ -150,6 +151,12 @@ pub(crate) async fn run(
             input = effects.next() => pending = effects.apply(&mut player, input),
             _ = clock.tick() => {
                 player.tick();
+                // the clock jumped: the computer was asleep (E7)
+                let now = std::time::SystemTime::now();
+                if now.duration_since(last_tick).is_ok_and(|gap| gap > ASLEEP_AFTER) {
+                    pending = player.woke_up();
+                }
+                last_tick = now;
                 // the playlist file is looked at every two seconds: a station that was removed
                 // from it is gone from the list (A8)
                 ticks += 1;
@@ -175,6 +182,9 @@ pub(crate) async fn run(
         }
     }
 }
+
+/// A gap between two ticks of the clock that is this long means the computer was asleep.
+const ASLEEP_AFTER: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// When the file was last written.
 fn modified(path: &std::path::Path) -> Option<std::time::SystemTime> {
