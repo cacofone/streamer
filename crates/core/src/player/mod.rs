@@ -919,6 +919,11 @@ impl Player {
             return Vec::new();
         }
         self.clear_hold();
+        self.session = None;
+        self.station_state = SavedState::Stopped;
+        if let Some(p) = self.playing.as_mut() {
+            p.state = crate::upnp::TransportState::Stopped;
+        }
         self.emit(Event::Slept);
         vec![Command::Stop]
     }

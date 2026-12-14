@@ -256,3 +256,28 @@ async fn a_speaker_stopped_on_the_speaker_is_paused_and_play_resumes_from_the_bu
     let commands = rig.player.pause_or_resume();
     assert_eq!(commands, [Command::ResumeBuffered]);
 }
+
+#[tokio::test]
+async fn waking_from_sleep_stops_a_relayed_station_and_play_starts_afresh() {
+    // E7-1
+    let (renderer, actions) = fake_renderer("http://127.0.0.1:1/stream.wav").await;
+    let mut rig = Rig::new(vec![renderer]).await;
+    rig.player =
+        std::mem::replace(&mut rig.player, Player::new(Vec::new(), None)).with_failure_lines();
+    rig.player.choose_renderer(0);
+    rig.playing().await;
+    let stops = did(&actions, "Stop");
+
+    let commands = rig.player.woke_up();
+    assert!(commands.contains(&Command::Stop), "{commands:?}");
+    rig.settle(commands, |_| true).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(did(&actions, "Stop") > stops, "the speaker is stopped");
+    assert!(rig.player.active_renderer().is_some(), "the speaker stays");
+    assert!(rig.player.pause_reason().is_none());
+    let commands = rig.player.pause_or_resume();
+    assert!(
+        matches!(commands.as_slice(), [Command::Play(_)]),
+        "{commands:?}"
+    );
+}
