@@ -63,6 +63,12 @@ impl Player {
         self.pause.as_ref()
     }
 
+    /// The address of the station that was started last: what a kept buffer is of, even when no
+    /// speaker is active any more.
+    pub fn last_started_url(&self) -> Option<&str> {
+        self.last_started.as_deref()
+    }
+
     /// The buffer that is kept while no speaker is fed from it.
     pub fn kept_buffer(&self) -> Option<Arc<Live>> {
         self.kept.clone()

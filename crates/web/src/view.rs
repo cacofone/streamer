@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 use streamer_core::formats::Quality;
-use streamer_core::player::{Incoming, PauseAction, Player, Search, SignalPath};
+use streamer_core::player::{Incoming, PauseAction, PauseReason, Player, Search, SignalPath};
 use streamer_core::playlist::Station;
 use streamer_core::stream::live::LiveStatus;
 use streamer_core::stream::pcm::OutputFormat;
@@ -103,6 +103,9 @@ pub(crate) struct Now {
     pub next: Option<Next>,
     /// What the pause button does: `pause` or `resume`.
     pub pause_action: &'static str,
+    /// Why the state is Paused, when it is not only the user's pause (R13): the line under the
+    /// station, such as `Stopped on the speaker`.
+    pub paused_because: Option<String>,
 }
 
 /// What is sent to the renderer.
@@ -261,7 +264,36 @@ fn now(player: &Player) -> Now {
         now.quality = Some(station.quality().format().to_string()).filter(|q| !q.is_empty());
         now.container = station.container.clone();
     }
+    now.paused_because = player.pause_reason().and_then(paused_because);
+    // paused with no speaker (the speaker is gone, K1, or failed, E3): the station and the buffer
+    // are kept, so the player shows them paused
+    if player.pause_reason().is_some()
+        && matches!(now.phase, "none" | "reading")
+        && let Some(station) = player
+            .last_started_url()
+            .and_then(|url| streamer_core::playlist::find_by_url(player.stations(), url))
+    {
+        now.phase = "state";
+        now.state = Some("paused".to_string());
+        now.pause_action = "resume";
+        now.title = Some(station.name.clone());
+        now.logo = station.logo.as_deref().map(local_logo);
+        now.quality = Some(station.quality().format().to_string()).filter(|q| !q.is_empty());
+        now.container = station.container.clone();
+    }
     now
+}
+
+/// The line that says why the stream is paused, when the user did not pause it.
+fn paused_because(reason: &PauseReason) -> Option<String> {
+    Some(match reason {
+        PauseReason::User => return None,
+        PauseReason::StoppedOnSpeaker => "Stopped on the speaker".to_string(),
+        PauseReason::SomethingElse => "The speaker plays something else".to_string(),
+        PauseReason::Refused(why) => format!("The speaker refuses it: {why}"),
+        PauseReason::SpeakerFailed(why) => format!("The speaker failed: {why}"),
+        PauseReason::Gone => "The speaker is gone".to_string(),
+    })
 }
 
 /// What the renderer says it plays.
@@ -475,6 +507,19 @@ mod tests {
         assert_eq!(view.now.phase, "none");
         assert_eq!(view.search, "scanning");
         assert!(view.renderers.is_empty());
+    }
+
+    #[test]
+    fn the_reason_of_a_pause_is_a_line_for_the_page_and_the_user_s_pause_has_none() {
+        assert_eq!(paused_because(&PauseReason::User), None);
+        assert_eq!(
+            paused_because(&PauseReason::StoppedOnSpeaker).as_deref(),
+            Some("Stopped on the speaker")
+        );
+        assert_eq!(
+            paused_because(&PauseReason::Gone).as_deref(),
+            Some("The speaker is gone")
+        );
     }
 
     #[test]

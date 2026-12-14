@@ -10,7 +10,9 @@ function drawPlayer() {
   const atRest = now.phase === "none" || (now.phase === "state" && (now.state === "stopped" || now.state === "idle"));
   byId("deck_player__stop").disabled = !hasRenderer || atRest;
   // with no station there is nothing to play or resume: "Select a station" is what the page asks for
-  byId("deck_player__pause").disabled = !hasRenderer || (!now.title && now.phase !== "reading");
+  // paused with no speaker (the speaker is gone): Play stays usable, and asks for a speaker
+  const pausedWithoutSpeaker = !hasRenderer && now.phase === "state" && now.state === "paused";
+  byId("deck_player__pause").disabled = (!hasRenderer && !pausedWithoutSpeaker) || (!now.title && now.phase !== "reading");
   // one change at a time: while a station starts or a switch is under way, Play/Pause is inactive and says why
   const changing = now.phase === "loading" ? now.title : now.next ? now.next.name : null;
   byId("deck_player__pause").classList.toggle("is_inactive", !!changing);
@@ -29,10 +31,10 @@ function drawPlayer() {
   // the speaker is always the line under the station; the song follows it, when the station tells one
   // no time: speakers report it differently (or not at all), and for a live station it only says how long ago it was
   // started. A stream that is stopped or paused says that instead (on a phone the state is added below, for every state)
-  const heldWord = now.phase === "state" && now.state && now.state !== "playing" && !isPhone() ? now.state.charAt(0).toUpperCase() + now.state.slice(1) : "";
+  const heldWord = now.phase === "state" && now.state && now.state !== "playing" && !isPhone() ? [now.state.charAt(0).toUpperCase() + now.state.slice(1), now.paused_because].filter(Boolean).join(": ") : "";
   let subText = [speaker ? speaker.name : "", trackLine || heldWord].filter(Boolean).join(" · ");
   // a missing speaker is asked for under the station, but not when the station is asked for as well; with no station the line is only the speaker
-  if (!speaker) subText = now.title ? "Select a speaker" : "";
+  if (!speaker) subText = now.title ? (pausedWithoutSpeaker ? `Paused${now.paused_because ? `: ${now.paused_because}` : ""} · Select a speaker` : "Select a speaker") : "";
   else if (!now.title) subText = speaker.name;
   let subPath = null;
   // the name of the computer when it is known (the address is what was typed to get here, and says little)
@@ -59,7 +61,7 @@ function drawPlayer() {
   byId("deck_player__state").className = `module_buffer_line__state${kind === "playing" || aboutBuffer ? ` is_${kind}` : ""}`;
   // on a phone the state has no row of its own: it is said under the title when it is not simply "playing"
   if (isPhone() && kind && kind !== "playing" && !now.next) {
-    const said = word.charAt(0).toUpperCase() + word.slice(1);
+    const said = word.charAt(0).toUpperCase() + word.slice(1) + (now.paused_because ? `: ${now.paused_because}` : "");
     const filling = (kind === "loading" || kind === "resuming") && now.buffer != null ? `${now.buffer}%` : "";
     subText = [said, filling, subText].filter(Boolean).join(" · ");
   }
