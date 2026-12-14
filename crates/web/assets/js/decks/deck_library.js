@@ -79,7 +79,6 @@ function markPlaying() {
     element.classList.toggle("is_down", down.includes(element.dataset.url));
   }
   markLoading();
-  drawStationDetails();
 }
 
 /** A click on the station icon of the player (A9): the list scrolls to the current station and selects it; when a
@@ -103,18 +102,4 @@ function showCurrentStation() {
     else if (++tries < 60) requestAnimationFrame(scroll);
   };
   scroll();
-}
-
-/** The details of the station that is selected in this interface (A1); nothing else changes. */
-function drawStationDetails() {
-  const box = byId("deck_library__details");
-  const station = selectedUrl ? stations.find((s) => s.url === selectedUrl) : null;
-  box.hidden = !station;
-  if (!station) return;
-  const facts = [station.container, station.format ? spaced(station.format) : "", station.kbps ? `${station.kbps} kbps` : "", station.songs === "yes" ? "shows songs" : "", view && view.down_urls.includes(station.url) ? "Station is down" : ""].filter(Boolean);
-  box.replaceChildren(
-    el("b", { textContent: station.name }),
-    el("span", { className: "util_muted", textContent: facts.join(" \u00b7 ") }),
-    el("button", { type: "button", className: "part_button_frost as_small", attrs: { "aria-label": "Close details" }, innerHTML: '<svg><use href="#icon_x"/></svg>', on: { click: () => { selectedUrl = null; markPlaying(); } } }),
-  );
 }

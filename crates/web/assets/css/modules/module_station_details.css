@@ -1,4 +1,0 @@
-/* the details of the station that is selected: one line above the list */
-.module_station_details { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md); background: var(--surface-2); box-shadow: inset 0 0 0 var(--hairline) var(--line); font-size: var(--fs-sm); }
-.module_station_details[hidden] { display: none; }
-.module_station_details span { flex: 1; min-width: 0; }
