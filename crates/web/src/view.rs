@@ -105,6 +105,9 @@ pub(crate) struct Now {
     pub next: Option<Next>,
     /// What the pause button does: `pause` or `resume`.
     pub pause_action: &'static str,
+    /// The station has stopped sending while it plays and is being reconnected (P8): the page
+    /// says *Reconnecting*.
+    pub reconnecting: bool,
     /// Why the state is Paused, when it is not only the user's pause (R13): the line under the
     /// station, such as `Stopped on the speaker`.
     pub paused_because: Option<String>,
@@ -309,6 +312,10 @@ fn now_of_renderer(player: &Player) -> Now {
         buffer: player.buffer().map(LiveStatus::percent),
         fullness: player.buffer().map(LiveStatus::fullness),
         next: player.incoming().map(|incoming| next(player, incoming)),
+        reconnecting: player.is_playing()
+            && player
+                .session()
+                .is_some_and(|session| session.status().silent_for.is_some()),
         volume: player.playing().and_then(|p| p.volume),
         muted: player.is_muted(),
         ..Now::default()

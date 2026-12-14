@@ -51,7 +51,8 @@ function drawPlayer() {
 
   let word = "";
   let kind = "";
-  if (now.phase === "loading") [word, kind] = ["Loading", "loading"];
+  if (now.phase === "loading") [word, kind] = ["Buffering", "loading"];
+  else if (now.reconnecting && now.phase === "state" && now.state === "playing") [word, kind] = ["Reconnecting", "loading"];
   else if (now.phase === "resuming") [word, kind] = ["Resuming", "resuming"];
   else if (now.phase === "state") [word, kind] = [now.state || "", now.state || ""];
   // the word is the label of the bar beside it, and the bar is the buffer: it says "Buffer", whatever the speaker does.

@@ -28,9 +28,19 @@ function wire() {
     filterTimer = setTimeout(() => loadStations(), 120);
   });
   byId("deck_head__search_input").addEventListener("keydown", (event) => {
-    // Enter plays the first station that the search found
+    // Enter selects the first station that the search found; a second Enter plays it (F2). The station that plays is
+    // left alone, and while a station starts or switches the press goes to the server, which answers with N3.
     if (event.key === "Enter" && stations.length) {
-      send(`/api/play/${stations[0].index}`);
+      const first = stations[0];
+      const changing = view && (view.now.phase === "loading" || view.now.next);
+      if (!changing && view && view.playing_url === first.url) return;
+      if (!changing && selectedUrl !== first.url) {
+        selectedUrl = first.url;
+        markPlaying();
+        document.querySelector(`.module_station_card[data-url="${CSS.escape(first.url)}"]`)?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      send(`/api/play/${first.index}`);
       byId("deck_head__search_input").blur();
     }
   });

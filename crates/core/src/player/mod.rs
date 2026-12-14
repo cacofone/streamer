@@ -945,6 +945,9 @@ impl Player {
     fn choose_without_asking(&self) -> Option<usize> {
         let index = if let Some(hint) = &self.device_hint {
             self.renderers.iter().position(|r| r.matches(hint))
+        } else if self.failure_lines {
+            // the server never decides for the user (R10): a lone speaker only appears in the list
+            None
         } else {
             (self.renderers.len() == 1).then_some(0)
         };

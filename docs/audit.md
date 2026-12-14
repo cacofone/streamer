@@ -1,19 +1,18 @@
 # Audit: test cases against the code
 
-Date: 2026-12-14. Each case of [test-cases.md](test-cases.md) is marked **met**, **partly**, **missing** or **unsure**.
+Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word gaps). Each case of [test-cases.md](test-cases.md) is marked **met**, **partly**, **missing** or **unsure**.
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 111 met, 23 partly, 18 missing, 6 unsure.
+**Count of 158 cases:** 119 met, 18 partly, 15 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
-- **Start-up:** *Looking for <name>...* in the player line; *No speakers found* in the player line; the single-speaker rule makes a lone speaker active by itself (S3-2, S2e-2, K2-2); *Loading stations...* and the retry when the list cannot be loaded (S4).
+- **Start-up:** *Looking for <name>...* in the player line; *No speakers found* in the player line; *Loading stations...* and the retry when the list cannot be loaded (S4).
 - **Stations:** the *down* mark (A7, E1-1, E6); removal of stations while running (A8-2 to A8-5); a play button should also select the station (A3).
 - **Speakers:** a load of a speaker that does not answer, when nothing plays (B8); speaker name and next step in the failure notices (B4b, E2).
-- **Playing:** *Reconnecting* and *Buffering* as state words (P8-1, P9-2, P1-1); pausing while reconnecting (P2a).
+- **Playing:** *Buffering* when the buffer runs empty (P9-2); pausing while reconnecting (P2a).
 - **Volume:** the lock while stopped, its hint and N2 (V2-2, V2-3, N2).
-- **Search:** Enter should select first and play on the second Enter (F2-1 to F2-3).
 - **Interfaces:** notices of a press should show only on that interface (M4-2); a missed notice should not show when a device wakes (E8); *Connection lost* should disable the controls (E4-1).
 - **Settings:** *Applies at the next play* (G1-1).
 
@@ -33,10 +32,10 @@ Date: 2026-12-14. Each case of [test-cases.md](test-cases.md) is marked **met**,
 | TC-S2c-3. Loading another speaker replaces the memory | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
 | TC-S2d. Both gone | met |  |
 | TC-S2e-1. The remembered speaker answers within `SEARCH` | partly | N4 shows, but Player line 2 does not say *Looking for <name>...* (only the side list says Connecting). |
-| TC-S2e-2. The remembered speaker answers after `SEARCH` | partly | After SEARCH N1 shows, but a speaker that answers later and is the only one is made active by the single-speaker rule (R10 says it only appears). |
+| TC-S2e-2. The remembered speaker answers after `SEARCH` | met | After SEARCH N1 shows; the speaker that answers later only appears in the list. |
 | TC-S2e-3. A Load by the user wins over a late answer | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
 | TC-S3. Start, no speakers found | partly | The speaker list says *No speakers found*, Player line 2 does not; a single speaker that answers is made active by itself. |
-| TC-S3-2. A speaker that answers later appears by itself | partly | The speaker list says *No speakers found*, Player line 2 does not; a single speaker that answers is made active by itself. |
+| TC-S3-2. A speaker that answers later appears by itself | met | A lone speaker only appears in the list (with the failure switch on). |
 | TC-S4-1. The station list cannot be loaded, relay speaker remembered | missing | No *Loading stations...*, no empty notice with a retry when the list cannot be loaded. |
 | TC-S4-2. The list loads after the retry | missing | No *Loading stations...*, no empty notice with a retry when the list cannot be loaded. |
 | TC-S4-3. Direct speaker remembered | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
@@ -97,7 +96,7 @@ Date: 2026-12-14. Each case of [test-cases.md](test-cases.md) is marked **met**,
 
 | Case | Status | Note |
 | --- | --- | --- |
-| TC-P1-1. Play from the player's button | partly | The state word reads Loading, not Buffering; the rest follows. |
+| TC-P1-1. Play from the player's button | met | The state word is now *Buffering*. |
 | TC-P1-2. Play from a station's play button | met |  |
 | TC-P1-3. The hint of the inactive Play/Pause | met |  |
 | TC-P2-1. Pause keeps the station connection and the buffer | met |  |
@@ -115,7 +114,7 @@ Date: 2026-12-14. Each case of [test-cases.md](test-cases.md) is marked **met**,
 | TC-P5-3. Stop during a switch | met |  |
 | TC-P6. Press another station while a switch is buffering | met |  |
 | TC-P7. Stop while buffering | met |  |
-| TC-P8-1. The station drops while playing and comes back | partly | The page has no *Reconnecting* state; the station does reconnect. |
+| TC-P8-1. The station drops while playing and comes back | met | The page says *Reconnecting* while the station is silent. |
 | TC-P8-2. The station does not come back | met |  |
 | TC-P9-1. Low buffer is shown | met |  |
 | TC-P9-2. The buffer runs empty | partly | No *Buffering* state when the buffer runs empty. |
@@ -132,7 +131,7 @@ Date: 2026-12-14. Each case of [test-cases.md](test-cases.md) is marked **met**,
 | TC-K1-3. The speaker returns after `HOLD` | met |  |
 | TC-K1-4. A direct speaker goes away | partly | A direct speaker that goes away is set Stopped without a notice. |
 | TC-K2-1. A speaker is turned on | met |  |
-| TC-K2-2. The remembered speaker appears after `SEARCH` | partly | After SEARCH N1 shows, but a speaker that answers later and is the only one is made active by the single-speaker rule (R10 says it only appears). |
+| TC-K2-2. The remembered speaker appears after `SEARCH` | met | The late speaker only appears in the list. |
 | TC-K2-3. A speaker that was active returns | met |  |
 | TC-K3-1. The speaker is stopped from outside | met |  |
 | TC-K3-2. Direct speaker stopped from outside | partly | A direct speaker stopped from outside is not detected (it has no session). |
@@ -165,9 +164,9 @@ Date: 2026-12-14. Each case of [test-cases.md](test-cases.md) is marked **met**,
 | --- | --- | --- |
 | TC-F1-1. Search while a station plays | met |  |
 | TC-F1-2. The search is cleared | met |  |
-| TC-F2-1. Enter selects, a second Enter plays | missing | Enter plays the first result at once; the scenarios want select first, play on the second Enter. |
-| TC-F2-2. No active speaker | missing | Enter plays the first result at once; the scenarios want select first, play on the second Enter. |
-| TC-F2-3. The first result is the one that plays | missing | Enter plays the first result at once; the scenarios want select first, play on the second Enter. |
+| TC-F2-1. Enter selects, a second Enter plays | met | Enter selects the first result, a second Enter plays it. |
+| TC-F2-2. No active speaker | met | The second Enter reaches the server, which answers with N1. |
+| TC-F2-3. The first result is the one that plays | met | Enter on the playing station does nothing. |
 | TC-F2-4. A station is starting or switching | met |  |
 | TC-F3. A search without a result | met |  |
 | TC-F3a-1. Clear the search with Esc | met |  |

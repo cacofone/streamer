@@ -399,6 +399,18 @@ fn without_failure_lines_a_failed_start_is_only_said_and_clears_nothing() {
 }
 
 #[test]
+fn with_failure_lines_a_lone_speaker_is_not_made_active_by_itself() {
+    // R10: it only appears in the list; without the switch the old rule stays
+    let mut player = Player::new(vec![station("Jazz")], None).with_failure_lines();
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    assert!(player.active_renderer().is_none());
+    assert_eq!(player.renderers().len(), 1);
+    let mut old = Player::new(vec![station("Jazz")], None);
+    old.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    assert!(old.active_renderer().is_some());
+}
+
+#[test]
 fn a_speaker_that_a_search_misses_stays_in_the_list_and_is_marked_after_gone() {
     // K7: not removed at once; marked once it has been missing for GONE
     let limits = crate::limits::Limits {
