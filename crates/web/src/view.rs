@@ -163,6 +163,9 @@ pub(crate) struct Notice {
     pub error: bool,
     /// Whether the page shows what it says somewhere else already.
     pub echo: bool,
+    /// The interface that pressed, for a notice about a press: only that one shows it. A failure
+    /// is for every interface (`None`).
+    pub to: Option<String>,
 }
 
 /// Something for the page to do once, such as scrolling to a station.

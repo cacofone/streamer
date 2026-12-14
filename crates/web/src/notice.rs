@@ -146,6 +146,24 @@ pub(crate) fn is_echo(event: &Event) -> bool {
     )
 }
 
+/// Whether the event is the answer to a press of one interface (N1 to N4, N6): only that
+/// interface shows it. A failure changes the shared state, and every interface shows it (M4).
+pub(crate) fn is_press(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::NoRendererSelected
+            | Event::StillLookingFor { .. }
+            | Event::StillSearching
+            | Event::ChangeUnderway { .. }
+            | Event::GoingOverNow { .. }
+            | Event::HandoverUnderway
+            | Event::Already { .. }
+            | Event::AlreadyResuming
+            | Event::VolumeLocked { .. }
+            | Event::CheckRunning
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,6 +202,20 @@ mod tests {
             .as_deref(),
             Some("Still looking for Kitchen")
         );
+    }
+
+    #[test]
+    fn a_notice_about_a_press_is_for_one_interface_and_a_failure_for_all() {
+        // M4
+        assert!(is_press(&Event::NoRendererSelected));
+        assert!(is_press(&Event::ChangeUnderway {
+            station: "Jazz".to_string()
+        }));
+        assert!(!is_press(&Event::StationFailed {
+            station: "Jazz".to_string(),
+            error: "down".to_string()
+        }));
+        assert!(!is_press(&Event::PausedBecause(PauseReason::User)));
     }
 
     #[test]

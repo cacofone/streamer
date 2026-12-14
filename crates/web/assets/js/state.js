@@ -70,9 +70,12 @@ const savedLayout = localStorage.getItem("layout");
 let layout = savedLayout === "grid" ? "grid" : "list";
 
 /** Sends a request to the player. The header tells the server it comes from this page. */
+/** Names this interface to the server, so that a notice about a press comes back to this page only (M4). */
+const clientId = crypto.randomUUID ? crypto.randomUUID() : String(Math.random());
+
 async function send(path) {
   try {
-    await fetch(path, { method: "POST", headers: { "x-streamer": "1" } });
+    await fetch(path, { method: "POST", headers: { "x-streamer": "1", "x-client": clientId } });
   } catch (error) {
     showNotice({ id: -1, text: `The server cannot be reached: ${error}`, error: true });
   }

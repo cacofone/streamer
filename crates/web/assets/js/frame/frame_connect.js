@@ -15,7 +15,8 @@ function draw(next) {
   drawPlayer();
   if (view.notice && view.notice.id !== lastNotice) {
     lastNotice = view.notice.id;
-    showNotice(view.notice);
+    // a notice about a press is for the interface that pressed; a failure is for all (M4)
+    if (!view.notice.to || view.notice.to === clientId) showNotice(view.notice);
   }
   byId("deck_side__check_progress").textContent = view.checking ? `${view.checking[0]}/${view.checking[1]}` : "";
   byId("deck_side__check_all").disabled = !!view.checking;

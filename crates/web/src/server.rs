@@ -44,6 +44,21 @@ const MANIFEST: &str = include_str!("../assets/site.webmanifest");
 /// page can control the player.
 pub(crate) const REQUEST_HEADER: &str = "x-streamer";
 
+/// The header that names the interface (the page) that made a request.
+const CLIENT_HEADER: &str = "x-client";
+
+/// The interface that made the request that was handed to the player last: a notice about a press
+/// (N1 to N4, N6) is for that interface only (M4).
+static LAST_PRESS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The interface of the last request.
+pub(crate) fn last_press() -> Option<String> {
+    LAST_PRESS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
 /// What the handlers share.
 #[derive(Clone)]
 pub(crate) struct Shared {
@@ -327,6 +342,12 @@ async fn send(shared: Shared, headers: HeaderMap, request: Request) -> StatusCod
     if !headers.contains_key(REQUEST_HEADER) {
         return StatusCode::FORBIDDEN;
     }
+    *LAST_PRESS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = headers
+        .get(CLIENT_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
     match shared.requests.send(request).await {
         Ok(()) => StatusCode::ACCEPTED,
         Err(_) => StatusCode::SERVICE_UNAVAILABLE,

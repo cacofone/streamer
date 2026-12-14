@@ -4,7 +4,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 127 met, 16 partly, 9 missing, 6 unsure.
+**Count of 158 cases:** 128 met, 16 partly, 8 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
@@ -12,7 +12,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 - **Stations:** removal of stations while running (A8-2 to A8-5); a play button should also select the station (A3).
 - **Speakers:** a load of a speaker that does not answer, when nothing plays (B8); speaker name and next step in the failure notices (B4b, E2).
 - **Playing:** *Buffering* when the buffer runs empty (P9-2); pausing while reconnecting (P2a).
-- **Interfaces:** notices of a press should show only on that interface (M4-2); a missed notice should not show when a device wakes (E8); *Connection lost* should disable the controls (E4-1).
+- **Interfaces:** a missed notice should not show when a device wakes (E8); *Connection lost* should disable the controls (E4-1).
 - **Settings:** *Applies at the next play* (G1-1).
 
 ## Every case
@@ -202,7 +202,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-M2. Two presses at the same moment | met |  |
 | TC-M3. Close an interface | met |  |
 | TC-M4-1. A failure is shared | met |  |
-| TC-M4-2. A notice about a press is not | missing | Notices are in the shared view: every interface shows a notice caused by a press on one (the page hides the echo only). |
+| TC-M4-2. A notice about a press is not | met | A notice about a press carries the interface that pressed; only that page shows it. A failure has no target and shows everywhere. |
 | TC-M5. The same speaker's settings | met |  |
 
 ### Group 10. Speaker settings (scenarios G1, G2)

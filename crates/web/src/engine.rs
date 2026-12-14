@@ -8,7 +8,7 @@ use streamer_core::player::{Command, Effects, Event, Player};
 use streamer_core::stream::pcm::OutputFormat;
 use tokio::sync::{mpsc, watch};
 
-use crate::notice::{event_text, is_echo};
+use crate::notice::{event_text, is_echo, is_press};
 use crate::view::{Cue, Extras, Notice, View};
 
 /// How often time moves on for the player (a station whose hand-over time has come) and the
@@ -122,6 +122,11 @@ pub(crate) async fn run(
                     text,
                     error: event.is_problem(),
                     echo: is_echo(&event),
+                    to: if is_press(&event) {
+                        crate::server::last_press()
+                    } else {
+                        None
+                    },
                 });
             }
         }
