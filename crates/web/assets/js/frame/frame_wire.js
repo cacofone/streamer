@@ -7,7 +7,6 @@ function wire() {
   holdToRepeat(byId("deck_player__volume_down"), "/api/volume/down");
   dragVolume(byId("deck_player__volume_hit"));
   byId("deck_player__mute").addEventListener("click", () => send("/api/mute"));
-  byId("deck_player__cancel").addEventListener("click", () => send("/api/cancel"));
   byId("deck_side__check_all").addEventListener("click", () => send("/api/check"));
   byId("deck_head__hero_play").addEventListener("click", () => featured && send(`/api/play/${featured.index}`));
   byId("deck_side__refresh_speakers").addEventListener("click", () => send("/api/renderers/search"));
@@ -55,7 +54,6 @@ function onKey(event) {
     if (!byId("deck_settings_sheet").hidden) return closeSettings();
     if (!byId("deck_filter_sheet").hidden) return closeSheet();
     if (byId("deck_side").classList.contains("is_open")) return closeSide();
-    if (view && view.now.can_cancel) return send("/api/cancel");
     if (byId("deck_head__search_input").value) {
       byId("deck_head__search_input").value = "";
       loadStations();

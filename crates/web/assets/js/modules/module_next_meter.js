@@ -8,9 +8,8 @@ function drawNext(now) {
   const counting = next.plays_in != null;
   byId("deck_player__next_name").textContent = next.name;
   bar(byId("deck_player__next_fill"), counting ? 100 : next.buffer, null);
-  // one chip for both: the buffer filling, then the seconds until it is heard. The cancel
-  // button keeps its place, dimmed, when it cannot be used, so nothing around it changes size.
+  // one chip for both: the buffer filling, then the seconds until it is heard. Stop is the way
+  // out of a switch (one change at a time).
   byId("deck_player__next_number").textContent = String(counting ? next.plays_in : next.buffer);
   byId("deck_player__next_unit").textContent = counting ? "s" : "%";
-  byId("deck_player__cancel").disabled = !now.can_cancel;
 }

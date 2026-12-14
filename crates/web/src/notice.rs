@@ -18,9 +18,8 @@ pub(crate) fn event_text(event: &Event) -> Option<String> {
         Event::ChooseRenderer => "Several renderers were found: choose one".to_string(),
         Event::NoRenderers => "No renderers found: search again".to_string(),
         Event::StillSearching => "Still searching for renderers...".to_string(),
-        Event::NoRendererSelected => {
-            "No renderer selected: choose one, or search again".to_string()
-        }
+        Event::StillLookingFor { name } => format!("Still looking for {name}"),
+        Event::NoRendererSelected => "Please select a speaker to play the station".to_string(),
         Event::SearchFailed(error) => format!("Search failed: {error}"),
         Event::SavedRendererMissing { name } => {
             format!("{name} was not at its saved address: searching...")
@@ -94,6 +93,7 @@ pub(crate) fn event_text(event: &Event) -> Option<String> {
         }
         Event::GoingOverNow { station } => format!("Going over to {station} now"),
         Event::HandoverUnderway => "Going over to the new station: wait a moment".to_string(),
+        Event::ChangeUnderway { station } => format!("Please wait, {station} is starting"),
         Event::AlreadyResuming => "Already resuming".to_string(),
         Event::SaveFailed { what, error } => match what {
             SaveTarget::Renderer => format!("Could not save the renderer: {error}"),
@@ -143,6 +143,22 @@ mod tests {
             station: "Jazz".to_string(),
         });
         assert_eq!(text.as_deref(), Some("Playing Jazz"));
+    }
+
+    #[test]
+    fn a_play_without_a_speaker_says_what_the_scenario_says() {
+        // N1 and N4
+        assert_eq!(
+            event_text(&Event::NoRendererSelected).as_deref(),
+            Some("Please select a speaker to play the station")
+        );
+        assert_eq!(
+            event_text(&Event::StillLookingFor {
+                name: "Kitchen".to_string()
+            })
+            .as_deref(),
+            Some("Still looking for Kitchen")
+        );
     }
 
     #[test]

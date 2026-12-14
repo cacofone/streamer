@@ -63,9 +63,26 @@ function drawStations() {
 function markPlaying() {
   const url = view ? view.playing_url : null;
   const picked = view ? view.picked_url : null;
+  const selected = selectedUrl;
   for (const element of byId("deck_library__grid").children) {
     element.classList.toggle("is_playing", !!url && element.dataset.url === url);
     element.classList.toggle("is_picked", !!picked && element.dataset.url === picked);
+    element.classList.toggle("is_selected", !!selected && element.dataset.url === selected);
   }
   markLoading();
+  drawStationDetails();
+}
+
+/** The details of the station that is selected in this interface (A1); nothing else changes. */
+function drawStationDetails() {
+  const box = byId("deck_library__details");
+  const station = selectedUrl ? stations.find((s) => s.url === selectedUrl) : null;
+  box.hidden = !station;
+  if (!station) return;
+  const facts = [station.container, station.format ? spaced(station.format) : "", station.kbps ? `${station.kbps} kbps` : "", station.songs === "yes" ? "shows songs" : ""].filter(Boolean);
+  box.replaceChildren(
+    el("b", { textContent: station.name }),
+    el("span", { className: "util_muted", textContent: facts.join(" \u00b7 ") }),
+    el("button", { type: "button", className: "part_button_frost as_small", attrs: { "aria-label": "Close details" }, innerHTML: '<svg><use href="#icon_x"/></svg>', on: { click: () => { selectedUrl = null; markPlaying(); } } }),
+  );
 }

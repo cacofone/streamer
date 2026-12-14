@@ -103,8 +103,6 @@ pub(crate) struct Now {
     pub next: Option<Next>,
     /// What the pause button does: `pause` or `resume`.
     pub pause_action: &'static str,
-    /// Whether the station that loads behind the one that plays can be given up.
-    pub can_cancel: bool,
 }
 
 /// What is sent to the renderer.
@@ -273,7 +271,6 @@ fn now_of_renderer(player: &Player) -> Now {
             PauseAction::Pause => "pause",
             PauseAction::Resume => "resume",
         },
-        can_cancel: player.is_tuning(),
         buffer: player.buffer().map(LiveStatus::percent),
         fullness: player.buffer().map(LiveStatus::fullness),
         next: player.incoming().map(|incoming| next(player, incoming)),

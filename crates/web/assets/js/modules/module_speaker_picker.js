@@ -6,12 +6,14 @@ function sortedByName(renderers) {
 }
 
 function speakerPicker(renderers) {
-  return sortedByName(renderers).map((renderer) =>
-    el(
+  return sortedByName(renderers).map((renderer) => {
+    const selected = selectedSpeaker === renderer.name;
+    const open = renderer.active || selected;
+    return el(
       "li",
-      { className: renderer.active ? "is_active" : "" },
-      speakerButton(renderer, "module_speaker_row"),
-      ...(renderer.active ? [settingsRow(renderer)] : []),
-    ),
-  );
+      { className: `${renderer.active ? "is_active" : ""}${selected ? " is_selected" : ""}`.trim() },
+      el("div", { className: "module_speaker_head" }, speakerButton(renderer, "module_speaker_row"), loadButton(renderer)),
+      ...(open ? [speakerDetails(renderer), settingsRow(renderer)] : []),
+    );
+  });
 }

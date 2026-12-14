@@ -41,8 +41,9 @@ function card(station) {
     if (event.target.closest(".module_station_card__play, .module_station_row__play")) {
       send(`/api/play/${station.index}`);
     } else {
-      // a click on the card picks the station: the player shows it, and its play button starts it
-      send(`/api/pick/${station.index}`);
+      // a click on the card only selects the station, in this interface: the player does not change (A1)
+      selectedUrl = station.url;
+      markPlaying();
     }
   });
   return article;

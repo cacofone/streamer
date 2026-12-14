@@ -175,6 +175,9 @@ pub struct Player {
     station_state: SavedState,
     /// What each renderer is found to take: the best format, and whether it plays `https`.
     format_caps: FormatCaps,
+    /// One change at a time (R14): while a station starts or a switch is under way, no other
+    /// station is started and no other speaker is chosen. Off, the newest ask wins.
+    one_change_at_a_time: bool,
 }
 
 impl Player {
@@ -205,7 +208,15 @@ impl Player {
             picked: None,
             station_state: SavedState::Playing,
             format_caps: FormatCaps::new(),
+            one_change_at_a_time: false,
         }
+    }
+
+    /// Turns on one change at a time (R14): while a station starts or a switch is under way, a
+    /// press on another station or speaker only says so, and pause is inactive.
+    pub fn with_one_change_at_a_time(mut self) -> Player {
+        self.one_change_at_a_time = true;
+        self
     }
 
     /// Tells the player where the configuration file is: what is learned about the renderer and
@@ -294,6 +305,10 @@ impl Player {
     pub fn with_saved_station(mut self, saved: Option<SavedStation>, start: bool) -> Player {
         if start {
             self.autostart = saved.as_ref().map(|s| (s.url.clone(), s.state));
+        } else if let Some(saved) = &saved {
+            // nothing is started, but the station is shown as the current one, stopped: Play
+            // starts it (S2a); a station that is no longer in the playlist is not shown (S2b)
+            self.picked = Some(saved.url.clone());
         }
         self.saved_station = saved;
         self
@@ -411,9 +426,10 @@ impl Player {
         // the station that is already playing (or starting, or being resumed) is not started
         // again: the user is told, and nothing happens
         if let Some(state) = self.already(&station) {
-            // the station that loads behind the one that plays: a second ask does not wait for
-            // its buffer to fill
-            if state == Already::Starting
+            // without one change at a time, the station that loads behind the one that plays: a
+            // second ask does not wait for its buffer to fill
+            if !self.one_change_at_a_time
+                && state == Already::Starting
                 && let Playback::Switching(Switch {
                     incoming,
                     handover: None,
@@ -433,12 +449,36 @@ impl Player {
             });
             return Vec::new();
         }
-        if self.plays_in().is_some() {
+        if self.one_change_at_a_time {
+            // one change at a time: while a station starts or a switch is under way, no other
+            // station is started
+            if self.say_change_underway() {
+                return Vec::new();
+            }
+        } else if self.plays_in().is_some() {
             // the stream has gone over already: the old station is only played out
             self.emit(Event::HandoverUnderway);
             return Vec::new();
         }
         vec![self.start(station)]
+    }
+
+    /// The name of the station that is starting or switched to, while that is under way.
+    fn change_underway(&self) -> Option<String> {
+        match &self.playback {
+            Playback::Starting { name, .. } => Some(name.clone()),
+            Playback::Switching(switch) => Some(switch.incoming.name.clone()),
+            _ => None,
+        }
+    }
+
+    /// Tells that a change is under way, when it is: returns whether it was.
+    fn say_change_underway(&mut self) -> bool {
+        let Some(station) = self.change_underway() else {
+            return false;
+        };
+        self.emit(Event::ChangeUnderway { station });
+        true
     }
 
     /// Pauses what plays and resumes what is paused. A station that was left paused when the
@@ -465,6 +505,8 @@ impl Player {
         match self.playback {
             // nothing to pause or resume yet
             Playback::Starting { .. } => return Vec::new(),
+            // not while a switch is under way (R14)
+            Playback::Switching(_) if self.one_change_at_a_time => return Vec::new(),
             Playback::Resuming => {
                 // a second resume would start the stream again while it is starting again
                 self.emit(Event::AlreadyResuming);
@@ -609,6 +651,9 @@ impl Player {
         if index >= self.renderers.len() {
             return Vec::new();
         }
+        if self.one_change_at_a_time && self.active != Some(index) && self.say_change_underway() {
+            return Vec::new();
+        }
         if self.active != Some(index) {
             self.active = Some(index);
             self.playing = None;
@@ -628,11 +673,13 @@ impl Player {
         commands: impl FnOnce(&mut Player) -> Vec<Command>,
     ) -> Vec<Command> {
         if self.active_renderer().is_none() {
-            self.emit(if self.search == Search::Idle {
-                Event::NoRendererSelected
-            } else {
-                Event::StillSearching
-            });
+            let event = match &self.search {
+                Search::Idle => Event::NoRendererSelected,
+                // the speaker that was used last is still being looked for
+                Search::Connecting(name) => Event::StillLookingFor { name: name.clone() },
+                _ => Event::StillSearching,
+            };
+            self.emit(event);
             return Vec::new();
         }
         commands(self)

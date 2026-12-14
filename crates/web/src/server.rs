@@ -102,13 +102,11 @@ pub(crate) fn router(shared: Shared) -> Router {
         .route("/api/featured", get(featured))
         .route("/api/types", get(types))
         .route("/api/play/{index}", post(play))
-        .route("/api/pick/{index}", post(pick))
         .route("/api/pause", simple(Request::PauseOrResume))
         .route("/api/stop", simple(Request::Stop))
         .route("/api/volume/up", simple(Request::VolumeUp))
         .route("/api/volume/down", simple(Request::VolumeDown))
         .route("/api/mute", simple(Request::ToggleMute))
-        .route("/api/cancel", simple(Request::CancelSwitch))
         .route("/api/check", simple(Request::CheckAll))
         .route("/api/check/{index}", post(check))
         .route("/api/renderers/search", simple(Request::SearchAgain))
@@ -269,14 +267,6 @@ async fn play(
     Path(index): Path<usize>,
 ) -> StatusCode {
     send(shared, headers, Request::Play(index)).await
-}
-
-async fn pick(
-    State(shared): State<Shared>,
-    headers: HeaderMap,
-    Path(index): Path<usize>,
-) -> StatusCode {
-    send(shared, headers, Request::Pick(index)).await
 }
 
 async fn check(

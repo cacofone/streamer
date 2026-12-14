@@ -240,6 +240,93 @@ fn a_stream_of_an_earlier_run_does_not_stop_the_saved_station_from_starting() {
 }
 
 #[test]
+fn a_restart_without_autostart_shows_the_saved_station_and_starts_nothing() {
+    // S2a: the saved station is the current one, stopped; whatever it was doing, nothing plays
+    for state in [SavedState::Playing, SavedState::Paused, SavedState::Stopped] {
+        let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
+            .with_saved_station(Some(saved_rock(state)), false);
+        let commands = player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+        assert!(
+            !commands
+                .iter()
+                .any(|c| matches!(c, Command::Play(_) | Command::AutoPlay(_))),
+            "{state:?}: {commands:?}"
+        );
+        assert_eq!(
+            player.picked_station().map(|s| s.name.as_str()),
+            Some("Rock"),
+            "{state:?}"
+        );
+    }
+}
+
+#[test]
+fn a_saved_station_that_is_gone_from_the_playlist_is_not_shown() {
+    // S2b: the station line stays empty
+    let player = Player::new(vec![station("Jazz")], None)
+        .with_saved_station(Some(saved_rock(SavedState::Stopped)), false);
+    assert!(player.picked_station().is_none());
+}
+
+#[test]
+fn a_play_while_the_saved_speaker_is_still_looked_for_says_so() {
+    // N4: the speaker that was used last is waited for at its saved address
+    let saved = SavedRenderer {
+        name: "Kitchen".to_string(),
+        uuid: "u9".to_string(),
+        location: "http://192.0.2.9:1400/desc.xml".to_string(),
+    };
+    let mut player = Player::new(vec![station("Jazz")], None).with_saved_renderer(Some(saved));
+    assert!(player.play_index(0).is_empty());
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::StillLookingFor { name }] if name == "Kitchen"
+    ));
+}
+
+#[test]
+fn with_one_change_at_a_time_another_station_waits_while_one_starts() {
+    // R14, N3: a station is starting; another one is only told to wait
+    let mut player =
+        Player::new(vec![station("Jazz"), station("Rock")], None).with_one_change_at_a_time();
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    player.take_events();
+    assert_eq!(player.play_index(0), [Command::Play(station("Jazz"))]);
+    player.take_events();
+    assert!(player.play_index(1).is_empty());
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::ChangeUnderway { station }] if station == "Jazz"
+    ));
+}
+
+#[test]
+fn with_one_change_at_a_time_another_speaker_waits_while_one_starts() {
+    let mut player = Player::new(vec![station("Jazz")], None).with_one_change_at_a_time();
+    player.on_msg(Msg::Scanned(Ok(vec![
+        renderer("Speaker", "u1"),
+        renderer("Other", "u2"),
+    ])));
+    player.choose_renderer(0);
+    player.play_index(0);
+    player.take_events();
+    assert!(player.choose_renderer(1).is_empty());
+    assert_eq!(player.active(), Some(0));
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::ChangeUnderway { .. }]
+    ));
+}
+
+#[test]
+fn without_one_change_at_a_time_the_newest_start_wins() {
+    let mut player = Player::new(vec![station("Jazz"), station("Rock")], None);
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    player.play_index(0);
+    assert_eq!(player.play_index(1), [Command::Play(station("Rock"))]);
+}
+
+#[test]
 fn after_a_restart_play_starts_the_saved_station_instead_of_resuming_a_stream_that_is_gone() {
     let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(saved_rock(SavedState::Playing)), false);

@@ -9,7 +9,7 @@
 }
 /* hover gives a card the soft background, with no outline; the station that plays has the same
    background and also an outline that is a little lighter (dark theme) or darker (light theme) */
-.module_station_card.is_playing, .module_station_card.is_picked { background: var(--surface); border-color: color-mix(in srgb, var(--surface) var(--tone-7), var(--text)); }
+.module_station_card.is_playing, .module_station_card.is_picked, .module_station_card.is_selected { background: var(--surface); border-color: color-mix(in srgb, var(--surface) var(--tone-7), var(--text)); }
 /* the play button is an orange button (part_button_orange.css); here it sits on the logo and shows when the card is pointed at */
 .module_station_card .module_station_card__play {
   position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: var(--z-raised);
@@ -17,11 +17,11 @@
   box-shadow: var(--shadow-float);
   opacity: 0; transition: opacity var(--fade) ease, background-color var(--fade) ease;
 }
-.module_station_card.is_picked .module_station_card__play { opacity: 1; }
+.module_station_card.is_picked .module_station_card__play, .module_station_card.is_selected .module_station_card__play { opacity: 1; }
 @media (hover: hover) {
   .module_station_card:hover .module_station_card__play, .module_station_card:focus-within .module_station_card__play { opacity: 1; }
 }
-.module_station_card.is_picked .part_art::after, .module_station_card.is_playing .part_art::after { opacity: 1; }
+.module_station_card.is_picked .part_art::after, .module_station_card.is_selected .part_art::after, .module_station_card.is_playing .part_art::after { opacity: 1; }
 @media (hover: hover) {
   .module_station_card:hover .part_art::after, .module_station_card:focus-within .part_art::after { opacity: 1; }
 }

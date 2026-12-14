@@ -58,10 +58,6 @@ struct Args {
     #[arg(long, value_name = "FILE")]
     config: Option<PathBuf>,
 
-    /// Do not start the station that was started last when the program starts
-    #[arg(long)]
-    no_autoplay: bool,
-
     /// Write what the program does (and what the relay does) to this file, for finding problems
     #[arg(long, value_name = "FILE")]
     log: Option<PathBuf>,
@@ -165,14 +161,16 @@ async fn main() -> ExitCode {
         .config
         .clone()
         .or_else(streamer_core::config::default_config_path);
-    let mut player = Player::new(stations, args.device).with_config_path(config_path.clone());
+    let mut player = Player::new(stations, args.device)
+        .with_one_change_at_a_time()
+        .with_config_path(config_path.clone());
     if let Some(path) = &config_path {
         match streamer_core::config::Config::load(path) {
             Ok(config) => {
                 player = player
                     .with_known_formats(config.formats)
                     .with_saved_renderer(config.renderer)
-                    .with_saved_station(config.station, !args.no_autoplay);
+                    .with_saved_station(config.station, false);
             }
             Err(error) => eprintln!("warning: ignoring the configuration: {error}"),
         }

@@ -15,8 +15,43 @@ function speakerButton(renderer, className) {
     button.textContent = renderer.name;
   }
   button.addEventListener("click", () => {
-    closeSide();
-    send(`/api/renderers/${renderer.index}`);
+    if (className) {
+      // in the side list a click only selects the speaker: its details open, nothing is loaded (B1)
+      selectedSpeaker = selectedSpeaker === renderer.name ? null : renderer.name;
+      drawSpeakers();
+    } else {
+      // the chooser that asks for a speaker loads the one that is picked
+      loadSpeaker(renderer);
+    }
   });
   return button;
+}
+
+function loadSpeaker(renderer) {
+  closeSide();
+  send(`/api/renderers/${renderer.index}`);
+}
+
+/** The load button of a speaker: `|>`, and the filled word Active for the speaker that is loaded (R6). */
+function loadButton(renderer) {
+  const active = renderer.active;
+  const button = el("button", {
+    type: "button",
+    className: `module_speaker_row__load${active ? " is_active" : ""}`,
+    title: active ? `${renderer.name} is the active speaker` : `Load ${renderer.name}`,
+    attrs: { "aria-label": active ? `${renderer.name} is active` : `Load ${renderer.name}` },
+    innerHTML: `<svg><use href="#icon_load"/></svg>${active ? "<span>Active</span>" : ""}`,
+  });
+  button.disabled = active;
+  button.addEventListener("click", () => loadSpeaker(renderer));
+  return button;
+}
+
+/** What is known of a speaker, shown when it is selected or active. */
+function speakerDetails(renderer) {
+  return el(
+    "div",
+    { className: "module_speaker_details" },
+    el("span", { textContent: [renderer.model, renderer.address].filter(Boolean).join(" \u00b7 ") }),
+  );
 }

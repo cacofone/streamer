@@ -11,6 +11,11 @@ function drawPlayer() {
   byId("deck_player__stop").disabled = !hasRenderer || atRest;
   // with no station there is nothing to play or resume: "Select a station" is what the page asks for
   byId("deck_player__pause").disabled = !hasRenderer || (!now.title && now.phase !== "reading");
+  // one change at a time: while a station starts or a switch is under way, Play/Pause is inactive and says why
+  const changing = now.phase === "loading" ? now.title : now.next ? now.next.name : null;
+  byId("deck_player__pause").classList.toggle("is_inactive", !!changing);
+  byId("deck_player__pause").setAttribute("aria-disabled", String(!!changing));
+  byId("deck_player__pause").title = changing ? `Wait until ${changing} plays` : "Pause / resume (p)";
 
   byId("deck_player__spinner").hidden = !(now.phase === "loading" || now.phase === "resuming");
   // the first line is the station and the second the speaker, always; what is missing says what to choose, and when

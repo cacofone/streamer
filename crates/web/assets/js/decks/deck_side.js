@@ -10,7 +10,7 @@ function drawSpeakers() {
   byId("deck_side__search_status").textContent = status || "Refresh speakers";
   byId("deck_side__refresh_speakers").disabled = view.search !== "idle";
 
-  const key = JSON.stringify([view.renderers, view.search]);
+  const key = JSON.stringify([view.renderers, view.search, selectedSpeaker]);
   if (key !== speakersKey) {
     speakersKey = key;
     byId("deck_side__speakers").replaceChildren(...speakerPicker(view.renderers));

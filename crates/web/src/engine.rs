@@ -20,15 +20,11 @@ const CLOCK_EVERY: Duration = Duration::from_millis(100);
 pub(crate) enum Request {
     /// Play the station with this index in the playlist.
     Play(usize),
-    /// Pick the station with this index: the player shows it, and play starts it.
-    Pick(usize),
     PauseOrResume,
     Stop,
     VolumeUp,
     VolumeDown,
     ToggleMute,
-    /// Give up the station that loads behind the one that plays.
-    CancelSwitch,
     /// Check the stream of the station with this index.
     Check(usize),
     CheckAll,
@@ -53,16 +49,11 @@ impl Request {
     fn apply(self, player: &mut Player) -> Vec<Command> {
         match self {
             Request::Play(index) => player.play_index(index),
-            Request::Pick(index) => {
-                player.pick_index(index);
-                Vec::new()
-            }
             Request::PauseOrResume => player.pause_or_resume(),
             Request::Stop => player.stop(),
             Request::VolumeUp => player.volume_up(),
             Request::VolumeDown => player.volume_down(),
             Request::ToggleMute => player.toggle_mute(),
-            Request::CancelSwitch => player.cancel_switch(),
             Request::Check(index) => player.check(&[index]),
             Request::CheckAll => player.check_all(),
             Request::SearchAgain => player.search_again(),

@@ -67,6 +67,7 @@ pub(super) fn event_text(event: &Event) -> String {
         Event::Held { station } => format!("{station} is paused: press p to play it"),
         Event::NoRenderers => "No renderers found: press r to search again".to_string(),
         Event::StillSearching => "Still searching for renderers...".to_string(),
+        Event::StillLookingFor { name } => format!("Still looking for {name}"),
         Event::NoRendererSelected => {
             "No renderer selected: press d to choose one, or r to search again".to_string()
         }
@@ -120,6 +121,7 @@ pub(super) fn event_text(event: &Event) -> String {
         }
         Event::GoingOverNow { station } => format!("Going over to {station} now"),
         Event::HandoverUnderway => "Going over to the new station: wait a moment".to_string(),
+        Event::ChangeUnderway { station } => format!("Please wait, {station} is starting"),
         Event::AlreadyResuming => "Already resuming".to_string(),
         Event::SaveFailed { what, error } => match what {
             SaveTarget::Renderer => format!("Could not save the renderer: {error}"),

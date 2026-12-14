@@ -39,9 +39,15 @@ let noticeTimer = null;
 
 let speakersKey = "";
 
+/** The name of the speaker that is selected in this interface: its details are open; nothing is loaded (B1). */
+let selectedSpeaker = null;
+
 let filterTimer = null;
 
 let featured = null;
+
+/** The address of the station that is selected in this interface: it is only marked, the player does not change (A1). */
+let selectedUrl = null;
 
 
 // how the list is ordered: a column and a direction, or none (the order of the playlist)

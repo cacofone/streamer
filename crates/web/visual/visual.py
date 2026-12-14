@@ -6,7 +6,7 @@
     python3 visual.py selftest                     capture twice from the same code and compare: proves the method is stable
 
 How it stays the same from run to run:
-  * its own streamer-web (own port, own empty config, --no-autoplay), never the one that runs on 8080; the page, the
+  * its own streamer-web (own port, own empty config), never the one that runs on 8080; the page, the
     stylesheet and the scripts, and the station list with its logos, come from that real server, so the picture shows
     what the build serves;
   * the state of the player (speakers, what plays, the meters, notices) is fixed: the page gets a stand-in for
@@ -351,7 +351,7 @@ def capture(out, names, only, build):
     server_port, chrome_port = free_port(), free_port()
     server = subprocess.Popen(
         [str(binary), "--playlist", "stations/cacofone-hifi-radio.m3u", "--logos", "stations/logos", "--listen",
-         f"127.0.0.1:{server_port}", "--config", str(scratch / "config.toml"), "--no-autoplay"],
+         f"127.0.0.1:{server_port}", "--config", str(scratch / "config.toml")],
         cwd=STREAMER, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     chrome = subprocess.Popen(
         [CHROME, "--headless=new", f"--remote-debugging-port={chrome_port}", f"--user-data-dir={scratch / 'profile'}",

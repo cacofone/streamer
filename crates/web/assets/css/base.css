@@ -19,7 +19,7 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden; }
 svg { width: var(--icon-lg); height: var(--icon-lg); flex: none; }
 h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
-button:disabled { opacity: var(--alpha-disabled); cursor: default; }
+button:disabled, button.is_inactive { opacity: var(--alpha-disabled); cursor: default; }
 :focus-visible { outline: var(--stroke) solid var(--accent); outline-offset: var(--stroke); border-radius: var(--radius-sm); }
 .util_muted { color: var(--muted); }
 

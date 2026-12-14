@@ -53,6 +53,11 @@ pub enum Event {
     NoRenderers,
     /// The renderers are still being looked for.
     StillSearching,
+    /// The renderer that was used last is still being looked for at its saved address.
+    StillLookingFor {
+        /// Its name.
+        name: String,
+    },
     /// No renderer is chosen, so nothing can be played.
     NoRendererSelected,
     /// A search failed.
@@ -121,6 +126,12 @@ pub enum Event {
     /// The stream has gone over to a new station already, and the old one is played out: a new
     /// station has to wait a moment.
     HandoverUnderway,
+    /// A station or a speaker was asked for while a station is starting or switching, with
+    /// [`Player::with_one_change_at_a_time`]: nothing was done (R14).
+    ChangeUnderway {
+        /// The name of the station that is starting.
+        station: String,
+    },
     /// A paused station is being resumed already.
     AlreadyResuming,
     /// The configuration file could not be written.
