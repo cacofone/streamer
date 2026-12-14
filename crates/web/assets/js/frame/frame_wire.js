@@ -7,7 +7,6 @@ function wire() {
   byId("deck_library__retry").addEventListener("click", () => loadStations());
   holdToRepeat(byId("deck_player__volume_up"), "/api/volume/up");
   holdToRepeat(byId("deck_player__volume_down"), "/api/volume/down");
-  dragVolume(byId("deck_player__volume_hit"));
   byId("deck_player__mute").addEventListener("click", () => sendVolume("/api/mute"));
   byId("deck_side__check_all").addEventListener("click", () => send("/api/check"));
   byId("deck_head__hero_play").addEventListener("click", () => featured && send(`/api/play/${featured.index}`));
