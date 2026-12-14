@@ -106,3 +106,7 @@ Still open: items 7 (partly: `HOLD`, `BUFFER`, `SPEAKER_START`, `GONE` are named
 - **Sidebar right line:** the load button of a speaker is now placed in the button column of the grid (it was placed from the edge with `right: 8px`), and the count of a nav row ends on the right line instead of the centre. Measured in the browser: the count, the load button and the gear all end at the same line, 12 px inside the card; the card ends 12 px inside the sidebar.
 
 - **Load button of a speaker:** frosted in every state like the other round buttons (it was an outline), brighter under the pointer (background 8 % to 16 % in the browser) and the accent flash when pressed; the loaded speaker brightens under the pointer too, but pressing it does nothing.
+
+- **Speaker row unfolds with a transition:** the details and the settings of every speaker are always in the list and folded (`.module_speaker_more`); a click unfolds one and folds the others in place (the list is no longer rebuilt when the selection changes). It uses `--fade`, the speed of the other fades, and none with reduced motion. Measured in the browser: a row went from 36 to 89 px in about 0.4 s and back.
+
+- **Selected speaker row:** it has the frame of the selected station card: the same background and the same hairline colour (measured equal in the browser), faded in with `--fade`. The loaded speaker keeps its accent frame.

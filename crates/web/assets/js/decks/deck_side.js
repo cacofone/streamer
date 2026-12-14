@@ -10,13 +10,14 @@ function drawSpeakers() {
   byId("deck_side__search_status").textContent = status || "Refresh speakers";
   byId("deck_side__refresh_speakers").disabled = view.search !== "idle";
 
-  const key = JSON.stringify([view.renderers, view.search, selectedSpeaker]);
+  const key = JSON.stringify([view.renderers, view.search]);
   if (key !== speakersKey) {
     speakersKey = key;
     byId("deck_side__speakers").replaceChildren(...speakerPicker(view.renderers));
     byId("deck_library__pick_list").replaceChildren(...sortedByName(view.renderers).map((r) => speakerButton(r, "")));
     if (settingsFor !== null) drawSettings();
   }
+  syncSpeakerSelection();
   // no speaker is in use: the page asks for one, as soon as there is one to pick
   const ask = !active && view.renderers.length > 0;
   byId("deck_library__pick").hidden = !ask;
