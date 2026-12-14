@@ -140,6 +140,30 @@ pub enum Event {
     HoldExpired,
     /// A direct speaker has no buffer: pause stopped it, and play starts live.
     DirectPaused,
+    /// The station did not answer or stopped, with [`super::Player::with_failure_lines`]: the
+    /// current station is cleared (R17, E1).
+    StationFailed {
+        /// Its name.
+        station: String,
+        /// Why.
+        error: String,
+    },
+    /// The speaker did not answer, with [`super::Player::with_failure_lines`]: the active speaker
+    /// is cleared (R17, E3).
+    SpeakerFailed {
+        /// Its name.
+        speaker: String,
+        /// Why.
+        error: String,
+    },
+    /// The speaker refuses the stream, with [`super::Player::with_failure_lines`]: nothing is
+    /// cleared (R17, E2).
+    StreamRefused {
+        /// The name of the station.
+        station: String,
+        /// Why.
+        error: String,
+    },
     /// The stream could not be moved to the speaker (B4b).
     MoveFailed {
         /// Which side failed.
@@ -167,6 +191,9 @@ impl Event {
             | Event::IdleWhileLoading(_)
             | Event::SwitchFailed { .. }
             | Event::MoveFailed { .. }
+            | Event::StationFailed { .. }
+            | Event::SpeakerFailed { .. }
+            | Event::StreamRefused { .. }
             | Event::Failed(_)
             | Event::CheckFailed(_)
             | Event::SaveFailed { .. } => true,

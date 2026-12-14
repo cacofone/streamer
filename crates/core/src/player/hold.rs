@@ -319,3 +319,58 @@ impl Player {
         self.emit(Event::HoldExpired);
     }
 }
+
+impl Player {
+    /// A start failed. Without [`Player::with_failure_lines`] it is only said; with it, the line
+    /// of what failed is emptied (R17).
+    pub(super) fn on_start_failed(
+        &mut self,
+        station: String,
+        fault: super::StartFault,
+        error: String,
+    ) -> Vec<Command> {
+        if matches!(
+            self.playback,
+            Playback::Starting { .. } | Playback::Resuming
+        ) {
+            self.playback = Playback::Idle;
+        }
+        if !self.failure_lines {
+            self.emit(Event::Failed(super::Failure::Failed {
+                action: super::Action::Play,
+                error,
+            }));
+            return Vec::new();
+        }
+        let url = self
+            .stations
+            .iter()
+            .find(|s| s.name == station)
+            .map(|s| s.url.clone());
+        match fault {
+            super::StartFault::Station => {
+                // the station is no longer current; to try again, press its play button
+                self.picked = None;
+                self.last_started = None;
+                self.station_state = crate::config::SavedState::Stopped;
+                self.emit(Event::StationFailed { station, error });
+            }
+            super::StartFault::Speaker => {
+                // the speaker is no longer active; the station stays current
+                let speaker = self
+                    .active_renderer()
+                    .map(|r| r.name.clone())
+                    .unwrap_or_default();
+                self.active = None;
+                self.playing = None;
+                self.picked = url;
+                self.emit(Event::SpeakerFailed { speaker, error });
+            }
+            super::StartFault::Stream => {
+                self.picked = url;
+                self.emit(Event::StreamRefused { station, error });
+            }
+        }
+        Vec::new()
+    }
+}

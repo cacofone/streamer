@@ -37,7 +37,7 @@ pub use effects::Effects;
 pub use effects::Input;
 pub use events::{Event, SaveTarget};
 pub use hold::{Fault, PauseReason};
-pub use messages::{Action, Done, Failure, Msg, Playing, SwitchFailure};
+pub use messages::{Action, Done, Failure, Msg, Playing, StartFault, SwitchFailure};
 pub use playback::Handover;
 pub use playback::{Already, Incoming, Playback, Switch};
 pub use signal::SignalPath;
@@ -194,6 +194,8 @@ pub struct Player {
     one_change_at_a_time: bool,
     /// The pause that keeps the buffer, and the move of the stream (see `with_fifo_pause`).
     fifo_pause: bool,
+    /// R17: a failed start empties the line of what failed (see [`Player::with_failure_lines`]).
+    failure_lines: bool,
     limits: crate::limits::Limits,
     /// Why the state is Paused.
     pause: Option<PauseReason>,
@@ -241,6 +243,7 @@ impl Player {
             format_caps: FormatCaps::new(),
             one_change_at_a_time: false,
             fifo_pause: false,
+            failure_lines: false,
             limits: crate::limits::Limits::default(),
             pause: None,
             kept: None,
@@ -250,6 +253,14 @@ impl Player {
             read_failing_since: None,
             moving: false,
         }
+    }
+
+    /// Turns on R17: a start that fails empties the line of what failed. A station that does not
+    /// answer is no longer the current station; a speaker that does not answer is no longer the
+    /// active speaker; a speaker that refuses the stream clears nothing.
+    pub fn with_failure_lines(mut self) -> Player {
+        self.failure_lines = true;
+        self
     }
 
     /// Turns on one change at a time (R14): while a station starts or a switch is under way, a

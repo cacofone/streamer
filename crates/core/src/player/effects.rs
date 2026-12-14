@@ -18,7 +18,9 @@ use crate::renderer::{self, Renderer, discover_renderers};
 use crate::session::{PcmOptions, PcmSession};
 use crate::upnp::VolumeChange;
 
-use super::{Action, Command, Done, Failure, Fault, Msg, Player, Playing, SwitchFailure};
+use super::{
+    Action, Command, Done, Failure, Fault, Msg, Player, Playing, StartFault, SwitchFailure,
+};
 
 /// How long a search for renderers takes.
 const SCAN_TIME: Duration = Duration::from_secs(4);
@@ -398,6 +400,17 @@ fn explain(error: &renderer::PlayError, quality: crate::formats::Quality) -> Str
     }
 }
 
+/// Who is at fault when a start failed (R17).
+fn start_fault(error: &renderer::PlayError) -> StartFault {
+    use crate::upnp::ControlError;
+    match error {
+        renderer::PlayError::Stream(_) => StartFault::Station,
+        renderer::PlayError::Control(ControlError::Refused)
+        | renderer::PlayError::Unsupported(_) => StartFault::Stream,
+        renderer::PlayError::Control(_) => StartFault::Speaker,
+    }
+}
+
 /// Tells the player that a start is being tried again.
 fn tell_retry(events: &UnboundedSender<Msg>, station: &Station) {
     let _ = events.send(Msg::Retrying {
@@ -440,7 +453,11 @@ async fn play(
             }
             Err(error) => {
                 let quality = caps.settings(&renderer.uuid).quality;
-                return failed(Action::Play, &explain(&error, quality));
+                return Msg::StartFailed {
+                    station: station.name.clone(),
+                    fault: start_fault(&error),
+                    error: explain(&error, quality),
+                };
             }
         }
     }

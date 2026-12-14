@@ -111,6 +111,15 @@ pub enum Msg {
         /// Why.
         failure: SwitchFailure,
     },
+    /// A start failed: who is at fault is known (R17).
+    StartFailed {
+        /// The name of the station that was asked for.
+        station: String,
+        /// Who is at fault.
+        fault: StartFault,
+        /// Why, in words.
+        error: String,
+    },
     /// A command failed.
     Failed(Failure),
     /// The stream could not be moved to the speaker (B4b).
@@ -164,6 +173,17 @@ pub enum Failure {
     },
     /// A command that has nothing to do with the renderer got to it.
     Unexpected,
+}
+
+/// Who is at fault when a station could not be started (R17).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartFault {
+    /// The station did not answer or stopped (E1): a station failure.
+    Station,
+    /// The speaker did not answer (E3): a speaker failure.
+    Speaker,
+    /// The speaker works but refuses this stream (E2): nothing is cleared.
+    Stream,
 }
 
 /// Why a station could not be switched to.
@@ -293,6 +313,11 @@ impl Player {
                 self.emit(Event::Done(done));
                 vec![Command::Refresh]
             }
+            Msg::StartFailed {
+                station,
+                fault,
+                error,
+            } => self.on_start_failed(station, fault, error),
             Msg::Failed(failure) => {
                 // a station that was starting and failed has no buffer any more
                 if matches!(

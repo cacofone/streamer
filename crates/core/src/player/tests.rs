@@ -326,6 +326,78 @@ fn without_one_change_at_a_time_the_newest_start_wins() {
     assert_eq!(player.play_index(1), [Command::Play(station("Rock"))]);
 }
 
+fn failing_start(fault: StartFault, lines: bool) -> Player {
+    let mut player = Player::new(vec![station("Jazz"), station("Rock")], None);
+    if lines {
+        player = player.with_failure_lines();
+    }
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    player.choose_renderer(0);
+    player.play_index(0);
+    player.take_events();
+    player.on_msg(Msg::StartFailed {
+        station: "Jazz".to_string(),
+        fault,
+        error: "no".to_string(),
+    });
+    player
+}
+
+#[test]
+fn a_station_failure_empties_the_station_line_and_keeps_the_speaker() {
+    // R17, E1
+    let mut player = failing_start(StartFault::Station, true);
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::StationFailed { station, .. }] if station == "Jazz"
+    ));
+    assert!(player.picked_station().is_none());
+    assert!(player.active_renderer().is_some());
+    assert!(player.starting_name().is_none());
+}
+
+#[test]
+fn a_speaker_failure_empties_the_speaker_line_and_keeps_the_station() {
+    // R17, E3
+    let mut player = failing_start(StartFault::Speaker, true);
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::SpeakerFailed { speaker, .. }] if speaker == "Speaker"
+    ));
+    assert!(player.active_renderer().is_none());
+    assert_eq!(
+        player.picked_station().map(|s| s.name.as_str()),
+        Some("Jazz")
+    );
+}
+
+#[test]
+fn a_refused_stream_clears_nothing() {
+    // R17, E2
+    let mut player = failing_start(StartFault::Stream, true);
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::StreamRefused { .. }]
+    ));
+    assert!(player.active_renderer().is_some());
+    assert_eq!(
+        player.picked_station().map(|s| s.name.as_str()),
+        Some("Jazz")
+    );
+}
+
+#[test]
+fn without_failure_lines_a_failed_start_is_only_said_and_clears_nothing() {
+    for fault in [StartFault::Station, StartFault::Speaker, StartFault::Stream] {
+        let mut player = failing_start(fault, false);
+        assert!(matches!(
+            player.take_events().as_slice(),
+            [Event::Failed(Failure::Failed { .. })]
+        ));
+        assert!(player.active_renderer().is_some());
+    }
+}
+
 #[test]
 fn after_a_restart_play_starts_the_saved_station_instead_of_resuming_a_stream_that_is_gone() {
     let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
