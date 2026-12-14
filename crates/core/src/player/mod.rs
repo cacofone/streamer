@@ -204,6 +204,9 @@ pub struct Player {
     /// The speakers that were active and went away or failed: a search that finds one again does
     /// not make it active by itself (K2); the user loads it.
     lost: std::collections::HashSet<String>,
+    /// The addresses of the stations that failed to start or stopped sending, since the server
+    /// started: marked *down* in the list until one of them plays (A7, E1).
+    down: std::collections::HashSet<String>,
     limits: crate::limits::Limits,
     /// Why the state is Paused.
     pause: Option<PauseReason>,
@@ -255,6 +258,7 @@ impl Player {
             not_found: std::collections::HashSet::new(),
             missing_since: std::collections::HashMap::new(),
             lost: std::collections::HashSet::new(),
+            down: std::collections::HashSet::new(),
             limits: crate::limits::Limits::default(),
             pause: None,
             kept: None,
@@ -264,6 +268,13 @@ impl Player {
             read_failing_since: None,
             moving: false,
         }
+    }
+
+    /// The addresses of the stations that are marked *down*, in a stable order.
+    pub fn down_urls(&self) -> Vec<String> {
+        let mut urls: Vec<String> = self.down.iter().cloned().collect();
+        urls.sort();
+        urls
     }
 
     /// Whether the speaker is marked *Not found*: it did not answer for `GONE`, or failed, and

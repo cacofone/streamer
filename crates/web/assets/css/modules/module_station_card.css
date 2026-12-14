@@ -48,3 +48,7 @@
 /* the play button stays in sight while its station loads, and the shade behind it */
 .module_station_card.is_loading .module_station_card__play { opacity: 1; }
 .module_station_card.is_loading .part_art::after { opacity: 1; }
+
+/* a station that did not answer when it was played is marked down until it plays (A7, E1) */
+.module_station_card.is_down .module_station_card__sub::after { content: " \00b7  down"; color: var(--warn); }
+.module_station_card.is_down .module_station_card__name { color: var(--muted); }

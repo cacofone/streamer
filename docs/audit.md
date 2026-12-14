@@ -4,12 +4,12 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 119 met, 18 partly, 15 missing, 6 unsure.
+**Count of 158 cases:** 124 met, 16 partly, 12 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
-- **Start-up:** *Looking for <name>...* in the player line; *No speakers found* in the player line; *Loading stations...* and the retry when the list cannot be loaded (S4).
-- **Stations:** the *down* mark (A7, E1-1, E6); removal of stations while running (A8-2 to A8-5); a play button should also select the station (A3).
+- **Start-up:** *Looking for <name>...* in the player line; *No speakers found* in the player line.
+- **Stations:** removal of stations while running (A8-2 to A8-5); a play button should also select the station (A3).
 - **Speakers:** a load of a speaker that does not answer, when nothing plays (B8); speaker name and next step in the failure notices (B4b, E2).
 - **Playing:** *Buffering* when the buffer runs empty (P9-2); pausing while reconnecting (P2a).
 - **Volume:** the lock while stopped, its hint and N2 (V2-2, V2-3, N2).
@@ -36,8 +36,8 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-S2e-3. A Load by the user wins over a late answer | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
 | TC-S3. Start, no speakers found | partly | The speaker list says *No speakers found*, Player line 2 does not; a single speaker that answers is made active by itself. |
 | TC-S3-2. A speaker that answers later appears by itself | met | A lone speaker only appears in the list (with the failure switch on). |
-| TC-S4-1. The station list cannot be loaded, relay speaker remembered | missing | No *Loading stations...*, no empty notice with a retry when the list cannot be loaded. |
-| TC-S4-2. The list loads after the retry | missing | No *Loading stations...*, no empty notice with a retry when the list cannot be loaded. |
+| TC-S4-1. The station list cannot be loaded, relay speaker remembered | met | *Loading stations...* in the station line; an empty notice with the reason and a Retry. |
+| TC-S4-2. The list loads after the retry | met | Retry fetches the list again. |
 | TC-S4-3. Direct speaker remembered | unsure | Not checked: depends on what the saved configuration and the speaker do at start-up. |
 
 ### Group 2. Stations: select and play (scenarios A1 to A9)
@@ -56,7 +56,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-A6-1. Press play on the current station when it is paused | met |  |
 | TC-A6-2. Press play on the current station when it is stopped | met |  |
 | TC-A6-3. Press play on the current station after a restore | met |  |
-| TC-A7. Select a station that is marked down | missing | No *down* mark in the station list or its details. |
+| TC-A7. Select a station that is marked down | met | A station that fails to start or stops sending is marked *down* (list and details) until it plays. |
 | TC-A8-1. Hidden by a search | met |  |
 | TC-A8-2. Removed for good while playing | missing | Stations cannot be removed while the server runs (the playlist is read at start). |
 | TC-A8-3. Removed for good while paused | missing | Stations cannot be removed while the server runs (the playlist is read at start). |
@@ -177,7 +177,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 | Case | Status | Note |
 | --- | --- | --- |
-| TC-E1-1. The station is down | partly | The failure notice and the emptied line are right, but there is no *down* mark. |
+| TC-E1-1. The station is down | met | The failure notice, the emptied line and the *down* mark. |
 | TC-E1-2. Try again | met |  |
 | TC-E1-3. A stream that stops for good | met |  |
 | TC-E2-1. The speaker refuses the stream | partly | The notice names a next step only where the reason already says one. |
@@ -187,7 +187,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-E4-2. The server returns | met |  |
 | TC-E5-1. The server restarts | met |  |
 | TC-E5-2. Relay speaker after a restart | met |  |
-| TC-E6. A switch fails | partly | The failure notice and the emptied line are right, but there is no *down* mark. |
+| TC-E6. A switch fails | met | The switch failure is said, the old station plays on, the failed station is marked *down*. |
 | TC-E6-2. A paused old station | met |  |
 | TC-E7-1. The server's computer sleeps (relay) | unsure | No detection of the computer sleeping; not checked. |
 | TC-E7-2. The server's computer sleeps (direct) | unsure | No detection of the computer sleeping; not checked. |

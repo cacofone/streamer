@@ -22,7 +22,7 @@ function drawPlayer() {
   byId("deck_player__spinner").hidden = !(now.phase === "loading" || now.phase === "resuming");
   // the first line is the station and the second the speaker, always; what is missing says what to choose, and when
   // both are missing only the station is asked for, so the two lines do not say the same thing twice
-  let title = now.title || "Select a station";
+  let title = now.title || (stationsLoading ? "Loading stations..." : "Select a station");
   if (now.phase === "reading") title = "Reading the speaker...";
   byId("deck_player__title").textContent = title;
 

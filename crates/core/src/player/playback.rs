@@ -113,6 +113,7 @@ impl Player {
     ) -> Vec<Command> {
         self.playback = Playback::Idle;
         self.clear_hold();
+        self.down.remove(&station_url);
         self.last_started = Some(station_url);
         self.session = Some(session);
         self.emit(Event::Playing {
@@ -135,6 +136,7 @@ impl Player {
         };
         self.playback = Playback::Idle;
         self.clear_hold();
+        self.down.remove(&station_url);
         self.last_started = Some(station_url);
         tracing::debug!(
             trigger,

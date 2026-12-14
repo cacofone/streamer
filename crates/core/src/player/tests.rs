@@ -344,6 +344,19 @@ fn failing_start(fault: StartFault, lines: bool) -> Player {
 }
 
 #[test]
+fn a_station_that_fails_is_marked_down_until_it_plays() {
+    // A7, E1
+    let mut player = failing_start(StartFault::Station, true);
+    assert_eq!(player.down_urls(), [station("Jazz").url]);
+    // a speaker failure and a refused stream do not mark the station
+    let player2 = failing_start(StartFault::Speaker, true);
+    assert!(player2.down_urls().is_empty());
+    // a start that works takes the mark away
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    assert_eq!(player.down_urls().len(), 1);
+}
+
+#[test]
 fn a_station_failure_empties_the_station_line_and_keeps_the_speaker() {
     // R17, E1
     let mut player = failing_start(StartFault::Station, true);

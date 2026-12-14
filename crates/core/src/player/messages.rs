@@ -298,6 +298,16 @@ impl Player {
                 if matches!(self.playback, Playback::Switching(_)) {
                     self.playback = Playback::Idle;
                 }
+                if self.failure_lines
+                    && matches!(failure, SwitchFailure::Station(_))
+                    && let Some(url) = self
+                        .stations
+                        .iter()
+                        .find(|s| s.name == station)
+                        .map(|s| s.url.clone())
+                {
+                    self.down.insert(url);
+                }
                 self.emit(Event::SwitchFailed { station, failure });
                 Vec::new()
             }

@@ -49,6 +49,12 @@ let featured = null;
 /** The address of the station that is selected in this interface: it is only marked, the player does not change (A1). */
 let selectedUrl = null;
 
+/** Why the station list could not be loaded, or null (S4). */
+let stationsError = null;
+
+/** Until the station list has been fetched once: the station line says it is loading. */
+let stationsLoading = true;
+
 
 // how the list is ordered: a column and a direction, or none (the order of the playlist)
 let sort = JSON.parse(localStorage.getItem("sort") || "null");

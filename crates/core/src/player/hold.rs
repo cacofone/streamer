@@ -355,7 +355,11 @@ impl Player {
             .map(|s| s.url.clone());
         match fault {
             super::StartFault::Station => {
-                // the station is no longer current; to try again, press its play button
+                // the station is no longer current, and is marked down; to try again, press its
+                // play button
+                if let Some(url) = &url {
+                    self.down.insert(url.clone());
+                }
                 self.picked = None;
                 self.last_started = None;
                 self.station_state = crate::config::SavedState::Stopped;
@@ -404,6 +408,9 @@ impl Player {
             .and_then(|url| crate::playlist::find_by_url(&self.stations, url))
             .map(|s| s.name.clone())
             .unwrap_or_default();
+        if let Some(url) = self.last_started.clone() {
+            self.down.insert(url);
+        }
         self.clear_hold();
         self.session = None;
         self.buffer = None;

@@ -33,6 +33,9 @@ pub(crate) struct View {
     pub playing_url: Option<String>,
     /// The address of the station that was picked and not started, for the list to mark it.
     pub picked_url: Option<String>,
+    /// The addresses of the stations that did not answer when they were played: the list marks
+    /// them *down*.
+    pub down_urls: Vec<String>,
     /// A check that is running: how many are done, of how many.
     pub checking: Option<(usize, usize)>,
     /// Goes up whenever the stations change.
@@ -250,6 +253,7 @@ impl View {
                 .filter(|p| p.state.is_playing())
                 .and_then(|p| p.station_url.clone()),
             picked_url: player.picked_url().map(str::to_string),
+            down_urls: player.down_urls(),
             checking: player.checking(),
             stations_rev: extras.stations_rev,
             host: machine_name(),
