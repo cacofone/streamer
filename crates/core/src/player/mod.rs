@@ -365,7 +365,27 @@ impl Player {
     /// started on. The file is told when the player saves.
     pub fn set_playback(&mut self, index: usize, playback: crate::formats::Playback) {
         if let Some(renderer) = self.renderers.get(index) {
-            self.format_caps.set_playback(&renderer.uuid, playback);
+            let uuid = renderer.uuid.clone();
+            let before = self.format_caps.settings(&uuid);
+            self.format_caps.set_playback(&uuid, playback);
+            self.say_applies_at_next_play(index, &uuid, before);
+        }
+    }
+
+    /// A setting of the active speaker that changed while it plays or is paused takes effect at
+    /// the next play, not now (G1): the user is told, and what plays is not interrupted.
+    fn say_applies_at_next_play(
+        &mut self,
+        index: usize,
+        uuid: &str,
+        before: crate::formats::SpeakerSettings,
+    ) {
+        if self.failure_lines
+            && self.active == Some(index)
+            && (self.is_playing() || self.pause.is_some())
+            && self.format_caps.settings(uuid) != before
+        {
+            self.emit(Event::AppliesAtNextPlay);
         }
     }
 
@@ -373,7 +393,10 @@ impl Player {
     /// that is started on. The file is told when the player saves.
     pub fn set_quality(&mut self, index: usize, quality: crate::formats::Quality) {
         if let Some(renderer) = self.renderers.get(index) {
-            self.format_caps.set_quality(&renderer.uuid, quality);
+            let uuid = renderer.uuid.clone();
+            let before = self.format_caps.settings(&uuid);
+            self.format_caps.set_quality(&uuid, quality);
+            self.say_applies_at_next_play(index, &uuid, before);
         }
     }
 

@@ -148,6 +148,9 @@ pub enum Event {
         /// Why.
         error: String,
     },
+    /// A setting of the active speaker was changed while it plays or is paused, with
+    /// [`super::Player::with_failure_lines`]: it takes effect at the next play (G1).
+    AppliesAtNextPlay,
     /// The speaker refused a volume or mute change while it was stopped, with
     /// [`super::Player::with_failure_lines`]: its controls are greyed out until it plays (V2, N2).
     VolumeLocked {

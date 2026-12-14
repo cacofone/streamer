@@ -344,6 +344,29 @@ fn failing_start(fault: StartFault, lines: bool) -> Player {
 }
 
 #[test]
+fn a_setting_changed_while_the_speaker_plays_says_it_applies_at_the_next_play() {
+    // G1
+    let mut player = Player::new(vec![station("Jazz")], None).with_failure_lines();
+    player.on_msg(Msg::Scanned(Ok(vec![
+        renderer("Speaker", "u1"),
+        renderer("Other", "u2"),
+    ])));
+    player.choose_renderer(0);
+    player.on_msg(status(TransportState::Playing));
+    player.take_events();
+    player.set_quality(0, crate::formats::Quality::Auto);
+    assert!(player.take_events().is_empty(), "no change, no message");
+    player.set_playback(0, crate::formats::Playback::Direct);
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::AppliesAtNextPlay]
+    ));
+    // a speaker that is not active is only set (G2)
+    player.set_playback(1, crate::formats::Playback::Direct);
+    assert!(player.take_events().is_empty());
+}
+
+#[test]
 fn a_speaker_that_refuses_the_volume_while_stopped_locks_its_controls_until_it_plays() {
     // V2, N2
     let volume_failed = || {

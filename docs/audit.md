@@ -4,7 +4,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 128 met, 16 partly, 8 missing, 6 unsure.
+**Count of 158 cases:** 129 met, 16 partly, 7 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
@@ -13,7 +13,6 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 - **Speakers:** a load of a speaker that does not answer, when nothing plays (B8); speaker name and next step in the failure notices (B4b, E2).
 - **Playing:** *Buffering* when the buffer runs empty (P9-2); pausing while reconnecting (P2a).
 - **Interfaces:** a missed notice should not show when a device wakes (E8); *Connection lost* should disable the controls (E4-1).
-- **Settings:** *Applies at the next play* (G1-1).
 
 ## Every case
 
@@ -209,7 +208,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 | Case | Status | Note |
 | --- | --- | --- |
-| TC-G1-1. A setting of the active speaker while it plays | missing | No *Applies at the next play* message when a setting of the active speaker changes. |
+| TC-G1-1. A setting of the active speaker while it plays | met | A change of playback or quality of the active speaker, while it plays or is paused, says *Applies at the next play* and does not interrupt. |
 | TC-G1-2. The next play applies it | met |  |
 | TC-G1-3. A speaker move applies it | met |  |
 | TC-G1-4. A resume does not | met |  |
