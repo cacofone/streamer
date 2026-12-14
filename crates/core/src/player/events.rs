@@ -148,6 +148,12 @@ pub enum Event {
         /// Why.
         error: String,
     },
+    /// The speaker that played a station directly did not answer for `GONE` (K1): there is no
+    /// buffer, so the state is Stopped.
+    SpeakerGone {
+        /// Its name.
+        speaker: String,
+    },
     /// Stations are gone from the list for good, because the playlist file was edited (A8).
     StationsRemoved {
         /// Their names.

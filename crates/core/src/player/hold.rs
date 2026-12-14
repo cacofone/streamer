@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use crate::config::SavedState;
 use crate::limits::Limits;
 use crate::stream::live::Live;
 use crate::upnp::TransportState;
@@ -257,6 +258,19 @@ impl Player {
     /// The speaker stopped being fed for a reason of its own (R13, K3, K4): read from what it
     /// reports. `playing` is what it says now; `self.playing` still what it said before.
     pub(super) fn detect_unfed(&mut self, playing: &Playing) {
+        // a direct speaker stopped from outside is Stopped; station and speaker stay (K3)
+        if self.direct && self.session.is_none() && matches!(self.playback, Playback::Idle) {
+            if playing.state.is_idle() && self.station_state == SavedState::Playing {
+                self.unfed_reads += 1;
+                if self.unfed_reads >= 2 {
+                    self.unfed_reads = 0;
+                    self.station_state = SavedState::Stopped;
+                }
+            } else {
+                self.unfed_reads = 0;
+            }
+            return;
+        }
         if self.session.is_none()
             || self.pause.is_some()
             || !matches!(self.playback, Playback::Idle)
@@ -322,6 +336,7 @@ impl Player {
             // a direct speaker has no buffer: Stopped
             self.direct = false;
             self.station_state = crate::config::SavedState::Stopped;
+            self.emit(Event::SpeakerGone { speaker: name });
         }
         self.active = None;
         self.playing = None;

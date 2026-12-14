@@ -344,6 +344,23 @@ fn failing_start(fault: StartFault, lines: bool) -> Player {
 }
 
 #[test]
+fn a_direct_speaker_stopped_from_outside_is_stopped_with_station_and_speaker_kept() {
+    // K3-2
+    let mut player = Player::new(vec![station("Jazz")], None)
+        .with_failure_lines()
+        .with_fifo_pause(crate::limits::Limits::default());
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    player.choose_renderer(0);
+    player.direct = true;
+    player.station_state = SavedState::Playing;
+    player.on_msg(status(TransportState::Stopped));
+    assert_eq!(player.station_state, SavedState::Playing);
+    player.on_msg(status(TransportState::Stopped));
+    assert_eq!(player.station_state, SavedState::Stopped);
+    assert!(player.active_renderer().is_some());
+}
+
+#[test]
 fn a_station_removed_from_the_list_stays_current_while_it_plays_and_is_cleared_once_stopped() {
     // A8
     let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)

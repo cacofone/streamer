@@ -4,7 +4,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 147 met, 5 partly, 0 missing, 6 unsure.
+**Count of 158 cases:** 149 met, 3 partly, 0 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
@@ -122,12 +122,12 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-K1-1. The playing speaker goes away (relay) | met |  |
 | TC-K1-2. The speaker returns within `HOLD` | met |  |
 | TC-K1-3. The speaker returns after `HOLD` | met |  |
-| TC-K1-4. A direct speaker goes away | partly | A direct speaker that goes away is set Stopped without a notice. |
+| TC-K1-4. A direct speaker goes away | met | A direct speaker that goes away is Stopped and the notice says *<name> is gone*. |
 | TC-K2-1. A speaker is turned on | met |  |
 | TC-K2-2. The remembered speaker appears after `SEARCH` | met | The late speaker only appears in the list. |
 | TC-K2-3. A speaker that was active returns | met |  |
 | TC-K3-1. The speaker is stopped from outside | met |  |
-| TC-K3-2. Direct speaker stopped from outside | partly | A direct speaker stopped from outside is not detected (it has no session). |
+| TC-K3-2. Direct speaker stopped from outside | met | A direct speaker that reports idle twice in a row is Stopped; station and speaker stay. |
 | TC-K4-1. Somebody else starts something on the speaker | met |  |
 | TC-K4-2. Play replaces it | met |  |
 | TC-K5-1. Volume changed on the speaker | met |  |
