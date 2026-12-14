@@ -122,6 +122,19 @@ impl Player {
         let Some(reason) = self.pause.clone() else {
             return Vec::new();
         };
+        // the station stopped sending while paused and what was kept is used up: a fresh start (P2a)
+        if let Some(session) = &self.session {
+            let status = session.status();
+            if status.buffered.is_zero()
+                && status.silent_for.is_some()
+                && let Some(station) = self.stopped_station()
+            {
+                self.session = None;
+                self.buffer = None;
+                self.clear_hold();
+                return vec![self.start(station)];
+            }
+        }
         if let Some(session) = &self.session {
             if reason == PauseReason::User && session.is_connected() {
                 // the speaker holds the connection: it is fed from the oldest block that is left
@@ -391,14 +404,18 @@ impl Player {
     /// A station that sends no audio for `RECONNECT` is a station failure (P8, E1): the station
     /// is no longer current, the buffer is dropped and the state is Stopped.
     pub(super) fn tick_station_silent(&mut self) {
-        if !matches!(self.playback, Playback::Idle) {
+        // a station that stops sending while paused is waited for until `HOLD` (P2a)
+        if !matches!(self.playback, Playback::Idle) || self.pause.is_some() {
             return;
         }
-        let silent = self
-            .session
-            .as_ref()
-            .and_then(|session| session.status().silent_for)
-            .is_some_and(|silent| silent >= self.limits.reconnect);
+        // the buffer plays on until it is used up; then the wait for the station counts (P8)
+        let silent = self.session.as_ref().is_some_and(|session| {
+            let status = session.status();
+            status.buffered.is_zero()
+                && status
+                    .silent_for
+                    .is_some_and(|silent| silent >= self.limits.reconnect)
+        });
         if !silent {
             return;
         }

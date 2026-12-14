@@ -281,6 +281,14 @@ fn now(player: &Player) -> Now {
         now.container = station.container.clone();
     }
     now.paused_because = player.pause_reason().and_then(paused_because);
+    // the station stopped sending while the user's pause holds its buffer (P2a)
+    if matches!(player.pause_reason(), Some(PauseReason::User))
+        && player
+            .session()
+            .is_some_and(|session| session.status().silent_for.is_some())
+    {
+        now.paused_because = Some("Station stopped sending".to_string());
+    }
     // paused with no speaker (the speaker is gone, K1, or failed, E3): the station and the buffer
     // are kept, so the player shows them paused
     if player.pause_reason().is_some()

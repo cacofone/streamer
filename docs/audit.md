@@ -4,14 +4,13 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 130 met, 16 partly, 6 missing, 6 unsure.
+**Count of 158 cases:** 132 met, 16 partly, 4 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
 - **Start-up:** *Looking for <name>...* in the player line; *No speakers found* in the player line.
 - **Stations:** removal of stations while running (A8-2 to A8-5); a play button should also select the station (A3).
 - **Speakers:** speaker name and next step in the failure notices (B4b, E2).
-- **Playing:** *Buffering* when the buffer runs empty (P9-2); pausing while reconnecting (P2a).
 - **Interfaces:** a missed notice should not show when a device wakes (E8); *Connection lost* should disable the controls (E4-1).
 
 ## Every case
@@ -101,8 +100,8 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-P2-2. The buffer is a FIFO | met |  |
 | TC-P2-3. After `HOLD` | met |  |
 | TC-P2-4. A direct speaker cannot hold a buffer | met |  |
-| TC-P2a-1. The station drops while paused | missing | Pausing while the station reconnects, and *Station stopped sending*, are not built. |
-| TC-P2a-2. The buffer was empty | missing | Pausing while the station reconnects, and *Station stopped sending*, are not built. |
+| TC-P2a-1. The station drops while paused | met | While paused the player says *Station stopped sending*, stays Paused, keeps the buffer, and a silent station is waited for until `HOLD`. Not tested with a real silent station. |
+| TC-P2a-2. The buffer was empty | met | Play with an empty buffer and a silent station is a fresh start. Not tested with a real silent station. |
 | TC-P3-1. Resume plays from the oldest remaining block | met |  |
 | TC-P3-2. A long pause | met |  |
 | TC-P3-3. The pause is the same buffer, not a second one | met |  |
