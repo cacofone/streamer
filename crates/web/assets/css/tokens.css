@@ -35,7 +35,7 @@
   --inset: var(--sp-4);      /* inside every card (rows, callout, player): the logo and the last control are this far from its edge */
   --card-pad: calc(var(--inset) - 1px); /* the padding of a card with a 1px border, so the content is --inset from the edge */
   --pill-bg: color-mix(in srgb, var(--surface) var(--tone-7), transparent);
-  --side: 250px;
+  --side: 280px;
   --player: 100px;
   /* type scale: font sizes take their values from here; weights too */
   --fs-xs: 11px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 28px; --fs-3xl: 40px;
