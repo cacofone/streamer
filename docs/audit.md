@@ -4,7 +4,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 158 met, 0 partly, 0 missing, 0 unsure.
+**Count of 159 cases:** 159 met, 0 partly, 0 missing, 0 unsure.
 
 ## What is missing or partly met, by topic
 
@@ -65,6 +65,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | --- | --- | --- |
 | TC-B1. Select a speaker | met |  |
 | TC-B2. Load a speaker, no station is current | met |  |
+| TC-B2-2. Loading does not open the row; a direct speaker shows no buffer | met | Checked in the page with simulated states (row unfold, buffer line hidden for Direct). |
 | TC-B3. Load a speaker, a station is current, nothing plays | met |  |
 | TC-B4-1. Load another speaker while the station plays (relay to relay) | met |  |
 | TC-B4-2. Direct new speaker | met |  |
@@ -182,8 +183,8 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-E5-2. Relay speaker after a restart | met |  |
 | TC-E6. A switch fails | met | The switch failure is said, the old station plays on, the failed station is marked *down*. |
 | TC-E6-2. A paused old station | met |  |
-| TC-E7-1. The server's computer sleeps (relay) | met | A jump of the clock of more than 15 s stops a relayed station with the notice *Streamer was asleep*; station and speaker stay and Play is a fresh start. Not tried with a real sleep. |
-| TC-E7-2. The server's computer sleeps (direct) | met | A direct speaker is left alone and shows what it reports (unit test). |
+| TC-E7-1. The device that runs Streamer sleeps (relay) | met | A jump of the clock of more than 15 s stops a relayed station with the notice *Streamer was asleep*; station and speaker stay and Play is a fresh start. Not tried with a real sleep. |
+| TC-E7-2. The device that runs Streamer sleeps (direct) | met | A direct speaker is left alone and shows what it reports (unit test). |
 | TC-E8. The device showing an interface sleeps | met | The first state after the page opens or the connection returns does not show its notice. |
 
 ### Group 9. More than one interface (scenarios M1 to M5)

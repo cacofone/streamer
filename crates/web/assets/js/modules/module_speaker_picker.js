@@ -28,7 +28,7 @@ function speakerPicker(renderers) {
     return el(
       "li",
       { className: `${renderer.active ? "is_active" : ""}${selected ? " is_selected" : ""}`.trim(), dataset: { name: renderer.name } },
-      el("div", { className: "module_speaker_head" }, speakerButton(renderer, "module_speaker_row"), loadButton(renderer)),
+      el("div", { className: "module_speaker_head" }, speakerButton(renderer), loadButton(renderer)),
       more,
     );
   });

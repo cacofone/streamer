@@ -10,7 +10,7 @@ How the streamer should behave, written as the user sees it. These are the **ide
 | Interface | A web page that shows the server and controls it. Several interfaces can be open at once (M1). |
 | Player | The panel at the bottom of the interface's main area. |
 | Station list / Speaker list | The stations of the main area, and the speakers of the side bar. |
-| **Select** | Mark a station or a speaker in its list, to look at it: its details, and for a speaker its settings. Selecting changes **only the list and its details**. The player does not change, and nothing plays. |
+| **Select** | Mark a station or a speaker in its list, to look at it. For a speaker its row opens and shows its settings. Selecting changes **only the list** (and, for a station while nothing plays, what the player shows, see A1). Nothing plays. |
 | **Play** | Start a station. It sounds on the active speaker. Only a station can be played. |
 | **Load** | Put a speaker into the player: it is where stations sound. Only a speaker can be loaded. A speaker that has been loaded is the **active** speaker: the action is Load, the state is Active. |
 | Current station | The station the player shows on its first line: the one last played (it stays after Stop), or the one restored at server start (S2). |
@@ -59,8 +59,8 @@ The waits are maxima: what succeeds sooner happens sooner.
 - **R3.** The Play/Pause button of the player acts on the current station and the active speaker. It plays when both exist and the speaker can be reached (K1), pauses while playing, and is inactive while a station or a speaker is starting (R14).
 - **R4.** Stop is enabled when something is buffering, playing, switching, reconnecting or paused. It is disabled when stopped.
 - **R5.** The play button of a station in the list is always clickable, except on the station that plays (A5). With an active speaker it plays that station: it becomes the current station and starts at once. Otherwise nothing starts and a notice says why: no active speaker (N1), a change is under way (N3), the remembered speaker is still being looked for (N4).
-- **R6.** A speaker has a **load button**: a bar followed by a play triangle (`|>`), drawn as an outline. It loads that speaker. Clicking the row elsewhere only selects. On the active speaker the same button is drawn filled, and its label says *Active*. A station is selected the same way: a click anywhere on it except its play button selects it. A double-click does the same as a single click.
-- **R7.** Each list shows two marks: **selected** (the cursor) and, in the station list, the current station, in the speaker list, the active speaker. A station that is playing or paused shows the bars as well (still when paused). The selected and the current/active can be the same item or two different ones.
+- **R6.** A speaker has a **load button**: a bar followed by a play triangle (`|>`), drawn as an outline. It loads that speaker, and loading does not open the row. Clicking the row elsewhere only selects, and opens or closes it with a short unfold (as fast as the other fades). On the active speaker the same button is a frosted round glyph button with no text, and it brightens under the pointer like every frosted button. The row shows the name and the buttons only: no model and no address; *Not found* shows when the speaker is gone. A station is selected the same way: a click anywhere on it except its play button selects it. A double-click does the same as a single click.
+- **R7.** Each list shows two marks: **selected** (the cursor) and, in the station list, the current station, in the speaker list, the active speaker. A station that is playing or paused shows the bars as well (still when paused). The selected and the current/active can be the same item or two different ones. In the station list **one card is highlighted: the station the player shows** (the current station, or while nothing plays the selected one). The active speaker's row has the frame of the playing station's card.
 - **R8.** One speaker plays one station at a time. Playing a station on a speaker replaces the one that sounds.
 - **R9.** Every failure is said on the interface, in words, where it happened, and the interface returns to a state the user can act from. Nothing is left spinning: every wait has a time limit.
 - **R10.** The server never decides for the user: it does not select, load, play or resume by itself, except to restore the current station and active speaker at server start (S2).
@@ -71,6 +71,7 @@ The waits are maxima: what succeeds sooner happens sooner.
 - **R15.** An inactive or greyed control has a hover hint that says why, e.g. *Wait until <name> plays* (the player's Play/Pause during R14), *<name> does not allow volume changes while it is stopped* (volume and mute in V2).
 - **R16.** Closing or leaving an interface (closing the tab, going to another site) changes nothing on the server: what plays goes on playing.
 - **R17.** **Failures.** A failure shows as a failure notice (N5) with the reason, and empties the player's line of what failed. A **station failure** (it does not answer, it stopped: E1, P8) clears the current station. A **speaker failure** (the speaker does not answer or is gone: E3, K1, B4b) clears the active speaker. A speaker that works but refuses this stream (format, address: E2) is a failure of the stream: nothing is cleared.
+- **R18.** **Direct shows no buffer.** While the active speaker is set to Direct, the player shows no buffer line, no bar and nothing about a buffer: Streamer holds none.
 
 Notation: `Player:`, `Stations:`, `Speakers:` say what each shows. *Open* marks a decision still to be made.
 
@@ -136,7 +137,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 
 ### A1. Select a station
 - By a click (or double-click) anywhere on the station except its play button (R6).
-- Stations: it is marked selected, its details are shown (format, bitrate, container, state). The previous selection is unmarked.
+- Stations: it is marked selected (highlighted). There is no details bar: the card shows what there is. The previous selection is unmarked.
 - Player: while a station plays, is paused or starts, **unchanged**. While nothing plays (empty, or stopped), the selected station **replaces** the station in the player of this interface; it does not start, Play starts it. Speakers: unchanged. Nothing plays, nothing stops.
 
 ### A2. Select a station, no active speaker
@@ -161,7 +162,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 - A paused station shows its play button again. Paused: resumes (P3). Stopped, or restored at server start: a fresh start (P1).
 
 ### A7. Select a station that is marked down
-- Allowed. Details say *Station is down*. Its play button tries; if it fails see E1.
+- Allowed. The card says *Station is down*. Its play button tries; if it fails see E1.
 
 ### A8. The current or selected station is hidden by a search or filter, or removed
 - Hidden by a search or filter: both stay. The player still shows the current station; the list simply shows no mark for what is hidden. Nothing is cleared.
@@ -176,7 +177,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 ## 3. Speakers: select and load
 
 ### B1. Select a speaker
-- Speakers: marked selected, and its details and settings are shown (name, model, address, how it is set). Player: **unchanged**. Stations: unchanged. Nothing plays or stops.
+- Speakers: the row is marked selected and opens with its settings (Relay or Direct and the quality). Player: **unchanged**. Stations: unchanged. Nothing plays or stops.
 - This is the reason Select exists for speakers: to look at and configure a speaker without touching what the player does.
 
 ### B2. Load a speaker, no station is current
@@ -220,7 +221,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 - Settings are those of the **selected** speaker (B1). Changing them never loads the speaker and never touches the player. A setting of the active speaker applies at the next play (G1).
 
 ### B10. The selected speaker is not found any more
-- It stays selected and its details stay, marked *Not found*; its settings can be read but not changed. When it returns, it is editable again. A refresh that does not find it does not clear the selection.
+- It stays selected and its row stays open, marked *Not found*; its settings can be read but not changed. When it returns, it is editable again. A refresh that does not find it does not clear the selection.
 
 ---
 
@@ -296,7 +297,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 - See E2.
 
 ### K7. Refresh speakers
-- The list is searched again. Speakers stay in place while searching; a missing one is marked *Not found* after `GONE`, it is not removed at once. It stays in the list, marked, while the server runs; if it answers again the mark goes. It is not listed after a server restart unless it answers. The active speaker is never dropped from the player by a refresh.
+- The Refresh speakers button is below the speaker list; Refresh streams (checking every station) is in the Library group. The list is searched again. Speakers stay in place while searching; a missing one is marked *Not found* after `GONE`, it is not removed at once. It stays in the list, marked, while the server runs; if it answers again the mark goes. It is not listed after a server restart unless it answers. The active speaker is never dropped from the player by a refresh.
 
 ---
 
@@ -359,7 +360,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 ### E6. A failure while another station plays (a switch fails)
 - The old one keeps playing. The notice N5 says the switch failed. The current station goes back to the one that plays (A4 had made the new one current at once), and the player returns to showing it. No silence.
 
-### E7. The computer running the server sleeps
+### E7. The device that runs Streamer sleeps
 - **Relay**: the stream stops. On waking: *Stopped*, with the reason; station and speaker stay; Play is a fresh start.
 - **Direct**: the speaker played on by itself. On waking, the player shows what the speaker reports (e.g. *Playing*).
 
@@ -427,7 +428,7 @@ All notices follow N1's rules: near the control, every time, gone after `NOTICE`
 1. ~~Wording of the hints~~ Decided: the screen text stays *Select a station*, *Select a speaker* and N1 *Please select a speaker to play the station*. It is written from the player's side, where "select" means "choose", not the Select event of the lists.
 2. ~~V2~~ Decided: the controls are greyed out and show the locked volume; a hover hint on a desktop, the notice N2 on a click or touch.
 3. ~~Hint on a grey play button~~ Decided: the button is not grey; it answers with the notice N1 on every press. The notice does not open the speaker list.
-4. ~~The look of the load button~~ Decided: `|>`, outline, filled when the speaker is the active one.
+4. ~~The look of the load button~~ Decided: `|>`, frosted; the active speaker's button is the same, with no text.
 5. ~~Start-up (S2)~~ Decided: the player is restored with what is still available, each on its own; nothing plays; no setting.
 6. ~~B4 / R12~~ Decided: loading another speaker while a station plays stops the old speaker and resumes the station on the new one from the buffer; no gapless move.
 7. ~~One change at a time~~ Decided: R14 and N3; "newest wins" and the Esc/X cancel are dropped.

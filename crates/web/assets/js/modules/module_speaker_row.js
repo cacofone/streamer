@@ -1,32 +1,24 @@
 // A speaker of the side bar.
 
-function speakerButton(renderer, className) {
-  const button = el("button", { type: "button", className: `${className}${renderer.active ? " is_active" : ""}`.trim() });
-  if (className) {
-    button.append(
+function speakerButton(renderer) {
+  const button = el("button", { type: "button", className: `module_speaker_row${renderer.active ? " is_active" : ""}` });
+  button.append(
+    el(
+      "span",
+      { className: "module_speaker_row__who" },
+      el("span", { className: "part_dot" }),
       el(
         "span",
-        { className: "module_speaker_row__who" },
-        el("span", { className: "part_dot" }),
-        el(
-          "span",
-          { className: "module_speaker_row__names", title: renderer.model || "" },
-          el("b", { textContent: renderer.name }),
-        ),
+        { className: "module_speaker_row__names", title: renderer.model || "" },
+        el("b", { textContent: renderer.name }),
       ),
-    );
-  } else {
-    button.textContent = renderer.name;
-  }
+    ),
+  );
+
   button.addEventListener("click", () => {
-    if (className) {
-      // in the side list a click only selects the speaker: its details open, nothing is loaded (B1)
-      selectedSpeaker = selectedSpeaker === renderer.name ? null : renderer.name;
-      drawSpeakers();
-    } else {
-      // the chooser that asks for a speaker loads the one that is picked
-      loadSpeaker(renderer);
-    }
+    // in the side list a click only selects the speaker: its details open, nothing is loaded (B1)
+    selectedSpeaker = selectedSpeaker === renderer.name ? null : renderer.name;
+    drawSpeakers();
   });
   return button;
 }

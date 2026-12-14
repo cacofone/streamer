@@ -57,8 +57,8 @@ The test can switch any speaker off and on, delay its answers, stop it from its 
 | State | The state word of the player (*Stopped*, *Buffering*, *Playing*, *Paused*, *Switching*, *Reconnecting*). |
 | Play/Pause, Stop | The two buttons of the player, on or off, and what the first one shows. |
 | Station mark | In the station list: selected, current, bars, wave, buffering ring, *down*. |
-| Speaker mark | In the speaker list: selected, active (filled load button), playing, *Not found*. |
-| Details | The details shown for the selected station or speaker. |
+| Speaker mark | In the speaker list: selected (row open), active (frame of the playing card, frosted glyph button), playing, *Not found*. |
+| Details | The settings that open in the row of a selected speaker (and *Not found*). A station has no details bar. |
 | Notice | The notice that pops up, its text, and whether it is gone after `NOTICE`. |
 | Hint | The hover hint of a greyed or inactive control. |
 
@@ -127,7 +127,7 @@ The test can switch any speaker off and on, delay its answers, stop it from its 
 - The speaker list says *No speakers found* and offers Refresh.
 - Player line 2 says *No speakers found*; Play is disabled.
 - A station's play button shows N1.
-- Stations can be selected (their details show).
+- Stations can be selected (highlighted).
 
 ### TC-S3-2. A speaker that answers later appears by itself
 **Given** TC-S3 done. **When** `SP-1` is switched on and answers. **Then** it appears in the speaker list without a click; it is not marked active, and Player line 2 is unchanged.
@@ -152,15 +152,15 @@ The test can switch any speaker off and on, delay its answers, stop it from its 
 ### TC-A1. Select a station
 **Given** state of TC-S2a. **When** the user clicks the row of `ST-B`, away from its play button.
 **Then**
-- `ST-B` is marked selected; the mark of the previous selection is gone.
-- The details of `ST-B` show (format, bitrate, container, state).
-- Player line 1, Player line 2 and State are unchanged; no stream is sent; the `SP-1` log is unchanged.
+- `ST-B` is marked selected (the one highlighted card); the mark of the previous selection is gone.
+- While a station plays, is paused or starts, Player line 1, Player line 2 and State are unchanged. While nothing plays, line 1 shows `ST-B` and Play starts it.
+- No stream is sent by the click; the `SP-1` log is unchanged.
 
 ### TC-A1-2. A double-click is the same as a click
 **Given** as TC-A1. **When** the user double-clicks `ST-B`. **Then** the same as TC-A1: selected, nothing plays.
 
 ### TC-A2. Select a station, no active speaker
-**Given** state of TC-S1. **When** the user clicks `ST-B`. **Then** `ST-B` is marked selected with its details; the player is unchanged (line 1 *Select a station*, line 2 empty); no notice appears.
+**Given** state of TC-S1. **When** the user clicks `ST-B`. **Then** `ST-B` is marked selected and the player shows it on line 1, with no speaker on line 2; Play stays disabled; no notice appears.
 
 ### TC-A2a. Press the play button of a station, no active speaker
 **Given** TC-S1. **When** the user presses the play button of `ST-B` three times, each after the notice has gone. **Then**
@@ -204,7 +204,7 @@ The test can switch any speaker off and on, delay its answers, stop it from its 
 **Given** TC-S2a. **When** the user presses the play button of `ST-A`. **Then** the same fresh start as TC-A6-2.
 
 ### TC-A7. Select a station that is marked down
-**Given** `ST-DOWN` marked *down* (after a failed play). **When** the user selects it. **Then** its details say *Station is down*; it can be selected; its play button is clickable and tries again (a new start, TC-E1 if it fails again).
+**Given** `ST-DOWN` marked *down* (after a failed play). **When** the user selects it. **Then** its card says *Station is down*; it can be selected; its play button is clickable and tries again (a new start, TC-E1 if it fails again).
 
 ### TC-A8-1. Hidden by a search
 **Given** `ST-A` playing and selected. **When** the user types a search that excludes `ST-A`. **Then** `ST-A` has no mark in the list (it is not shown); the player still shows `ST-A` and plays on; the selection is not cleared (it shows again when the search is cleared).
@@ -237,15 +237,19 @@ The test can switch any speaker off and on, delay its answers, stop it from its 
 ### TC-B1. Select a speaker
 **Given** state of TC-S2a, `SP-2` on. **When** the user clicks the row of `SP-2`, away from its load button.
 **Then**
-- `SP-2` is marked selected; its details and settings show (name, model, address, how it is set).
+- `SP-2` is marked selected; its row unfolds and its settings show (Relay or Direct, quality); no model or address is shown.
 - The player is unchanged (line 2 still `SP-1`); nothing plays or stops; no log line on either speaker.
 
 ### TC-B2. Load a speaker, no station is current
 **Given** TC-S1 (no station). **When** the user presses the load button of `SP-1`.
 **Then**
-- `SP-1` is selected and active (its button is filled and reads *Active*).
+- `SP-1` is selected and active (its button is a frosted glyph button with no text; its row has the frame of the playing card).
 - Player line 2 shows `SP-1`; line 1 says *Select a station*; Play and Stop are disabled.
 - The play button of a station now starts that station on `SP-1` (A3), no notice.
+
+
+### TC-B2-2. Loading does not open the row; a direct speaker shows no buffer
+**Given** TC-S1. **When** the user presses the load button of `SP-1`. **Then** the row of `SP-1` stays closed. **When** the user clicks the row elsewhere. **Then** it unfolds; a second click folds it. **When** `SP-1` is set to Direct and a station plays. **Then** the player shows no buffer line and no bar.
 
 ### TC-B3. Load a speaker, a station is current, nothing plays
 **Given** state of TC-S2c (`ST-A` current, no active speaker), `SP-2` on. **When** the user loads `SP-2`. **Then** the player shows `ST-A` and `SP-2`; Play is enabled; nothing starts (no `stream` in the `SP-2` log).
@@ -585,10 +589,10 @@ The test can switch any speaker off and on, delay its answers, stop it from its 
 ### TC-E6-2. A paused old station
 **Given** `ST-A` paused; the user presses the play button of `ST-DOWN` (A4, buffer dropped); it fails. **Then** nothing sounds to go back to: TC-E1-1 (the station line empties).
 
-### TC-E7-1. The server's computer sleeps (relay)
-**Given** `ST-A` playing on `SP-1`. **When** the machine sleeps and wakes. **Then** State *Stopped* with the reason; `ST-A` and `SP-1` stay; Play is a fresh start.
+### TC-E7-1. The device that runs Streamer sleeps (relay)
+**Given** `ST-A` playing on `SP-1`. **When** the machine sleeps and wakes. **Then** State *Stopped* with the reason (*Streamer was asleep*); `ST-A` and `SP-1` stay; Play is a fresh start.
 
-### TC-E7-2. The server's computer sleeps (direct)
+### TC-E7-2. The device that runs Streamer sleeps (direct)
 **Given** `ST-A` playing on `SP-D`, which plays on by itself. **When** the machine sleeps and wakes. **Then** the player shows what `SP-D` reports (*Playing*).
 
 ### TC-E8. The device showing an interface sleeps

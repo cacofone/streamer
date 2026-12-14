@@ -14,7 +14,7 @@ function drawSpeakers() {
   if (key !== speakersKey) {
     speakersKey = key;
     byId("deck_side__speakers").replaceChildren(...speakerPicker(view.renderers));
-    byId("deck_library__pick_list").replaceChildren(...sortedByName(view.renderers).map((r) => speakerButton(r, "")));
+    byId("deck_library__pick_list").replaceChildren(...sortedByName(view.renderers).map((r) => chip(r.name, false, () => loadSpeaker(r))));
     if (settingsFor !== null) drawSettings();
   }
   syncSpeakerSelection();

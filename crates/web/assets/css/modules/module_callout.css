@@ -6,8 +6,3 @@
 }
 .module_callout p { color: var(--muted); margin-top: var(--sp-0); }
 .module_callout__list { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.module_callout__list button {
-  display: flex; align-items: center; gap: var(--sp-2); min-height: var(--pill-h); padding: 0 var(--sp-4); border-radius: var(--pill-radius); font-weight: var(--fw-semibold);
-  background: var(--pill-bg); border: var(--hairline) solid var(--line);
-}
-.module_callout__list button:hover { border-color: var(--muted); }
