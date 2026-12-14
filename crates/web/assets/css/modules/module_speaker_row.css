@@ -11,10 +11,13 @@
 /* the row and its load button: the button stands in the button column, on the right line of the row, as the gear and the count do */
 .module_speaker_head { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
 .module_speaker_head > .module_speaker_row { grid-row: 1; }
-.module_speaker_row__load { grid-row: 1; grid-column: 3; justify-self: end; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); height: var(--ctl-sm); min-width: var(--ctl-sm); padding: 0; border-radius: var(--pill-radius); border: var(--hairline) solid var(--line); background: none; color: var(--text); font-size: var(--fs-sm); }
+.module_speaker_row__load { grid-row: 1; grid-column: 3; justify-self: end; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); height: var(--ctl-sm); min-width: var(--ctl-sm); padding: 0; border-radius: var(--pill-radius); border: 0; color: var(--text); font-size: var(--fs-sm); transition: background-color var(--fade) ease; background: color-mix(in srgb, var(--text) var(--tone-1), transparent); -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); }
 .module_speaker_row__load svg { width: var(--icon-md); height: var(--icon-md); }
-.module_speaker_row__load:hover:not(:disabled) { background: var(--surface-2); }
-/* the loaded speaker: the same button, frosted, with no text */
-.module_speaker_row__load.is_active { background: color-mix(in srgb, var(--text) var(--tone-1), transparent); color: var(--text); border-color: transparent; -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); opacity: 1; cursor: default; }
+/* frosted like every round button: it brightens under the pointer and flashes the accent when pressed */
+.module_speaker_row__load:hover:not(:disabled) { background: color-mix(in srgb, var(--text) var(--tone-3), transparent); }
+.module_speaker_row__load:active:not(:disabled) { background: var(--accent); transition-duration: var(--dur-press); }
+/* the loaded speaker: it brightens under the pointer like the others, but there is nothing to press */
+.module_speaker_row__load.is_active { opacity: 1; cursor: default; }
+.module_speaker_row__load.is_active:hover { background: color-mix(in srgb, var(--text) var(--tone-3), transparent); }
 .module_speaker_list > li.is_selected:not(.is_active) { background: var(--surface-2); }
 .module_speaker_details { grid-column: 2 / -2; padding: var(--sp-2) 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); border-top: var(--hairline) solid var(--line); padding-left: calc(var(--icon-lg) + var(--sp-3)); }

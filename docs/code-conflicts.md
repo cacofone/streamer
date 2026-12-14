@@ -104,3 +104,5 @@ Still open: items 7 (partly: `HOLD`, `BUFFER`, `SPEAKER_START`, `GONE` are named
 - **One highlighted card:** the list highlights only the station the player shows. A selection is highlighted only while nothing plays (it then replaces the station in the player); while a station plays, is paused or starts, a click on another card changes nothing visible. Checked in the browser with a simulated playing state.
 
 - **Sidebar right line:** the load button of a speaker is now placed in the button column of the grid (it was placed from the edge with `right: 8px`), and the count of a nav row ends on the right line instead of the centre. Measured in the browser: the count, the load button and the gear all end at the same line, 12 px inside the card; the card ends 12 px inside the sidebar.
+
+- **Load button of a speaker:** frosted in every state like the other round buttons (it was an outline), brighter under the pointer (background 8 % to 16 % in the browser) and the accent flash when pressed; the loaded speaker brightens under the pointer too, but pressing it does nothing.
