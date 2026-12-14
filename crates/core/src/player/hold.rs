@@ -378,3 +378,43 @@ impl Player {
         Vec::new()
     }
 }
+
+impl Player {
+    /// A station that sends no audio for `RECONNECT` is a station failure (P8, E1): the station
+    /// is no longer current, the buffer is dropped and the state is Stopped.
+    pub(super) fn tick_station_silent(&mut self) {
+        if !matches!(self.playback, Playback::Idle) {
+            return;
+        }
+        let silent = self
+            .session
+            .as_ref()
+            .and_then(|session| session.status().silent_for)
+            .is_some_and(|silent| silent >= self.limits.reconnect);
+        if !silent {
+            return;
+        }
+        let name = self
+            .last_started
+            .as_deref()
+            .and_then(|url| crate::playlist::find_by_url(&self.stations, url))
+            .map(|s| s.name.clone())
+            .unwrap_or_default();
+        self.clear_hold();
+        self.session = None;
+        self.buffer = None;
+        self.picked = None;
+        self.last_started = None;
+        self.station_state = crate::config::SavedState::Stopped;
+        if let Some(p) = self.playing.as_mut() {
+            p.state = TransportState::Stopped;
+        }
+        if self.active.is_some() {
+            self.deferred.push(Command::Stop);
+        }
+        self.emit(Event::StationFailed {
+            station: name,
+            error: "the station stopped sending".to_string(),
+        });
+    }
+}

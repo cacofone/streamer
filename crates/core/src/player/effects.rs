@@ -25,7 +25,7 @@ use super::{
 /// How long a search for renderers takes.
 const SCAN_TIME: Duration = Duration::from_secs(4);
 /// How long the saved renderer is waited for at its saved address, before searching for it.
-const CONNECT_TIME: Duration = Duration::from_secs(3);
+const CONNECT_TIME: Duration = crate::limits::SEARCH;
 
 /// How many times the automatic start of the last station is tried, each with a budget of its
 /// own. A renderer that was asleep answers on the network a few seconds before its player is
@@ -36,7 +36,7 @@ const AUTOSTART_TRIES: u32 = 3;
 const AUTOSTART_WAKE: Duration = Duration::from_secs(30);
 
 /// How often the state of the renderer is read.
-const REFRESH_EVERY: Duration = Duration::from_secs(2);
+const REFRESH_EVERY: Duration = crate::limits::SYNC;
 
 /// What [`Effects::next`] waited for.
 // one is made at a time, and handed on at once: the size of the answer does not matter

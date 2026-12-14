@@ -437,6 +437,14 @@ fn a_speaker_failure_marks_the_speaker_not_found_and_searches_again() {
 }
 
 #[test]
+fn a_tick_with_no_stream_does_not_make_a_station_failure() {
+    // P8: only a station that has been silent for RECONNECT fails; with nothing playing nothing does
+    let mut player = Player::new(vec![station("Jazz")], None).with_failure_lines();
+    player.tick();
+    assert!(player.take_events().is_empty());
+}
+
+#[test]
 fn after_a_restart_play_starts_the_saved_station_instead_of_resuming_a_stream_that_is_gone() {
     let mut player = Player::new(vec![station("Jazz"), station("Rock")], None)
         .with_saved_station(Some(saved_rock(SavedState::Playing)), false);

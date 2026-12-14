@@ -116,7 +116,7 @@ impl Default for PcmOptions {
     fn default() -> PcmOptions {
         PcmOptions {
             prefill: Duration::from_secs(2),
-            load_limit: Duration::from_secs(10),
+            load_limit: crate::limits::STATION_START,
             relay: RelayOptions::default(),
             handoff: HandoffMode::default(),
         }

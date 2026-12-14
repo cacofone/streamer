@@ -805,6 +805,9 @@ impl Player {
         if self.fifo_pause {
             self.tick_hold();
         }
+        if self.failure_lines {
+            self.tick_station_silent();
+        }
         if self.plays_in().is_some_and(|left| left.is_zero()) {
             self.flush_handover("timer");
         }
