@@ -137,10 +137,10 @@ Opening or reloading an interface is not a start: it shows the server's state as
 ### A1. Select a station
 - By a click (or double-click) anywhere on the station except its play button (R6).
 - Stations: it is marked selected, its details are shown (format, bitrate, container, state). The previous selection is unmarked.
-- Player: **unchanged**. Speakers: unchanged. Nothing plays, nothing stops.
+- Player: while a station plays, is paused or starts, **unchanged**. While nothing plays (empty, or stopped), the selected station **replaces** the station in the player of this interface; it does not start, Play starts it. Speakers: unchanged. Nothing plays, nothing stops.
 
 ### A2. Select a station, no active speaker
-- As A1. The player stays as it was (empty, or showing the restored station).
+- As A1: the player shows the selected station, with no speaker (Play stays disabled).
 - To get the station playing: load a speaker (B2), then press the play button of the station.
 
 ### A2a. Press the play button of a station, no active speaker

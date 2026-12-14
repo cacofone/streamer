@@ -1,7 +1,21 @@
 // The player bar: what plays, the buffer, the volume, the next station and the messages.
 
-function drawPlayer() {
+/** The station that is selected in this interface while nothing plays: it replaces the station in the player, and Play
+ * starts it. Nothing is sent to the server by selecting (A1). Null while a station plays, is paused or starts. */
+function restingSelection() {
+  if (!selectedUrl || !view) return null;
   const now = view.now;
+  const atRest = now.phase === "none" || (now.phase === "state" && (now.state === "stopped" || now.state === "idle"));
+  if (!atRest || now.next) return null;
+  const station = stations.find((s) => s.url === selectedUrl);
+  return station && station.name !== now.title ? station : null;
+}
+
+function drawPlayer() {
+  const real = view.now;
+  const chosen = restingSelection();
+  // the chosen station is shown in place of the one the player had: its name and logo, no stale song or art
+  const now = chosen ? { ...real, title: chosen.name, logo: chosen.logo || null, track: null, quality: null, container: chosen.container || null } : real;
   const speaker = view.renderers.find((r) => r.active);
   const hasRenderer = Boolean(speaker);
   for (const id of ["deck_player__pause", "deck_player__stop", "deck_player__volume_down", "deck_player__volume_up", "deck_player__mute"]) byId(id).disabled = !hasRenderer;

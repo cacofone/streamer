@@ -1,7 +1,7 @@
 // The wiring of the buttons and the keys.
 
 function wire() {
-  byId("deck_player__pause").addEventListener("click", () => send("/api/pause"));
+  byId("deck_player__pause").addEventListener("click", () => pressPlay());
   byId("deck_player__stop").addEventListener("click", () => send("/api/stop"));
   byId("deck_player__art").addEventListener("click", showCurrentStation);
   byId("deck_library__retry").addEventListener("click", () => loadStations());
@@ -75,18 +75,25 @@ function onKey(event) {
   }
   if (typing) return;
   const actions = {
-    p: "/api/pause",
     s: "/api/stop",
     "+": "/api/volume/up",
     "=": "/api/volume/up",
     "-": "/api/volume/down",
     m: "/api/mute",
   };
-  if (event.key === "/") {
+  if (event.key === "p") {
+    pressPlay();
+  } else if (event.key === "/") {
     event.preventDefault();
     byId("deck_head__search_input").focus();
   } else if (actions[event.key]) {
     if (actions[event.key].startsWith("/api/volume") || actions[event.key] === "/api/mute") sendVolume(actions[event.key]);
     else send(actions[event.key]);
   }
+}
+
+/** Play or pause: a station that is only selected while nothing plays is started; otherwise the server decides. */
+function pressPlay() {
+  const chosen = restingSelection();
+  send(chosen ? `/api/play/${chosen.index}` : "/api/pause");
 }

@@ -79,6 +79,8 @@ function markPlaying() {
     element.classList.toggle("is_down", down.includes(element.dataset.url));
   }
   markLoading();
+  // while nothing plays the player shows the selected station (A1)
+  if (view) drawPlayer();
 }
 
 /** A click on the station icon of the player (A9): the list scrolls to the current station and selects it; when a
