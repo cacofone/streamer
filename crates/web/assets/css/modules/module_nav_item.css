@@ -3,5 +3,5 @@
 .module_nav_item .module_nav_item__label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* a label is one line: a longer one is cut, it never makes the row taller */
 .module_nav_item:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .module_nav_item.is_active { background: var(--surface-3); color: var(--text); }
-/* the count stands on the centre line of the button column, as the buttons do */
-.module_nav_item .part_count { grid-column: 3; justify-self: center; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* the count ends on the right line of the row, as the buttons do */
+.module_nav_item .part_count { grid-column: 3; justify-self: end; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }

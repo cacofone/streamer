@@ -8,9 +8,10 @@
 .module_speaker_row .module_speaker_row__names b { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .module_speaker_row .module_speaker_row__names small { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* the row and its load button: the button stands at the right edge, over the free last column */
-.module_speaker_head { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; position: relative; align-items: center; }
-.module_speaker_row__load { position: absolute; right: var(--sp-2); top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); height: var(--ctl-sm); min-width: var(--ctl-sm); padding: 0; border-radius: var(--pill-radius); border: var(--hairline) solid var(--line); background: none; color: var(--text); font-size: var(--fs-sm); }
+/* the row and its load button: the button stands in the button column, on the right line of the row, as the gear and the count do */
+.module_speaker_head { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+.module_speaker_head > .module_speaker_row { grid-row: 1; }
+.module_speaker_row__load { grid-row: 1; grid-column: 3; justify-self: end; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); height: var(--ctl-sm); min-width: var(--ctl-sm); padding: 0; border-radius: var(--pill-radius); border: var(--hairline) solid var(--line); background: none; color: var(--text); font-size: var(--fs-sm); }
 .module_speaker_row__load svg { width: var(--icon-md); height: var(--icon-md); }
 .module_speaker_row__load:hover:not(:disabled) { background: var(--surface-2); }
 /* the loaded speaker: the same button, frosted, with no text */
