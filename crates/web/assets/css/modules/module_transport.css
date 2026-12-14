@@ -1,4 +1,3 @@
-/* the play button is in the middle of the column, over the middle of the bar; stop is beside it */
 .module_transport { display: grid; grid-template-columns: 1fr var(--ctl-lg) 1fr; align-items: center; width: 100%; max-width: var(--controls-w); }
 .module_transport .part_button:not(.as_brand) { justify-self: end; margin-right: var(--sp-4); }
 @media (max-width: 760px) {

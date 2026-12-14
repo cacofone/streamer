@@ -4,16 +4,13 @@
   transition: border-color var(--fade) ease, background-color var(--fade) ease;
 }
 @media (hover: hover) {
-  /* hover only counts on a screen that can hover: on a touch screen it would stay after a tap */
+  /* hover only where a screen can hover */
   .module_station_card:hover, .module_station_card:focus-within { background: var(--surface); }
 }
-/* hover gives a card the soft background, with no outline; the station that plays has the same
-   background and also an outline that is a little lighter (dark theme) or darker (light theme) */
 .module_station_card.is_playing, .module_station_card.is_picked, .module_station_card.is_selected { background: var(--surface); border-color: color-mix(in srgb, var(--surface) var(--tone-7), var(--text)); }
-/* the play button is an orange button (part_button.css, .as_brand); here it sits on the logo and shows when the card is pointed at */
+/* the play button sits on the logo, shown on hover */
 .module_station_card .module_station_card__play {
   position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: var(--z-raised);
-  /* a soft shadow lifts the button off the logo */
   box-shadow: var(--shadow-float);
   opacity: 0; transition: opacity var(--fade) ease, background-color var(--fade) ease;
 }
@@ -26,7 +23,6 @@
   .module_station_card:hover .part_art::after, .module_station_card:focus-within .part_art::after { opacity: 1; }
 }
 .module_station_card .module_station_card__play svg { width: var(--icon-lg); height: var(--icon-lg); }
-/* the station that plays has nothing to start: it shows the equaliser instead */
 .module_station_card.is_playing .module_station_card__play { display: none; }
 .module_station_card__meta { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .module_station_card__name { font-size: var(--fs-md); font-weight: var(--fw-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-snug); }
@@ -34,26 +30,21 @@
 .is_resolution { font-variant-numeric: tabular-nums; }
 .is_resolution.is_hi_res { color: var(--accent); }
 .module_station_card__sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* it takes the place of the play button, which the playing station does not have: an orange disc of the same size
-   and place, with the bars inside it */
 .module_station_card__eq { position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: var(--z-raised); display: none; overflow: hidden; box-shadow: var(--shadow-float); }
 .module_station_card.is_playing .module_station_card__eq { display: grid; }
 @media (hover: none) {
-  /* a touch screen has no pointer to point at a card: the play button is always in sight, as it is in the list. A tap on the card
-     only selects it, and only a station that nothing else plays is highlighted (A1), so the button cannot wait for that */
+  /* touch: the play button is always visible */
   .module_station_card .module_station_card__play { opacity: 1; }
 }
 @media (pointer: coarse) {
-  /* on a touch screen the play button starts the station */
   .module_station_card .module_station_card__play { width: var(--ctl-lg); height: var(--ctl-lg); transition: background-color var(--fade) ease, opacity var(--fade) ease; }
   .module_station_card__eq { width: var(--ctl-lg); height: var(--ctl-lg); }
 }
 .module_station_card.is_loading .part_ring, .module_station_card.is_finishing .part_ring { opacity: 1; }
 .module_station_card.is_finishing.is_fading .part_ring { opacity: 0; }
-/* the play button stays in sight while its station loads, and the shade behind it */
 .module_station_card.is_loading .module_station_card__play { opacity: 1; }
 .module_station_card.is_loading .part_art::after { opacity: 1; }
 
-/* a station that did not answer when it was played is marked down until it plays (A7, E1) */
+/* down until it plays (A7, E1) */
 .module_station_card.is_down .module_station_card__sub::after { content: " \00b7  down"; color: var(--warn); }
 .module_station_card.is_down .module_station_card__name { color: var(--muted); }

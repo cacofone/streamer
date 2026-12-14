@@ -8,14 +8,13 @@
 .module_sheet h2 { font-size: var(--fs-lg); margin: 0; }
 .module_sheet h3 { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
 .module_sheet__note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-/* the choices stand in three columns of the same width, whatever they say */
 .module_sheet__chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
 .module_sheet__chips .part_button { justify-content: center; flex-wrap: wrap; gap: 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); text-align: center; line-height: var(--lh-snug); }
 .module_sheet__foot { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
 .module_sheet__foot .part_button.as_pill { justify-content: center; }
 .module_sheet__foot .module_sheet__done { flex: 1; }
 @media (max-width: 760px) {
-  /* on a phone it is a sheet from the bottom edge, clear of the floating player */
+  /* phone: a bottom sheet, clear of the player */
   .module_sheet { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: var(--sheet-h); border-radius: var(--radius) var(--radius) 0 0; border-bottom: 0; padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
 }
 .module_sheet__note:empty { display: none; }

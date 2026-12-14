@@ -4,8 +4,7 @@
   color: var(--muted);
 }
 @media (min-width: 761px) {
-  /* on a wide screen the field is as wide as about 28 characters of a name, with its icon and the hint of the key: the
-   usual 25 to 30 that a search box is made for, and not the width of the row. On a phone it fills the row. */
+  /* wide screen: about 28 characters wide; a phone fills the row */
   .module_search_field { flex: 0 1 var(--search-w); }
 }
 .module_search_field:focus-within { border-color: var(--accent); color: var(--text); }

@@ -1,7 +1,6 @@
 .module_nav_item { transition: background-color var(--fade) ease, color var(--fade) ease; display: grid; grid-template-columns: subgrid; align-items: center; padding: var(--sp-3) 0; border-radius: var(--radius-md); color: var(--muted); font-weight: var(--fw-semibold); text-align: left; }
 .module_nav_item .module_nav_item__label { grid-column: 2; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-.module_nav_item .module_nav_item__label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* a label is one line: a longer one is cut, it never makes the row taller */
+.module_nav_item .module_nav_item__label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .module_nav_item:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .module_nav_item.is_active { background: var(--surface-3); color: var(--text); }
-/* the count ends on the right line of the row, as the buttons do */
 .module_nav_item .part_count { grid-column: 3; justify-self: end; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }

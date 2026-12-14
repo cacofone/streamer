@@ -10,13 +10,11 @@
 }
 .deck_library__grid.as_list { grid-template-columns: 1fr; gap: var(--sp-1); }
 @media (min-width: 761px) {
-  /* the content of a row stands on the edge of the page, where the featured logo and the player's logo stand: the logo on
-   the left, the play button on the right. The highlight of a row (and the header) hangs out by the space round the content */
+  /* list rows: logo left, play button right; the highlight hangs out by the content's space */
   .deck_library__grid.as_list .module_station_card { margin-inline: calc(-1 * var(--inset)); }
 }
 .deck_library__grid.as_list .part_art { width: var(--logo-sm); }
 .deck_library__grid.as_list .part_art .part_art__initials { font-size: var(--fs-lg); }
-/* in the list the play button and the bars are not over the logo but at the right edge of the row */
 .deck_library__grid.as_list .part_art .module_station_card__play, .deck_library__grid.as_list .part_art .module_station_card__eq, .deck_library__grid.as_list .part_art::after { display: none; }
 .deck_library__grid.as_list .module_station_row__play { display: grid; }
 .deck_library__grid.as_list .module_station_card.is_playing .module_station_row__play { display: none; }
@@ -34,8 +32,7 @@
 }
 @media (max-width: 760px) {
   .deck_library__grid { gap: var(--sp-3); }
-  /* the content of a row stands on the edge of the page, the same line as the title and the buttons above, and the highlight
-     of a row runs to the edge of the screen */
+  /* phone: rows align with the page edge; the highlight runs to the screen edge */
   .deck_library__grid.as_list .module_station_card {
     --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3);
     margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) - var(--hairline));  /* less the border */

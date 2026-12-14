@@ -1,9 +1,7 @@
-/* the top bar of a phone: the menu, the mark and the name, with where the page is and what it controls */
 .module_topbar { display: none; }
 @media (max-width: 760px) {
   .module_topbar { display: flex; align-items: center; gap: var(--sp-3); width: 100%; }
-  /* the menu button floats: it stays where it is at the top of the page and follows the scroll, so the sidebar is
-     always one tap away. Its place in the bar is kept free for it. */
+  /* the floating menu button's place is kept free */
   .module_topbar::before { content: ""; width: var(--ctl-lg); height: var(--ctl-lg); flex: none; }
   .module_topbar .part_mark { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); }
   .module_topbar__text { min-width: 0; display: flex; flex-direction: column; }

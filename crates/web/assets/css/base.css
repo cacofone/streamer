@@ -1,5 +1,4 @@
-/* Plus Jakarta Sans SemiBold (SIL Open Font License 1.1, see OFL-plus-jakarta-sans.txt), served by this app: the page loads
-   nothing from another site. Only the wordmark uses it. */
+/* Plus Jakarta Sans SemiBold (SIL OFL 1.1, OFL-plus-jakarta-sans.txt), served locally; only the wordmark uses it */
 @font-face {
   font-family: "Plus Jakarta Sans";
   font-weight: 600;
@@ -8,12 +7,10 @@
   src: url("../plus-jakarta-sans-600.woff2") format("woff2");
 }
 
-/* The reset and the elements: what the page looks like before any component is put on it. The tokens are in tokens.css. */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
-/* what shows below the page (the strip above the system navigation bar of a phone, when the page does not
-   reach it) is the colour of the player bar, which ends the page, so that the bar seems to go on */
+/* below the page shows the player bar's colour */
 html { -webkit-tap-highlight-color: transparent; background: var(--surface); }
 body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden; }
 svg { width: var(--icon-lg); height: var(--icon-lg); flex: none; }
