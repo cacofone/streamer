@@ -4,13 +4,12 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 
 **How this was done.** By reading the code and the tests, not by running the cases: there is no harness yet that runs the cases against fake speakers and stations. So **met** means the code follows the case and, for the new behaviour of this session, a unit test covers it; it does not mean the case ran. **Unsure** means I could not tell from the code.
 
-**Count of 158 cases:** 136 met, 16 partly, 0 missing, 6 unsure.
+**Count of 158 cases:** 141 met, 11 partly, 0 missing, 6 unsure.
 
 ## What is missing or partly met, by topic
 
 - **Start-up:** *Looking for <name>...* in the player line; *No speakers found* in the player line.
 - **Stations:** a play button should also select the station (A3).
-- **Speakers:** speaker name and next step in the failure notices (B4b, E2).
 - **Interfaces:** a missed notice should not show when a device wakes (E8); *Connection lost* should disable the controls (E4-1).
 
 ## Every case
@@ -77,8 +76,8 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-B4-5. The new speaker does not sound within `SPEAKER_START` | met |  |
 | TC-B4a-1. Load another speaker while paused | met |  |
 | TC-B4a-2. Load another speaker while stopped | met |  |
-| TC-B4b-1. The new speaker is at fault (does not answer) | partly | The notice says *The speaker did not answer: <reason>* without the speaker name; no next step. |
-| TC-B4b-2. The stream is at fault (refused format) | partly | The notice says *The speaker did not answer: <reason>* without the speaker name; no next step. |
+| TC-B4b-1. The new speaker is at fault (does not answer) | met | The notice names the speaker: *<name> did not answer: <reason>*. |
+| TC-B4b-2. The stream is at fault (refused format) | met | The notice names the speaker, the reason and a next step (*Try another quality in the speaker settings*, unless the reason names one). |
 | TC-B4b-3. After `HOLD` | met |  |
 | TC-B5. Load another speaker while a station is starting | met |  |
 | TC-B5-2. Load another speaker during a station switch | met |  |
@@ -177,8 +176,8 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-E1-1. The station is down | met | The failure notice, the emptied line and the *down* mark. |
 | TC-E1-2. Try again | met |  |
 | TC-E1-3. A stream that stops for good | met |  |
-| TC-E2-1. The speaker refuses the stream | partly | The notice names a next step only where the reason already says one. |
-| TC-E2-2. A direct speaker refuses | partly | The notice names a next step only where the reason already says one. |
+| TC-E2-1. The speaker refuses the stream | met | The notice names the speaker, the reason and a next step. |
+| TC-E2-2. A direct speaker refuses | met | The same for a direct speaker. |
 | TC-E3-1. The speaker does not answer at all | met |  |
 | TC-E4-1. The server cannot be reached | partly | *Reconnecting to the server...* shows in the side list only; controls are not disabled and the player is not marked as lost. |
 | TC-E4-2. The server returns | met |  |
@@ -226,5 +225,5 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-N4-1. Still looking for the speaker | met |  |
 | TC-N4-2. After `SEARCH` | met |  |
 | TC-N5-1. A failure | met |  |
-| TC-N5-2. A next step | partly | The notice names a next step only where the reason already says one. |
+| TC-N5-2. A next step | met | The notice names a next step. |
 | TC-N6. The current station is hidden | met |  |

@@ -231,6 +231,10 @@ impl Player {
         if matches!(self.playback, Playback::Starting { .. }) {
             self.playback = Playback::Idle;
         }
+        let speaker = self
+            .active_renderer()
+            .map(|r| r.name.clone())
+            .unwrap_or_default();
         let reason = match fault {
             Fault::Speaker => {
                 // a speaker failure empties the speaker line (R17)
@@ -242,7 +246,11 @@ impl Player {
             Fault::Stream => PauseReason::Refused(error.clone()),
         };
         self.enter_pause(reason);
-        self.emit(Event::MoveFailed { fault, error });
+        self.emit(Event::MoveFailed {
+            speaker,
+            fault,
+            error,
+        });
         Vec::new()
     }
 
@@ -393,7 +401,15 @@ impl Player {
             }
             super::StartFault::Stream => {
                 self.picked = url;
-                self.emit(Event::StreamRefused { station, error });
+                let speaker = self
+                    .active_renderer()
+                    .map(|r| r.name.clone())
+                    .unwrap_or_default();
+                self.emit(Event::StreamRefused {
+                    speaker,
+                    station,
+                    error,
+                });
             }
         }
         Vec::new()

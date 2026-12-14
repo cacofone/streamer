@@ -173,6 +173,8 @@ pub enum Event {
     /// The speaker refuses the stream, with [`super::Player::with_failure_lines`]: nothing is
     /// cleared (R17, E2).
     StreamRefused {
+        /// The name of the speaker.
+        speaker: String,
         /// The name of the station.
         station: String,
         /// Why.
@@ -180,6 +182,8 @@ pub enum Event {
     },
     /// The stream could not be moved to the speaker (B4b).
     MoveFailed {
+        /// The name of the speaker.
+        speaker: String,
         /// Which side failed.
         fault: Fault,
         /// Why.

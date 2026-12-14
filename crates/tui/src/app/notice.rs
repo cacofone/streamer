@@ -135,7 +135,7 @@ pub(super) fn event_text(event: &Event) -> String {
         }
         Event::StationFailed { station, error } => format!("{station} does not answer: {error}"),
         Event::SpeakerFailed { speaker, error } => format!("{speaker} did not answer: {error}"),
-        Event::StreamRefused { station, error } => {
+        Event::StreamRefused { station, error, .. } => {
             format!("The speaker cannot play {station}: {error}")
         }
         Event::ChangeUnderway { station } => format!("Please wait, {station} is starting"),

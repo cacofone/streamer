@@ -86,12 +86,21 @@ pub(crate) fn event_text(event: &Event) -> Option<String> {
         }
         Event::StationFailed { station, error } => format!("{station} does not answer: {error}"),
         Event::SpeakerFailed { speaker, error } => format!("{speaker} did not answer: {error}"),
-        Event::StreamRefused { station, error } => {
-            format!("The speaker cannot play {station}: {error}")
-        }
-        Event::MoveFailed { fault, error } => match fault {
-            Fault::Speaker => format!("The speaker did not answer: {error}"),
-            Fault::Stream => format!("The speaker cannot play this station: {error}"),
+        Event::StreamRefused {
+            speaker,
+            station,
+            error,
+        } => format!("{speaker} cannot play {station}: {}", with_next_step(error)),
+        Event::MoveFailed {
+            speaker,
+            fault,
+            error,
+        } => match fault {
+            Fault::Speaker => format!("{speaker} did not answer: {error}"),
+            Fault::Stream => format!(
+                "{speaker} cannot play this station: {}",
+                with_next_step(error)
+            ),
         },
         Event::CheckFailed(error) => format!("Cannot check: {error}"),
         Event::Checked {
@@ -132,6 +141,15 @@ pub(crate) fn event_text(event: &Event) -> Option<String> {
         Event::Selected { .. } => return None,
     };
     Some(text)
+}
+
+/// The reason of a refused stream, with a next step when the reason does not name one already.
+fn with_next_step(error: &str) -> String {
+    if error.contains("quality") || error.contains("Relay") {
+        error.to_string()
+    } else {
+        format!("{error}. Try another quality in the speaker settings")
+    }
 }
 
 /// Whether the page shows what this event says somewhere else already (the state beside the
@@ -221,6 +239,37 @@ mod tests {
             error: "down".to_string()
         }));
         assert!(!is_press(&Event::PausedBecause(PauseReason::User)));
+    }
+
+    #[test]
+    fn a_failure_names_the_speaker_and_a_next_step() {
+        // B4b, E2, N5
+        let text = event_text(&Event::StreamRefused {
+            speaker: "Kitchen".to_string(),
+            station: "Jazz".to_string(),
+            error: "the renderer took the stream and would not play it".to_string(),
+        })
+        .unwrap();
+        assert!(text.starts_with("Kitchen cannot play Jazz: "), "{text}");
+        assert!(
+            text.ends_with("Try another quality in the speaker settings"),
+            "{text}"
+        );
+        // a reason that names a next step already is not given a second one
+        let text = event_text(&Event::MoveFailed {
+            speaker: "Kitchen".to_string(),
+            fault: Fault::Stream,
+            error: "Set the quality of this speaker to Auto".to_string(),
+        })
+        .unwrap();
+        assert_eq!(text.matches("quality").count(), 1, "{text}");
+        let text = event_text(&Event::MoveFailed {
+            speaker: "Kitchen".to_string(),
+            fault: Fault::Speaker,
+            error: "no answer".to_string(),
+        })
+        .unwrap();
+        assert_eq!(text, "Kitchen did not answer: no answer");
     }
 
     #[test]
