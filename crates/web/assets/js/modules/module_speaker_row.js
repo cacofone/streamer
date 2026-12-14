@@ -37,7 +37,7 @@ function loadSpeaker(renderer) {
   send(`/api/renderers/${renderer.index}`);
 }
 
-/** The load button of a speaker: `|>`, and the filled word Active for the speaker that is loaded (R6). */
+/** The load button of a speaker: `|>`, and a frosted one for the speaker that is loaded (R6). */
 function loadButton(renderer) {
   const active = renderer.active;
   const button = el("button", {
@@ -45,7 +45,7 @@ function loadButton(renderer) {
     className: `module_speaker_row__load${active ? " is_active" : ""}`,
     title: active ? `${renderer.name} is the active speaker` : `Load ${renderer.name}`,
     attrs: { "aria-label": active ? `${renderer.name} is active` : `Load ${renderer.name}` },
-    innerHTML: `<svg><use href="#icon_load"/></svg>${active ? "<span>Active</span>" : ""}`,
+    innerHTML: `<svg><use href="#icon_load"/></svg>`,
   });
   button.disabled = active || renderer.not_found;
   button.addEventListener("click", () => loadSpeaker(renderer));
