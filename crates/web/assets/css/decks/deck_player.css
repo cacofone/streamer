@@ -28,7 +28,7 @@
 /* The glass is a layer of its own behind what the bar holds, not the bar's own background: an element with a backdrop
    filter is a boundary that the filter of what is inside it cannot see past, and the notice inside the bar has a frosted
    glass of its own that must see the page. Tinted with the page colour so the text keeps its contrast; the blur is the
-   one of .part_button_frost. */
+   one of .part_button. */
 /* The shadow is the one of the burger button, but it falls only on what is above the bar. A docked bar stands on the same
    level as the sidebar beside it, so its shadow must not fall over the sidebar: the layer is cut at the sides and the
    bottom of the bar (only the top, where the list is, is left open). */
@@ -55,8 +55,8 @@
   display: grid; grid-template-columns: var(--btn) var(--btn) minmax(0, 1fr) var(--btn) var(--ctl-lg); align-items: center; row-gap: var(--sp-2); column-gap: var(--sp-3);
   width: 100%; max-width: var(--meters-w); font-size: var(--fs-sm);
 }
-.deck_player__meters .part_button_frost { width: var(--btn); height: var(--btn); }
-.deck_player__meters .part_button_frost svg { width: var(--icon); height: var(--icon); }
+.deck_player__meters .part_button { width: var(--btn); height: var(--btn); }
+.deck_player__meters .part_button svg { width: var(--icon); height: var(--icon); }
 @media (max-width: 1000px) {
   .deck_player { grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), 1.1fr) minmax(0, 1fr); gap: var(--sp-4); }
 }

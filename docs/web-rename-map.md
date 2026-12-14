@@ -42,10 +42,10 @@ Names that stay: `data-index`, `data-sort`, `data-theme-choice`, `data-theme (on
 | `.glow` | `.frame_glow` | done |  |
 | `.scrim` | `.part_scrim` | done |  |
 | `.over` | `.as_over` | done | scrim that stands over a sheet (settings) |
-| `.btn-frost` | `.part_button_frost` | done |  |
-| `.btn-orange` | `.part_button_orange` | done |  |
-| `.pill-btn` | `.part_button_pill` | done |  |
-| `.solid` | `.as_solid` | done | variant of part_button_pill |
+| `.btn-frost` | `.part_button` | done | one button part; merged with the orange and the pill (below) |
+| `.btn-orange` | `.part_button.as_brand` | done | the filled variant |
+| `.pill-btn` | `.part_button.as_pill` | done | the pill variant |
+| `.solid` | `.as_brand` | done | on `.part_button.as_pill`: the solid pill |
 | `.sm` | `.as_small` | done |  |
 | `.lg` | `.as_large` | done |  |
 | `.chip` | `.part_chip` | done | built in sheet.js chip() |
@@ -58,7 +58,7 @@ Names that stay: `data-index`, `data-sort`, `data-theme-choice`, `data-theme (on
 | `.has-logo` | `.is_with_logo` | done | on part_art when the logo shows (stations.js:79) |
 | `.spinner` | `.part_spinner` | done |  |
 | `.bars` | `.part_eq` | done | the three animated <i> bars; BARS constant in stations.js |
-| `.eq` | `.module_station_card__eq` | done | card's position wrapper for the part_eq (also has part_button_orange) |
+| `.eq` | `.module_station_card__eq` | done | card's position wrapper for the part_eq (also has part_button as_brand) |
 | `.row-eq` | `.module_station_row__eq` | done |  |
 | `.ring` | `.part_ring` | done | ring.js uses querySelectorAll('.ring') x3 |
 | `.row-ring` | `.module_station_row__ring` | done | also carries part_ring |
@@ -107,7 +107,7 @@ Names that stay: `data-index`, `data-sort`, `data-theme-choice`, `data-theme (on
 | `.tools` | `.deck_head__tools` | done |  |
 | `.tools-row` | `.deck_head__tools_row` | done |  |
 | `.search` | `.module_search_field` | done |  |
-| `.filter-btn` | `.deck_head__filter_button` | done | also carries part_button_frost as_large; holds the badge |
+| `.filter-btn` | `.deck_head__filter_button` | done | also carries part_button as_large; holds the badge |
 | `.content` | `.deck_library` | done | JS: querySelector('.content') in main.js |
 | `.callout` | `.module_callout` | done |  |
 | `.pick-list` | `.module_callout__list` | done |  |
@@ -126,8 +126,8 @@ Names that stay: `data-index`, `data-sort`, `data-theme-choice`, `data-theme (on
 | `.sub` | `.module_station_card__sub` | done |  |
 | `.res` | `.is_resolution` | done | tabular numbers on the format text |
 | `.hi` | `.is_hi_res` | done | stations.js:131 |
-| `.play` | `.module_station_card__play` | done | also carries part_button_orange |
-| `.row-play` | `.module_station_row__play` | done | also carries part_button_frost |
+| `.play` | `.module_station_card__play` | done | also carries part_button as_brand |
+| `.row-play` | `.module_station_row__play` | done | also carries part_button |
 | `.cell` | `.module_station_row__cell` | done |  |
 | `.c-info` | `.module_station_row__info` | done | DYNAMIC: stations.js cell('c-info', ...) |
 | `.c-format` | `.module_station_row__format` | done | DYNAMIC, see c-info |

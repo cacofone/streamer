@@ -9,8 +9,8 @@ function card(station) {
   const art = el("div", { className: "part_art" });
   setArt(art, station.name, station.logo);
   art.append(
-    el("span", { className: "part_button_orange module_station_card__eq", innerHTML: BARS }),
-    el("button", { type: "button", className: "part_button_orange module_station_card__play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } }),
+    el("span", { className: "part_button as_brand module_station_card__eq", innerHTML: BARS }),
+    el("button", { type: "button", className: "part_button as_brand module_station_card__play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } }),
   );
 
   // what matters most about a station is its resolution: the better ones are tinted
@@ -29,7 +29,7 @@ function card(station) {
   );
 
   // in the list layout the play button (or the bars of the station that plays) is at the right edge of the row
-  const rowPlay = el("button", { type: "button", className: "part_button_frost module_station_row__play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } });
+  const rowPlay = el("button", { type: "button", className: "part_button module_station_row__play", innerHTML: PLAY_ICON, attrs: { "aria-label": `Play ${station.name}` } });
   const rowEq = el("span", { className: "module_station_row__eq", innerHTML: BARS });
 
   // the ring that shows a station loading: round the play button of the grid, or of the row

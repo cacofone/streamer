@@ -33,7 +33,7 @@ function loadButton(renderer) {
   const active = renderer.active;
   const button = el("button", {
     type: "button",
-    className: `module_speaker_row__load${active ? " is_active" : ""}`,
+    className: `part_button as_small module_speaker_row__load${active ? " is_active" : ""}`,
     title: active ? `${renderer.name} is the active speaker` : `Load ${renderer.name}`,
     attrs: { "aria-label": active ? `${renderer.name} is active` : `Load ${renderer.name}` },
     innerHTML: `<svg><use href="#icon_load"/></svg>`,

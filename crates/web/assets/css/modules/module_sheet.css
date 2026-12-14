@@ -9,7 +9,7 @@
 .module_sheet h3 { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--muted); }
 .module_sheet__note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .module_sheet__foot { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
-.module_sheet__foot .part_button_pill { justify-content: center; }
+.module_sheet__foot .part_button.as_pill { justify-content: center; }
 .module_sheet__foot .module_sheet__done { flex: 1; }
 @media (max-width: 760px) {
   /* on a phone it is a sheet from the bottom edge, clear of the floating player */

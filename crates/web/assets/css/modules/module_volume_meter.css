@@ -3,7 +3,7 @@
 /* the volume: the speaker, minus, the bar, plus and the number, with round buttons that are always there */
 .module_volume_meter .module_meter__label .util_muted { display: none; }
 .deck_player__meters #deck_player__volume_up { justify-self: end; }  /* the last button ends on the right edge of the page content, as the play buttons and the filter button do */
-.module_volume_meter .module_meter__label .part_button_frost svg { width: var(--icon-lg); height: var(--icon-lg); }
+.module_volume_meter .module_meter__label .part_button svg { width: var(--icon-lg); height: var(--icon-lg); }
 .module_volume_meter .module_meter__label, .module_volume_meter #deck_player__volume_down, .module_volume_meter .module_volume_meter__hit, .module_volume_meter #deck_player__volume_up, .module_volume_meter .module_meter__value { grid-row: 2; }
 .module_volume_meter .module_meter__label { grid-column: 1; justify-content: flex-start; }
 .module_volume_meter #deck_player__volume_down { grid-column: 2; }

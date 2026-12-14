@@ -20,7 +20,7 @@
   -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
 }
 .deck_side > * { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
-.deck_side .part_button_frost { justify-self: end; }  /* the round buttons and the count end on the same right line */
+.deck_side .part_button { justify-self: end; }  /* the round buttons and the count end on the same right line */
 @media (max-width: 760px) {
   /* noinspection CssOverwrittenProperties */
   .deck_side {

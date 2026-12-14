@@ -13,7 +13,7 @@ function settingsSummary(renderer) {
 function settingsRow(renderer) {
   const open = el("button", {
     type: "button",
-    className: "part_button_frost as_small",
+    className: "part_button as_small",
     title: "Settings of this speaker",
     attrs: { "aria-haspopup": "dialog", "aria-label": `Settings for ${renderer.name}` },
     on: { click: () => openSettings(renderer.index) },

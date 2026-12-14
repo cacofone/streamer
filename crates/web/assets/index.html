@@ -55,7 +55,7 @@
   <aside class="deck_side" id="deck_side" aria-label="Library and speakers">
     <div class="module_brand">
       <span class="module_brand__id"><svg class="part_mark" viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><use href="logo.svg#mark"></use></svg><span class="module_brand__name">Cacofone</span></span>
-      <button class="part_button_frost as_small util_only_small" id="deck_side__close" type="button" aria-label="Close"><svg><use href="#icon_x"/></svg></button>
+      <button class="part_button as_small util_only_small" id="deck_side__close" type="button" aria-label="Close"><svg><use href="#icon_x"/></svg></button>
     </div>
 
     <nav class="module_nav_group" aria-label="Library">
@@ -82,16 +82,16 @@
   <div class="part_scrim" id="frame_shell__side_scrim" hidden></div>
   <div class="part_scrim" id="frame_shell__filter_scrim" hidden></div>
   <div class="module_sheet" id="deck_filter_sheet" role="dialog" aria-label="Filter and sort" hidden>
-    <div class="module_sheet__head"><h2>Filter and sort</h2><button type="button" class="part_button_frost as_small" id="deck_filter_sheet__close" aria-label="Close" title="Close"><svg><use href="#icon_x"/></svg></button></div>
+    <div class="module_sheet__head"><h2>Filter and sort</h2><button type="button" class="part_button as_small" id="deck_filter_sheet__close" aria-label="Close" title="Close"><svg><use href="#icon_x"/></svg></button></div>
     <h3>Type</h3>
     <div class="module_chip_group" id="deck_filter_sheet__type_chips"></div>
     <h3>Sort by</h3>
     <div class="module_chip_group" id="deck_filter_sheet__sort_chips"></div>
-    <div class="module_sheet__foot"><button type="button" class="part_button_pill" id="deck_filter_sheet__clear">Clear</button><button type="button" class="part_button_pill as_solid module_sheet__done" id="deck_filter_sheet__done">Show all stations</button></div>
+    <div class="module_sheet__foot"><button type="button" class="part_button as_pill" id="deck_filter_sheet__clear">Clear</button><button type="button" class="part_button as_pill as_brand module_sheet__done" id="deck_filter_sheet__done">Show all stations</button></div>
   </div>
   <div class="part_scrim as_over" id="frame_shell__settings_scrim" hidden></div>
   <div class="module_sheet" id="deck_settings_sheet" role="dialog" aria-labelledby="deck_settings_sheet__title" hidden>
-    <div class="module_sheet__head"><h2 id="deck_settings_sheet__title">Speaker settings</h2><button type="button" class="part_button_frost as_small" id="deck_settings_sheet__close" aria-label="Close" title="Close"><svg><use href="#icon_x"/></svg></button></div>
+    <div class="module_sheet__head"><h2 id="deck_settings_sheet__title">Speaker settings</h2><button type="button" class="part_button as_small" id="deck_settings_sheet__close" aria-label="Close" title="Close"><svg><use href="#icon_x"/></svg></button></div>
     <p class="module_sheet__note" id="deck_settings_sheet__about"></p>
     <h3 id="deck_settings_sheet__playback_title">Playback</h3>
     <div class="module_chip_group" id="deck_settings_sheet__playback_chips"></div>
@@ -100,7 +100,7 @@
       <h3>Quality</h3>
       <div class="module_chip_group" id="deck_settings_sheet__quality_chips"></div>
       <p class="module_sheet__note" id="deck_settings_sheet__quality_note"></p>
-      <button type="button" class="part_button_pill" id="deck_settings_sheet__forget_format" hidden>Forget what was found</button>
+      <button type="button" class="part_button as_pill" id="deck_settings_sheet__forget_format" hidden>Forget what was found</button>
     </div>
   </div>
 
@@ -108,7 +108,7 @@
     <div class="frame_glow" id="frame_glow"></div>
     <header class="deck_head">
       <div class="module_topbar">
-        <button class="part_button_frost as_large" id="deck_head__open_side" type="button" aria-label="Speakers and library"><svg><use href="#icon_menu"/></svg></button>
+        <button class="part_button as_large" id="deck_head__open_side" type="button" aria-label="Speakers and library"><svg><use href="#icon_menu"/></svg></button>
         <svg class="part_mark" viewBox="71.1 16.4 412.2 412.2" aria-hidden="true"><use href="logo.svg#mark"></use></svg>
         <div class="module_topbar__text"><span class="module_topbar__name">Cacofone Streamer</span><span class="module_topbar__sub" id="deck_head__topbar_sub"></span></div>
       </div>
@@ -118,7 +118,7 @@
           <p class="module_hero__eyebrow" id="deck_head__hero_eyebrow">Featured stream</p>
           <h2 id="deck_head__hero_title">&nbsp;</h2>
           <p class="module_hero__sub" id="deck_head__hero_sub">&nbsp;</p>
-          <button class="part_button_pill as_solid" id="deck_head__hero_play" type="button"><svg><use href="#icon_play"/></svg>Play</button>
+          <button class="part_button as_pill as_brand" id="deck_head__hero_play" type="button"><svg><use href="#icon_play"/></svg>Play</button>
         </div>
       </section>
       <div class="deck_head__tools">
@@ -128,7 +128,7 @@
             <input id="deck_head__search_input" type="search" placeholder="Search stations" autocomplete="off" aria-label="Search stations">
             <kbd class="part_key_hint">/</kbd>
           </label>
-          <button type="button" class="part_button_frost as_large deck_head__filter_button" id="deck_head__open_filter" aria-label="Filter and sort" title="Filter and sort" aria-haspopup="dialog"><svg><use href="#icon_filter"/></svg><b class="part_badge" id="deck_head__filter_badge" hidden></b></button>
+          <button type="button" class="part_button as_large deck_head__filter_button" id="deck_head__open_filter" aria-label="Filter and sort" title="Filter and sort" aria-haspopup="dialog"><svg><use href="#icon_filter"/></svg><b class="part_badge" id="deck_head__filter_badge" hidden></b></button>
         </div>
       </div>
     </header>
@@ -161,7 +161,7 @@
         <span></span>
       </div>
       <div class="deck_library__grid" id="deck_library__grid"></div>
-      <p class="module_empty_notice" id="deck_library__empty" hidden><span id="deck_library__empty_text">No station matches your search.</span> <button class="part_button_frost" id="deck_library__retry" type="button" hidden>Retry</button></p>
+      <p class="module_empty_notice" id="deck_library__empty" hidden><span id="deck_library__empty_text">No station matches your search.</span> <button class="part_button" id="deck_library__retry" type="button" hidden>Retry</button></p>
     </div>
   </main>
 
@@ -177,8 +177,8 @@
 
     <div class="deck_player__center">
       <div class="module_transport">
-        <button class="part_button_frost" id="deck_player__stop" type="button" aria-label="Stop" title="Stop (s)"><svg><use href="#icon_stop"/></svg></button>
-        <button class="part_button_orange as_large" id="deck_player__pause" type="button" aria-label="Pause" title="Pause / resume (p)"><svg><use href="#icon_play"/></svg></button>
+        <button class="part_button" id="deck_player__stop" type="button" aria-label="Stop" title="Stop (s)"><svg><use href="#icon_stop"/></svg></button>
+        <button class="part_button as_brand as_large" id="deck_player__pause" type="button" aria-label="Pause" title="Pause / resume (p)"><svg><use href="#icon_play"/></svg></button>
       </div>
       <div class="module_buffer_line">
         <span class="module_buffer_line__state" id="deck_player__state"></span>
@@ -194,12 +194,12 @@
           <div class="part_bar"><i class="part_bar__fill" id="deck_player__next_fill"></i></div>
         </div>
         <div class="module_volume_meter" id="deck_player__volume">
-          <span class="module_meter__label"><button class="part_button_frost" id="deck_player__mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#icon_vol"/></svg></button><span class="util_muted">Volume</span></span>
+          <span class="module_meter__label"><button class="part_button" id="deck_player__mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#icon_vol"/></svg></button><span class="util_muted">Volume</span></span>
           <div class="module_volume_meter__hit" id="deck_player__volume_hit" role="meter" aria-label="Volume" aria-valuemin="0" aria-valuemax="100"><div class="part_bar module_volume_meter__bar"><i class="part_bar__fill" id="deck_player__volume_fill"></i></div></div>
           <span class="module_meter__value"><span class="module_meter__number" id="deck_player__volume_value"></span><span class="module_meter__unit"></span></span>
           <span class="module_meter__actions">
-            <button class="part_button_frost" id="deck_player__volume_down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#icon_minus"/></svg></button>
-            <button class="part_button_frost" id="deck_player__volume_up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#icon_plus"/></svg></button>
+            <button class="part_button" id="deck_player__volume_down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#icon_minus"/></svg></button>
+            <button class="part_button" id="deck_player__volume_up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#icon_plus"/></svg></button>
           </span>
         </div>
       </div>

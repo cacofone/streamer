@@ -4,4 +4,4 @@
 .module_brand__name { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: var(--fw-semibold); letter-spacing: var(--ls-brand); text-transform: lowercase; }
 /* the mark is centred on the column of the icons below it; the margins give back what it takes, so the name does not move */
 .module_brand .part_mark { width: var(--ctl); height: var(--ctl); flex: none; color: var(--accent); margin: 0 calc((var(--ctl) - var(--icon-lg)) / 2) 0 calc((var(--icon-lg) - var(--ctl)) / 2); }
-.module_brand .part_button_frost { grid-column: 3; }
+.module_brand .part_button { grid-column: 3; }

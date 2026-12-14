@@ -1,0 +1,32 @@
+/* The button, once. Round and frosted by default: a veil of the text colour over whatever is behind it, with no outline, so it
+   shows on any surface. Variants: .as_brand fills it with the brand colour (a button that starts something: it plays);
+   .as_pill makes it a pill with a word and maybe an icon (outlined; with .as_brand it is solid). Sizes: .as_small, none
+   (medium), .as_large. Where one sits is set by the part of the page that has it, never what it looks like. */
+.part_button {
+  display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl);
+  color: var(--text); background: color-mix(in srgb, var(--text) var(--tone-1), transparent); border: 0;
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); transition: background-color var(--fade) ease, opacity var(--fade) ease;
+}
+.part_button.as_small { width: var(--ctl-sm); height: var(--ctl-sm); }
+.part_button.as_large { width: var(--ctl-lg); height: var(--ctl-lg); }
+.part_button.as_small svg { width: var(--icon); height: var(--icon); }
+.part_button.as_large svg { width: var(--icon-lg); height: var(--icon-lg); }
+.part_button:hover:not(:disabled) { background: color-mix(in srgb, var(--text) var(--tone-3), transparent); }
+/* pressed, it flashes the accent colour and fades back, with no other movement */
+.part_button:active:not(:disabled) { background: var(--accent); transition-duration: var(--dur-press); }
+
+/* brand: filled, and the same veil of the text colour when pointed at; it does not flash when pressed */
+.part_button.as_brand { color: var(--brand-ink); background: var(--brand); }
+.part_button.as_brand:hover:not(:disabled), .part_button.as_brand:active:not(:disabled) { background: color-mix(in srgb, var(--brand), var(--text) var(--tone-2)); }
+
+/* pill: the surface every pill-shaped control shares (the chips, the search, the segmented switch) */
+.part_button.as_pill {
+  display: inline-flex; align-items: center; gap: var(--sp-2); width: auto; height: var(--pill-h); padding: 0 var(--sp-4); border-radius: var(--pill-radius);
+  background: var(--pill-bg); border: var(--hairline) solid var(--line); white-space: nowrap; font-weight: var(--fw-semibold);
+}
+.part_button.as_pill svg { width: var(--icon); height: var(--icon); }
+.part_button.as_pill:hover:not(:disabled) { background: var(--pill-bg); border-color: var(--muted); }
+.part_button.as_pill:active:not(:disabled) { background: var(--pill-bg); }
+/* the solid pill (the hero's Play) has no outline to darken */
+.part_button.as_pill.as_brand { background: var(--brand); border-color: transparent; align-self: flex-start; }
+.part_button.as_pill.as_brand:hover:not(:disabled), .part_button.as_pill.as_brand:active:not(:disabled) { background: color-mix(in srgb, var(--brand), var(--text) var(--tone-2)); border-color: transparent; }
