@@ -112,3 +112,5 @@ Still open: items 7 (partly: `HOLD`, `BUFFER`, `SPEAKER_START`, `GONE` are named
 - **Active speaker row:** it has the frame of the station that plays: the same background and hairline colour (measured equal in the browser), in place of the accent-tinted frame and the lighter background.
 
 - **Height of the unfolded part:** the settings row of a speaker is as tall as the row above it (an icon and the padding of a row: 36 px, it was 52 px); the round gear button is centred in it. Measured in the browser: head 36.3, settings 36.
+
+- **Speaker row hover:** the background of a speaker row (and its frame) fades with `--fade`, as the station cards do (it changed at once before). Only the set durations were read in the browser (0.4 s), the fade itself was not sampled.
