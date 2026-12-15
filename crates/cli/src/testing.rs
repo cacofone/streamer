@@ -12,6 +12,8 @@ pub(crate) struct Speaker {
     pub muted: Mutex<bool>,
     pub state: Mutex<&'static str>,
     pub uri: Mutex<String>,
+    /// The length the speaker says the track has; none for a live stream.
+    pub duration: Mutex<Option<&'static str>>,
     pub refuses: bool,
 }
 
@@ -76,8 +78,9 @@ impl LocalControl for Speaker {
                     self.state.lock().unwrap()
                 )),
                 "GetPositionInfo" => reply(&format!(
-                    "<TrackURI>{}</TrackURI><RelTime>0:01:00</RelTime><TrackDuration>NOT_IMPLEMENTED</TrackDuration>",
-                    self.uri.lock().unwrap()
+                    "<TrackURI>{}</TrackURI><RelTime>0:01:00</RelTime><TrackDuration>{}</TrackDuration>",
+                    self.uri.lock().unwrap(),
+                    self.duration.lock().unwrap().unwrap_or("NOT_IMPLEMENTED")
                 )),
                 _ => reply(""),
             }
@@ -92,6 +95,7 @@ pub(crate) fn speaker(refuses: bool, volume: u8) -> (Renderer, Arc<Speaker>) {
         muted: Mutex::new(false),
         state: Mutex::new("STOPPED"),
         uri: Mutex::new(String::new()),
+        duration: Mutex::new(None),
         refuses,
     });
     let handler: Arc<dyn LocalControl> = speaker.clone();

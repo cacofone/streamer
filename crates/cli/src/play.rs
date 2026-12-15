@@ -462,4 +462,67 @@ mod tests {
         assert!(shown.contains("Playing Jazz FM") && shown.contains("fetches the stream itself"));
         assert_eq!(*speaker.uri.lock().unwrap(), "http://example.org/jazz");
     }
+
+    #[tokio::test]
+    async fn a_track_with_a_length_shows_the_time_as_position_and_length() {
+        let (renderer, speaker) = speaker(false, 30);
+        *speaker.duration.lock().unwrap() = Some("0:03:00");
+        let mut out = Vec::new();
+        status_on(&renderer, &no_playlist(), false, &mut out)
+            .await
+            .unwrap();
+        assert!(
+            String::from_utf8(out)
+                .unwrap()
+                .contains("Time:    0:01:00 / 0:03:00")
+        );
+    }
+
+    #[tokio::test]
+    async fn the_status_names_the_station_from_the_playlist() {
+        let dir = std::env::temp_dir().join(format!("streamer-status-name-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("stations.m3u");
+        std::fs::write(
+            &file,
+            "#EXTM3U\n#EXTINF:-1,Jazz FM\nhttp://example.org/jazz\n",
+        )
+        .unwrap();
+        let (renderer, speaker) = speaker(false, 30);
+        *speaker.uri.lock().unwrap() = "http://example.org/jazz".to_string();
+        let mut out = Vec::new();
+        status_on(&renderer, &PlaylistArgs { playlist: file }, false, &mut out)
+            .await
+            .unwrap();
+        assert!(String::from_utf8(out).unwrap().contains("Playing: Jazz FM"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_station_that_is_not_ok_is_listed_with_its_status_and_the_others_with_their_container() {
+        let dir = std::env::temp_dir().join(format!("streamer-list-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("stations.m3u");
+        std::fs::write(
+            &file,
+            "#EXTM3U\n#EXTINF:-1 x-status=\"dead\",Gone FM\nhttp://example.org/gone\n#EXTINF:-1 x-container=\"Ogg FLAC\" x-status=\"ok\",Fine FM\nhttp://example.org/fine\n",
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        stations(&PlaylistArgs { playlist: file }, &mut out).unwrap();
+        let shown = String::from_utf8(out).unwrap();
+        assert!(shown.contains("Gone FM  [dead]"), "{shown}");
+        assert!(shown.contains("Fine FM  [Ogg FLAC]"), "{shown}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The speaker is idle at every look: the relay is let go after two looks, five seconds
+    /// apart (the clock is paused, so this costs nothing).
+    #[tokio::test(start_paused = true)]
+    async fn the_relay_is_kept_until_the_speaker_has_been_stopped_from_somewhere_else() {
+        let (renderer, _) = speaker(false, 30);
+        let started = tokio::time::Instant::now();
+        keep_relaying(&renderer).await;
+        assert_eq!(started.elapsed(), Duration::from_secs(10));
+    }
 }

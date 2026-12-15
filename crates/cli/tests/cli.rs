@@ -181,3 +181,50 @@ fn help_and_the_version_are_printed() {
     assert!(text(&help.stdout).contains("Usage: streamer"));
     assert!(streamer(&["--version"]).status.success());
 }
+
+#[test]
+fn every_command_that_needs_a_speaker_says_when_the_one_that_was_named_is_not_there() {
+    // a name that no speaker has: the search runs for a second, and nothing is touched
+    let commands: [&[&str]; 9] = [
+        &["stop"],
+        &["status"],
+        &["pause"],
+        &["next"],
+        &["previous"],
+        &["seek", "1:30"],
+        &["volume", "+5"],
+        &["mute"],
+        &["unmute"],
+    ];
+    let handles: Vec<_> = commands
+        .iter()
+        .map(|command| {
+            let mut args: Vec<String> = command.iter().map(ToString::to_string).collect();
+            args.extend(["--device", "zzz-no-such-speaker", "--timeout", "1"].map(String::from));
+            std::thread::spawn(move || {
+                let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+                (args.clone(), streamer(&refs))
+            })
+        })
+        .collect();
+    for handle in handles {
+        let (args, out) = handle.join().unwrap();
+        assert!(!out.status.success(), "{args:?}");
+        let stderr = text(&out.stderr);
+        assert!(
+            stderr.contains("no renderer matches \"zzz-no-such-speaker\"")
+                || stderr.contains("no renderers found"),
+            "{args:?}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn more_detail_is_asked_for_with_v() {
+    let list = playlist("verbose");
+    for flags in [&["-v"][..], &["-vv"], &["-vvv"]] {
+        let mut args = flags.to_vec();
+        args.extend(["stations", "--playlist", arg(&list)]);
+        assert!(streamer(&args).status.success(), "{flags:?}");
+    }
+}
