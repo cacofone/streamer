@@ -727,3 +727,35 @@ fn a_stream_of_another_computer_is_left_alone() {
     assert!(player.on_msg(other).is_empty());
     assert!(player.is_playing());
 }
+
+#[test]
+fn what_the_file_knows_of_a_speaker_is_read_back_and_forgotten_on_request() {
+    use crate::config::SavedFormat;
+    use crate::formats::Playback;
+    use crate::stream::pcm::OutputFormat;
+    let saved = SavedFormat {
+        rate: Some(96_000),
+        bits: Some(24),
+        playback: Playback::Direct,
+        ..SavedFormat::default()
+    };
+    let formats = std::collections::BTreeMap::from([("u1".to_string(), saved)]);
+    let mut player = Player::new(vec![station("Jazz")], None).with_known_formats(formats);
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    assert_eq!(
+        player.format_limit(0),
+        Some(OutputFormat {
+            rate: 96_000,
+            bits: 24
+        })
+    );
+    assert_eq!(player.speaker_settings(0).playback, Playback::Direct);
+    // a speaker that is not in the list has no limit and the defaults
+    assert_eq!(player.format_limit(5), None);
+    assert_eq!(player.speaker_settings(5), Default::default());
+    // forgetting the limit keeps what was chosen
+    player.forget_format_limit(0);
+    player.forget_format_limit(5);
+    assert_eq!(player.format_limit(0), None);
+    assert_eq!(player.speaker_settings(0).playback, Playback::Direct);
+}

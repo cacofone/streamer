@@ -17,6 +17,10 @@ run = "cargo fmt --all --check"
 description = "Run clippy with warnings as errors"
 run = "cargo clippy --workspace --all-targets -- -D warnings"
 
+[tasks.coverage]
+description = "Line coverage per file (needs cargo-llvm-cov); add `-- --html` for a report in target/llvm-cov/html"
+run = "cargo llvm-cov --workspace --summary-only"
+
 [tasks.deny]
 description = "Check licenses, advisories and sources (needs cargo-deny)"
 run = "cargo deny check"

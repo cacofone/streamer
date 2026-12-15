@@ -164,3 +164,106 @@ pub(crate) async fn attempt_with_retry(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::upnp::{LocalAnswer, LocalControl};
+
+    /// A renderer that takes the address and then stops answering its state, or that refuses
+    /// the address with a fault. It counts the addresses it was given.
+    #[derive(Debug, Default)]
+    struct Renderer {
+        silent_after_address: bool,
+        refuses_address: bool,
+        addresses: Mutex<u32>,
+        loaded: Mutex<bool>,
+    }
+
+    impl LocalControl for Renderer {
+        fn action<'a>(&'a self, name: &'a str, _arguments: &'a str) -> LocalAnswer<'a> {
+            Box::pin(async move {
+                let envelope = |inner: &str| {
+                    Ok(format!(
+                        "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:R xmlns:u=\"x\">{inner}</u:R></s:Body></s:Envelope>"
+                    )
+                    .into_bytes())
+                };
+                match name {
+                    "SetAVTransportURI" => {
+                        *self.addresses.lock().unwrap() += 1;
+                        if self.refuses_address {
+                            return Err(ControlError::Fault {
+                                code: 501,
+                                description: "Action Failed".into(),
+                            });
+                        }
+                        *self.loaded.lock().unwrap() = true;
+                        envelope("")
+                    }
+                    "GetTransportInfo"
+                        if self.silent_after_address && *self.loaded.lock().unwrap() =>
+                    {
+                        Err(ControlError::Transport(DescriptionError::Timeout))
+                    }
+                    "GetTransportInfo" => {
+                        envelope("<CurrentTransportState>STOPPED</CurrentTransportState>")
+                    }
+                    _ => envelope(""),
+                }
+            })
+        }
+    }
+
+    async fn retry(renderer: Renderer, tries: u32) -> (Result<(), Failure>, u32) {
+        let renderer = Arc::new(renderer);
+        let transport = AvTransport::local(renderer.clone());
+        let meta = StreamMeta::default();
+        let result = attempt_with_retry(
+            &transport,
+            "http://127.0.0.1:1/s",
+            &meta,
+            None,
+            Budget::start(),
+            tries,
+        )
+        .await;
+        let addresses = *renderer.addresses.lock().unwrap();
+        (result, addresses)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_renderer_that_stops_answering_is_given_back_without_a_second_attempt() {
+        let silent = Renderer {
+            silent_after_address: true,
+            ..Renderer::default()
+        };
+        let (result, addresses) = retry(silent, 2).await;
+        assert_eq!(result, Err(Failure::Unreachable));
+        assert_eq!(addresses, 1, "the caller waits for it, then tries again");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_renderer_that_answers_with_a_fault_is_tried_once_more() {
+        let refuses = Renderer {
+            refuses_address: true,
+            ..Renderer::default()
+        };
+        let (result, addresses) = retry(refuses, 2).await;
+        assert!(matches!(
+            result,
+            Err(Failure::Error(ControlError::Fault { .. }))
+        ));
+        assert_eq!(addresses, 2);
+    }
+
+    #[test]
+    fn an_unreachable_renderer_is_told_as_a_timeout() {
+        assert_eq!(
+            ControlError::from(Failure::Unreachable),
+            ControlError::Transport(DescriptionError::Timeout)
+        );
+    }
+}
