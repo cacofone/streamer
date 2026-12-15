@@ -831,3 +831,73 @@ fn resuming_a_pause_whose_station_left_the_list_only_clears_it() {
     assert!(player.resume_paused().is_empty());
     assert!(player.pause_reason().is_none());
 }
+
+fn status_error() -> Msg {
+    Msg::Status {
+        uuid: "u1".to_string(),
+        result: Err("timed out".to_string()),
+    }
+}
+
+#[test]
+fn a_direct_speaker_that_stops_answering_for_too_long_is_gone_and_the_station_is_stopped() {
+    let limits = crate::limits::Limits {
+        gone: Duration::ZERO,
+        ..crate::limits::Limits::default()
+    };
+    let mut player = playing_direct().with_fifo_pause(limits);
+    player.on_msg(status_error());
+    assert!(
+        player
+            .take_events()
+            .iter()
+            .any(|e| matches!(e, Event::SpeakerGone { speaker } if speaker == "Speaker"))
+    );
+    assert_eq!(player.station_state, SavedState::Stopped);
+    assert!(player.active_renderer().is_none());
+    assert!(!player.stream.direct);
+}
+
+#[test]
+fn a_speaker_that_does_not_answer_yet_is_given_time() {
+    let mut player = playing_direct();
+    player.on_msg(status_error());
+    assert!(
+        !player
+            .take_events()
+            .iter()
+            .any(|e| matches!(e, Event::SpeakerGone { .. }))
+    );
+    assert!(player.active_renderer().is_some());
+}
+
+#[test]
+fn a_move_that_failed_pauses_with_the_reason_of_who_was_at_fault() {
+    let mut player = playing_direct();
+    player.on_msg(Msg::MoveFailed {
+        fault: Fault::Stream,
+        error: "no".to_string(),
+    });
+    assert!(matches!(
+        player.pause_reason(),
+        Some(PauseReason::Refused(why)) if why == "no"
+    ));
+    // a speaker that failed is left, and is marked as not found
+    let mut player = playing_direct();
+    player.on_msg(Msg::MoveFailed {
+        fault: Fault::Speaker,
+        error: "silent".to_string(),
+    });
+    assert!(matches!(
+        player.pause_reason(),
+        Some(PauseReason::SpeakerFailed(why)) if why == "silent"
+    ));
+    assert!(player.active_renderer().is_none());
+}
+
+#[test]
+fn pausing_when_nothing_plays_does_nothing_and_neither_does_resuming() {
+    let mut player = Player::new(vec![station("Jazz")], None);
+    assert!(player.pause_feeding().is_none());
+    assert!(player.resume_paused().is_empty());
+}

@@ -1,0 +1,170 @@
+//! What the commands that go to a speaker say when it refuses them, or has no volume control.
+
+use super::*;
+use crate::upnp::{AvTransport, ControlError, LocalAnswer, LocalControl, RenderingControl};
+
+/// A speaker that answers every action with a fault,
+#[derive(Debug)]
+struct Refuser;
+
+impl LocalControl for Refuser {
+    fn action<'a>(&'a self, _name: &'a str, _arguments: &'a str) -> LocalAnswer<'a> {
+        Box::pin(async {
+            Err(ControlError::Fault {
+                code: 501,
+                description: "Action Failed".into(),
+            })
+        })
+    }
+}
+
+fn refusing(with_volume: bool) -> Renderer {
+    let handler: Arc<dyn LocalControl> = Arc::new(Refuser);
+    Renderer {
+        name: "Kitchen".to_string(),
+        model: None,
+        uuid: "u1".to_string(),
+        address: "127.0.0.1".to_string(),
+        location: String::new(),
+        transport: AvTransport::local(Arc::clone(&handler)),
+        volume: with_volume.then(|| RenderingControl::local(handler)),
+        connection: None,
+        local: None,
+    }
+}
+
+async fn run(command: Command, renderer: Renderer) -> Msg {
+    execute(
+        command,
+        renderer,
+        &[],
+        Control { session: None },
+        PcmOptions::default(),
+    )
+    .await
+}
+
+fn failure(msg: Msg) -> Failure {
+    match msg {
+        Msg::Failed(failure) => failure,
+        other => panic!("a failure was expected, not {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_speaker_that_refuses_a_control_is_reported_with_what_was_asked() {
+    for (command, expected) in [
+        (Command::Pause, Action::Pause),
+        (Command::Stop, Action::Stop),
+        (Command::Volume(5), Action::Volume),
+        (Command::Mute(true), Action::Mute),
+    ] {
+        match failure(run(command, refusing(true)).await) {
+            Failure::Failed { action, .. } => assert_eq!(action, expected),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_speaker_without_volume_control_says_so() {
+    for command in [Command::Volume(5), Command::Mute(false)] {
+        assert!(matches!(
+            failure(run(command, refusing(false)).await),
+            Failure::NoVolumeControl
+        ));
+    }
+}
+
+#[tokio::test]
+async fn a_speaker_that_cannot_be_read_gives_an_error_for_its_status() {
+    match run(Command::Refresh, refusing(true)).await {
+        Msg::Status { uuid, result } => {
+            assert_eq!(uuid, "u1");
+            assert!(result.is_err());
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_command_that_the_loop_handles_is_unexpected_here() {
+    for command in [
+        Command::Scan,
+        Command::CancelSwitch,
+        Command::ResumeBuffered,
+    ] {
+        assert!(matches!(
+            failure(run(command, refusing(true)).await),
+            Failure::Unexpected
+        ));
+    }
+}
+
+#[test]
+fn a_failed_start_is_told_in_words_that_say_what_to_do() {
+    use crate::formats::Quality;
+    use crate::stream::StreamError;
+    let say = |error: renderer::PlayError, quality| explain(&error, quality);
+    assert!(say(StreamError::Timeout.into(), Quality::Auto).contains("the station did not start"));
+    assert!(say(ControlError::Stuck.into(), Quality::Auto).contains("may be asleep"));
+    let fixed = Quality::Fixed(crate::stream::pcm::OutputFormat::SAFE);
+    assert!(
+        say(ControlError::Refused.into(), fixed)
+            .contains("Set the quality of this speaker to Auto")
+    );
+    assert!(
+        say(ControlError::Refused.into(), Quality::Auto).contains("not even at 16-bit/44.1 kHz")
+    );
+    assert_eq!(
+        say(renderer::PlayError::Unsupported("no".into()), Quality::Auto),
+        "no"
+    );
+}
+
+#[test]
+fn who_is_at_fault_follows_the_kind_of_the_error() {
+    use crate::stream::StreamError;
+    assert_eq!(
+        start_fault(&StreamError::Timeout.into()),
+        StartFault::Station
+    );
+    assert_eq!(
+        start_fault(&ControlError::Refused.into()),
+        StartFault::Stream
+    );
+    assert_eq!(
+        start_fault(&renderer::PlayError::Unsupported("x".into())),
+        StartFault::Stream
+    );
+    assert_eq!(
+        start_fault(&ControlError::Stuck.into()),
+        StartFault::Speaker
+    );
+}
+
+/// A speaker that refuses and a station that is down at once: the speaker failed first and
+/// does not depend on the station, so the start is told as the speaker's, and tried again after
+/// the speaker is waited for (the clock is paused, so the wait costs nothing).
+#[tokio::test(start_paused = true)]
+async fn a_speaker_failure_is_not_hidden_by_a_station_that_is_down() {
+    let msg = run_play(unreachable_station()).await;
+    match msg {
+        Msg::StartFailed { station, fault, .. } => {
+            assert_eq!(station, "Jazz FM");
+            assert_eq!(fault, StartFault::Speaker);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn run_play(station: Station) -> Msg {
+    execute(
+        Command::Play(station),
+        refusing(true),
+        &[],
+        Control { session: None },
+        quick(),
+    )
+    .await
+}

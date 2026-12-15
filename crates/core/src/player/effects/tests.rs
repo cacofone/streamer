@@ -3,6 +3,7 @@ use crate::session::HandoffMode;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
+mod commands;
 mod fifo_pause;
 mod local;
 

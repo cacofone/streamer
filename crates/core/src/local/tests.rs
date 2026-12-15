@@ -311,3 +311,133 @@ mod hardware {
         io.mixer.set(now).unwrap();
     }
 }
+
+mod playing {
+    use super::*;
+    use crate::local::sink::{Played, parse_header, run};
+    use std::sync::{Arc, Mutex};
+
+    /// A WAV header that names this format.
+    fn wav(format: OutputFormat) -> Vec<u8> {
+        let mut header = vec![0u8; 44];
+        header[0..4].copy_from_slice(b"RIFF");
+        header[8..12].copy_from_slice(b"WAVE");
+        header[24..28].copy_from_slice(&format.rate.to_le_bytes());
+        header[34..36].copy_from_slice(&format.bits.to_le_bytes());
+        header
+    }
+
+    /// A card that keeps what it is given, and that can be made to fail at the first write.
+    #[derive(Default)]
+    struct Card {
+        opened: Mutex<Vec<OutputFormat>>,
+        written: Arc<Mutex<Vec<u8>>>,
+        fails: bool,
+        cannot_open: bool,
+    }
+
+    struct Open(Arc<Mutex<Vec<u8>>>, bool);
+
+    impl PcmOut for Open {
+        fn write(&mut self, bytes: &[u8]) -> Result<(), SinkError> {
+            if self.1 {
+                return Err(SinkError("the card is gone".into()));
+            }
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(())
+        }
+        fn drop_queued(&mut self) {}
+        fn queued_frames(&mut self) -> u64 {
+            0
+        }
+    }
+
+    impl Output for Card {
+        fn open(&self, mode: OutputFormat) -> Result<Box<dyn PcmOut>, SinkError> {
+            if self.cannot_open {
+                return Err(SinkError("the card is busy".into()));
+            }
+            self.opened.lock().unwrap().push(mode);
+            Ok(Box::new(Open(Arc::clone(&self.written), self.fails)))
+        }
+    }
+
+    async fn play(
+        stream: Vec<u8>,
+        card: Arc<Card>,
+        modes: &[OutputFormat],
+    ) -> Result<(), SinkError> {
+        run(
+            std::io::Cursor::new(stream),
+            card,
+            modes.into(),
+            Arc::new(Played::default()),
+            Arc::new(tokio::sync::Mutex::new(())),
+        )
+        .await
+    }
+
+    #[test]
+    fn a_header_of_something_else_names_no_format() {
+        assert_eq!(parse_header(b"RIFF"), None);
+        let mut other = wav(mode(44_100, 16));
+        other[8..12].copy_from_slice(b"AVI ");
+        assert_eq!(parse_header(&other), None);
+        assert_eq!(parse_header(&wav(mode(96_000, 24))), Some(mode(96_000, 24)));
+    }
+
+    #[tokio::test]
+    async fn a_stream_that_is_not_wav_is_not_played() {
+        let card = Arc::new(Card::default());
+        let error = play(vec![0; 100], card.clone(), &[mode(44_100, 16)])
+            .await
+            .unwrap_err();
+        assert!(error.0.contains("does not start as WAV"), "{error}");
+        assert!(card.opened.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_card_without_a_mode_for_the_stream_says_so() {
+        let card = Arc::new(Card::default());
+        let error = play(wav(mode(96_000, 24)), card, &[mode(44_100, 16)])
+            .await
+            .unwrap_err();
+        assert!(error.0.contains("no mode that carries"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn sixteen_bit_audio_is_widened_for_a_card_that_has_only_24_bit_at_the_rate() {
+        let card = Arc::new(Card::default());
+        let mut stream = wav(mode(44_100, 16));
+        // two frames of stereo 16-bit
+        stream.extend_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+        play(stream, card.clone(), &[mode(44_100, 24)])
+            .await
+            .unwrap();
+        assert_eq!(*card.opened.lock().unwrap(), [mode(44_100, 24)]);
+        assert_eq!(
+            *card.written.lock().unwrap(),
+            [0, 1, 2, 0, 3, 4, 0, 5, 6, 0, 7, 8]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_card_that_cannot_be_opened_or_written_ends_the_stream_with_its_error() {
+        let modes = [mode(44_100, 16)];
+        let busy = Arc::new(Card {
+            cannot_open: true,
+            ..Card::default()
+        });
+        let error = play(wav(modes[0]), busy, &modes).await.unwrap_err();
+        assert_eq!(error.0, "the card is busy");
+
+        let failing = Arc::new(Card {
+            fails: true,
+            ..Card::default()
+        });
+        let mut stream = wav(modes[0]);
+        stream.extend_from_slice(&[0; 400]);
+        let error = play(stream, failing, &modes).await.unwrap_err();
+        assert_eq!(error.0, "the card is gone");
+    }
+}
