@@ -759,3 +759,75 @@ fn what_the_file_knows_of_a_speaker_is_read_back_and_forgotten_on_request() {
     assert_eq!(player.format_limit(0), None);
     assert_eq!(player.speaker_settings(0).playback, Playback::Direct);
 }
+
+/// A direct speaker (it has no buffer of ours) that plays Jazz, with a second speaker to move to.
+fn playing_direct() -> Player {
+    let mut player = Player::new(vec![station("Jazz")], None)
+        .with_failure_lines()
+        .with_fifo_pause(crate::limits::Limits::default());
+    player.on_msg(Msg::Scanned(Ok(vec![
+        renderer("Speaker", "u1"),
+        renderer("Other", "u2"),
+    ])));
+    player.choose_renderer(0);
+    player.last_started = Some("http://example.org/Jazz".to_string());
+    player.stream.direct = true;
+    player.on_msg(status(TransportState::Playing));
+    player.take_events();
+    player
+}
+
+#[test]
+fn pausing_a_direct_speaker_stops_it_and_says_it_plays_live_again() {
+    let mut player = playing_direct();
+    assert!(matches!(
+        player.pause_feeding().as_deref(),
+        Some([Command::Stop])
+    ));
+    assert!(matches!(
+        player.take_events().as_slice(),
+        [Event::DirectPaused]
+    ));
+}
+
+#[test]
+fn moving_a_direct_speaker_starts_the_station_afresh_on_the_new_one() {
+    let mut player = playing_direct();
+    let commands = player.move_to_speaker(1).expect("something is moved");
+    assert_eq!(
+        player.active_renderer().map(|r| r.uuid.as_str()),
+        Some("u2")
+    );
+    assert!(!player.stream.direct);
+    assert!(matches!(
+        commands.as_slice(),
+        [Command::StopSpeaker(old), Command::Play(_)] if old == "u1"
+    ));
+}
+
+#[test]
+fn moving_with_nothing_playing_moves_nothing() {
+    let mut player = Player::new(vec![station("Jazz")], None);
+    player.on_msg(Msg::Scanned(Ok(vec![renderer("Speaker", "u1")])));
+    assert!(player.move_to_speaker(0).is_none());
+    // a speaker that is not in the list
+    assert!(player.move_to_speaker(7).is_none());
+}
+
+#[test]
+fn resuming_a_pause_without_a_buffer_starts_the_station_again() {
+    let mut player = playing_direct();
+    player.hold.pause = Some(PauseReason::User);
+    let commands = player.resume_paused();
+    assert!(matches!(commands.as_slice(), [Command::Play(_)]));
+    assert!(player.pause_reason().is_none());
+}
+
+#[test]
+fn resuming_a_pause_whose_station_left_the_list_only_clears_it() {
+    let mut player = playing_direct();
+    player.last_started = Some("http://example.org/Gone".to_string());
+    player.hold.pause = Some(PauseReason::User);
+    assert!(player.resume_paused().is_empty());
+    assert!(player.pause_reason().is_none());
+}

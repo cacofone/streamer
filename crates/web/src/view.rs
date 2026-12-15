@@ -683,4 +683,69 @@ mod tests {
         assert!(row.hi_res);
         assert_eq!(row.kbps, Some(5580));
     }
+
+    fn speaker(name: &str, uuid: &str) -> streamer_core::renderer::Renderer {
+        let service = streamer_core::upnp::Service {
+            service_type: "urn:schemas-upnp-org:service:AVTransport:1".to_string(),
+            kind: streamer_core::upnp::ServiceKind::AVTransport,
+            version: 1,
+            service_id: String::new(),
+            scpd_url: "http://192.0.2.5/scpd".to_string(),
+            control_url: "http://192.0.2.5/ctl".to_string(),
+            event_sub_url: None,
+        };
+        streamer_core::renderer::Renderer {
+            name: name.to_string(),
+            model: Some("Model X".to_string()),
+            uuid: uuid.to_string(),
+            address: "192.0.2.5".to_string(),
+            location: "http://192.0.2.5/desc.xml".to_string(),
+            transport: streamer_core::upnp::AvTransport::new(&service, "192.0.2.5").unwrap(),
+            volume: None,
+            connection: None,
+            local: None,
+        }
+    }
+
+    #[test]
+    fn each_speaker_is_a_row_with_what_was_chosen_for_it() {
+        use streamer_core::formats::{Playback, Quality};
+        let mut player = Player::new(vec![station("Jazz")], None);
+        player
+            .renderers_mut()
+            .extend([speaker("Kitchen", "u1"), speaker("Den", "u2")]);
+        *player.active_mut() = Some(1);
+        player.set_playback(1, Playback::Direct);
+        player.set_quality(1, Quality::Fixed(OutputFormat::ladder()[0]));
+        let view = View::of(&player, &Extras::default());
+        let [kitchen, den] = view.renderers.as_slice() else {
+            panic!("two rows");
+        };
+        assert_eq!((kitchen.name.as_str(), kitchen.active), ("Kitchen", false));
+        assert_eq!(kitchen.model.as_deref(), Some("Model X"));
+        assert_eq!(kitchen.quality, None, "Auto is no position");
+        assert_eq!((den.name.as_str(), den.active), ("Den", true));
+        assert_eq!(den.playback, Playback::Direct.as_str());
+        assert_eq!(den.quality, Some(0));
+        // a speaker that does not list its modes is offered every format
+        assert_eq!(den.offered.len(), view.formats.len());
+        assert_eq!(den.learned, None);
+        assert!(!den.not_found);
+    }
+
+    #[test]
+    fn every_reason_of_a_pause_has_its_line() {
+        assert_eq!(
+            paused_because(&PauseReason::SomethingElse).as_deref(),
+            Some("The speaker plays something else")
+        );
+        assert_eq!(
+            paused_because(&PauseReason::Refused("too much".to_string())).as_deref(),
+            Some("The speaker refuses it: too much")
+        );
+        assert_eq!(
+            paused_because(&PauseReason::SpeakerFailed("timeout".to_string())).as_deref(),
+            Some("The speaker failed: timeout")
+        );
+    }
 }
