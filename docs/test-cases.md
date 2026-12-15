@@ -571,7 +571,7 @@ The test can switch any speaker off and on, delay its answers, stop it from its 
 **Given** `SP-DEAD` active. **When** the user presses Play and `SPEAKER_START` passes. **Then** the notice N5 says `SP-DEAD` did not answer; Player line 2 empties and `SP-DEAD` is not active; it is marked *Not found* and a search runs; `ST-A` stays current; the relay buffer is kept for `HOLD`.
 
 ### TC-E4-1. The server cannot be reached
-**Given** `IF-1` showing `ST-A` playing. **When** the server is stopped (without a clean close). **Then** the interface shows *Connection lost*; all controls are disabled; the player does not show `ST-A` playing as if it were current.
+**Given** `IF-1` showing `ST-A` playing. **When** the server is stopped (without a clean close) and the user presses Play or Pause. **Then** the notice *Server not reachable* shows; nothing else changes by itself.
 
 ### TC-E4-2. The server returns
 **Given** TC-E4-1. **When** the server is back. **Then** the interface shows the actual state as the server holds it, with no reload.

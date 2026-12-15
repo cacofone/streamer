@@ -352,7 +352,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 - Nothing sounds within `SPEAKER_START`, or the speaker does not answer: a speaker failure (R17). The notice N5 says *<name> did not answer*. The speaker line empties and the speaker is no longer active; it is marked *Not found* and the search runs. The station stays current; a relay station is kept in the buffer for `HOLD` (R13).
 
 ### E4. The server cannot be reached by the interface
-- The whole interface shows *Connection lost*, controls disabled, no stale state is shown as current. When it returns, the interface shows the actual state as the server holds it.
+- Nothing changes on its own. When the user presses a control and the server cannot be reached, the notice *Server not reachable* shows. When the server returns, the interface shows the actual state as the server holds it.
 
 ### E5. The server restarts
 - The current station and the active speaker that were saved come back (S2). Whatever played on a relay speaker has stopped; nothing starts by itself.

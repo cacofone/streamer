@@ -28,3 +28,9 @@ loadTypes();
 loadStations();
 
 connect();
+
+// a phone drops the connection of a page in the background, and the player stays dimmed until the browser
+// gets to connect again: a page that is shown again connects at once
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) connect();
+});

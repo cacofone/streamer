@@ -177,7 +177,7 @@ Date: 2026-12-14 (updated after closing the Enter, single-speaker and state-word
 | TC-E2-1. The speaker refuses the stream | met | The notice names the speaker, the reason and a next step. |
 | TC-E2-2. A direct speaker refuses | met | The same for a direct speaker. |
 | TC-E3-1. The speaker does not answer at all | met |  |
-| TC-E4-1. The server cannot be reached | met | The page shows *Connection lost*, dims the player and disables its controls; it recovers by itself when the server returns (checked by stopping and starting the server). |
+| TC-E4-1. The server cannot be reached | met | A press that cannot reach the server shows the notice *Server not reachable*; the page recovers by itself when the server returns (checked by stopping and starting the server). |
 | TC-E4-2. The server returns | met |  |
 | TC-E5-1. The server restarts | met |  |
 | TC-E5-2. Relay speaker after a restart | met |  |

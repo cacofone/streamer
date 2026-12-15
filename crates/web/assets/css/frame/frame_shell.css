@@ -13,6 +13,3 @@
   /* dvh: the page follows the visible height as the address bar hides */
   .frame_shell { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "main"; height: 100dvh; }
 }
-
-/* server unreachable: player dimmed and inert (E4) */
-.is_offline .deck_player { opacity: var(--alpha-disabled); pointer-events: none; }

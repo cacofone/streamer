@@ -1,18 +1,17 @@
 // The connection to the server: the events it sends, and what is drawn from them.
 
+let eventSource;
+
 function connect() {
-  const events = new EventSource("/api/events");
+  eventSource?.close();
+  // the first state of a new connection is old news for a notice (E8)
+  skipNotice = true;
+  const events = (eventSource = new EventSource("/api/events"));
   events.onmessage = (message) => {
-    document.body.classList.remove("is_offline");
     draw(JSON.parse(message.data));
   };
+  // the browser connects again by itself; a notice that comes while the connection was lost is not shown when it returns (E8)
   events.onerror = () => {
-    byId("deck_side__search_status").textContent = "Reconnecting to the server...";
-    // the server cannot be reached: the player is not shown as if it were current, and the controls are off (E4)
-    document.body.classList.add("is_offline");
-    byId("deck_player__state").textContent = "Connection lost";
-    for (const button of document.querySelectorAll("#deck_player button")) button.disabled = true;
-    // a notice that comes while the connection was lost is not shown when it returns (E8)
     skipNotice = true;
   };
 }
