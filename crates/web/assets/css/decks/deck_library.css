@@ -32,10 +32,10 @@
 }
 @media (max-width: 760px) {
   .deck_library__grid { gap: var(--sp-3); }
-  /* phone: rows align with the page edge; the highlight runs to the screen edge */
+  /* phone: the row's border is --sp-1 from the screen edge, and the content stays on the page edge */
   .deck_library__grid.as_list .module_station_card {
     --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3);
-    margin-inline: calc(-1 * var(--gutter)); padding-inline: calc(var(--gutter) - var(--hairline));  /* less the border */
+    margin-inline: calc(var(--sp-1) - var(--gutter)); padding-inline: calc(var(--gutter) - var(--sp-1) - var(--hairline));  /* less the border */
   }
   .deck_library__grid.as_list .module_station_card__name { -webkit-line-clamp: 2; }
 }
