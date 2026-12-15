@@ -32,6 +32,7 @@ fn tuning(device: &FakeDevice) -> Tuning {
             repeat_gap: gap,
             target_gap: gap,
         },
+        listen: true,
     }
 }
 

@@ -711,4 +711,98 @@ mod tests {
         }
         assert!(received.try_recv().is_err());
     }
+
+    async fn get_body(app: &Router, path: &str) -> (StatusCode, String) {
+        let response = app
+            .clone()
+            .oneshot(HttpRequest::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    #[tokio::test]
+    async fn the_state_and_the_types_are_given_as_json() {
+        let (app, _requests) = app();
+        let (status, state) = get_body(&app, "/api/state").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(state.contains("\"search\""), "{state}");
+        let (status, types) = get_body(&app, "/api/types").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(types.starts_with('['), "{types}");
+    }
+
+    #[tokio::test]
+    async fn a_check_and_a_choice_with_a_number_are_handed_to_the_player() {
+        let (app, mut requests) = app();
+        for (path, expected) in [
+            ("/api/check/2", Request::Check(2)),
+            ("/api/renderers/1", Request::ChooseRenderer(1)),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    HttpRequest::post(path)
+                        .header(REQUEST_HEADER, "1")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert!(
+                response.status().is_success(),
+                "{path}: {}",
+                response.status()
+            );
+            assert_eq!(requests.recv().await, Some(expected));
+        }
+    }
+
+    #[tokio::test]
+    async fn the_events_are_a_stream_that_begins_with_what_the_page_shows() {
+        let (app, _requests) = app();
+        let response = app
+            .oneshot(HttpRequest::get("/api/events").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "text/event-stream"
+        );
+        let mut body = response.into_body();
+        let first = tokio::time::timeout(std::time::Duration::from_secs(3), body.frame())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(String::from_utf8_lossy(first.data_ref().unwrap()).starts_with("data: "));
+    }
+
+    #[tokio::test]
+    async fn a_logo_is_served_from_the_small_folder_first_and_a_missing_one_is_not_found() {
+        let dir = std::env::temp_dir().join(format!("web-logos-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("small")).unwrap();
+        let name = "0123456789abcdef.jpg";
+        std::fs::write(dir.join("small").join(name), b"small").unwrap();
+        let (view_tx, view) = watch::channel(View::default());
+        let (stations_tx, stations) = watch::channel(Vec::new());
+        let (requests, _kept) = mpsc::channel(4);
+        let app = router(Shared {
+            requests,
+            view,
+            stations,
+            logos: dir.clone(),
+        });
+        let (status, body) = get_body(&app, &format!("/logos/{name}")).await;
+        assert_eq!((status, body.as_str()), (StatusCode::OK, "small"));
+        let (status, _) = get_body(&app, "/logos/fedcba9876543210.jpg").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = get_body(&app, "/logos/not-a-hash.jpg").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        drop((view_tx, stations_tx));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

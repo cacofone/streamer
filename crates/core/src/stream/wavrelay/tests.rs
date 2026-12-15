@@ -719,3 +719,18 @@ async fn the_relay_can_listen_on_an_ipv6_address() {
         assert!(relay.url().starts_with("http://[::1]:"), "{}", relay.url());
     }
 }
+
+#[tokio::test]
+async fn a_renderer_that_hangs_up_before_it_asked_is_let_go() {
+    let relay = relay(live(), options()).await;
+    let address = relay.url().trim_start_matches("http://");
+    let address = address.split('/').next().unwrap();
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    socket.shutdown().await.unwrap();
+    let mut answer = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(3), socket.read_to_end(&mut answer)).await;
+    // whatever it says to a request that is not one, the relay goes on and answers the next one
+    assert!(!String::from_utf8_lossy(&answer).contains("200 OK"));
+    let mut next = connect(&relay).await;
+    read_head(&mut next).await;
+}

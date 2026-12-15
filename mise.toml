@@ -21,6 +21,10 @@ run = "cargo clippy --workspace --all-targets -- -D warnings"
 description = "Line coverage per file (needs cargo-llvm-cov); add `-- --html` for a report in target/llvm-cov/html"
 run = "cargo llvm-cov --workspace --summary-only"
 
+[tasks.coverage-gate]
+description = "Fails when a Rust file has less than 90% line coverage (needs cargo-llvm-cov)"
+run = "cargo llvm-cov --workspace --summary-only --fail-under-file-lines 90"
+
 [tasks.deny]
 description = "Check licenses, advisories and sources (needs cargo-deny)"
 run = "cargo deny check"

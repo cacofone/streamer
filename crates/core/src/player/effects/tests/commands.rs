@@ -243,3 +243,108 @@ async fn the_state_of_a_speaker_is_read_with_its_volume_and_the_station_it_plays
         Some("http://example.org/Jazz")
     );
 }
+
+fn jazz(url: &str) -> Station {
+    Station {
+        name: "Jazz".to_string(),
+        url: url.to_string(),
+        ..Station::default()
+    }
+}
+
+fn direct(renderer: &Renderer) -> FormatCaps {
+    let caps = FormatCaps::new();
+    caps.set_playback(&renderer.uuid, Playback::Direct);
+    caps
+}
+
+#[tokio::test]
+async fn a_move_to_a_direct_speaker_gives_it_the_address_and_a_refusal_is_the_stream_s_fault() {
+    let station = jazz("http://example.org/jazz");
+    let limits = crate::limits::Limits::default();
+    let ours = obliging();
+    let msg = move_stream(
+        &ours,
+        &station,
+        None,
+        PcmOptions::default(),
+        &direct(&ours),
+        limits,
+    )
+    .await;
+    assert!(matches!(msg, Msg::PlayingDirect { .. }), "{msg:?}");
+    let refusing = refusing(true);
+    let msg = move_stream(
+        &refusing,
+        &station,
+        None,
+        PcmOptions::default(),
+        &direct(&refusing),
+        limits,
+    )
+    .await;
+    assert!(
+        matches!(
+            msg,
+            Msg::MoveFailed {
+                fault: Fault::Stream,
+                ..
+            }
+        ),
+        "{msg:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_move_without_the_kept_buffer_says_the_buffer_is_gone() {
+    let station = jazz("http://example.org/jazz");
+    let msg = move_stream(
+        &obliging(),
+        &station,
+        None,
+        PcmOptions::default(),
+        &FormatCaps::new(),
+        crate::limits::Limits::default(),
+    )
+    .await;
+    assert!(
+        matches!(&msg, Msg::MoveFailed { error, .. } if error == "the buffer of the station is gone"),
+        "{msg:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_direct_speaker_that_cannot_play_an_https_station_is_told_why_and_what_to_set() {
+    let station = jazz("https://example.org/jazz");
+    let refusing = refusing(true);
+    let (events, _kept) = tokio::sync::mpsc::unbounded_channel();
+    let result = start_station(
+        &refusing,
+        &station,
+        &PcmOptions::default(),
+        &direct(&refusing),
+        None,
+        &events,
+        Budget::start(),
+    )
+    .await;
+    let error = result.unwrap_err().to_string();
+    assert!(error.contains("is set to Direct"), "{error}");
+    assert!(
+        error.contains("Many speakers cannot play an https address"),
+        "{error}"
+    );
+    assert!(error.contains("Set Playback to Relay"), "{error}");
+}
+
+#[tokio::test]
+async fn a_resume_that_the_speaker_refuses_is_a_failed_play() {
+    let msg = resume(&refusing(true), &[], None).await;
+    assert!(matches!(
+        failure(msg),
+        Failure::Failed {
+            action: Action::Play,
+            ..
+        }
+    ));
+}

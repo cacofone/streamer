@@ -54,18 +54,20 @@ mod tests {
     use super::*;
     use crate::ssdp::socket::list_interfaces;
 
-    #[tokio::test]
-    async fn opening_without_interfaces_binds_the_port_and_joins_nothing() {
-        match open_listener(&[]) {
-            Ok(listener) => {
-                assert!(listener.joined.is_empty());
-                assert_eq!(listener.socket.local_addr().unwrap().port(), 1900);
-            }
-            Err(error) if error.kind() == io::ErrorKind::AddrInUse => {
-                eprintln!("skipped: port 1900 is used by a program that does not share it");
-            }
+    /// The listener, or `None` when port 1900 is held by a program that does not share it.
+    fn opened(addresses: &[Ipv4Addr]) -> Option<Listener> {
+        match open_listener(addresses) {
+            Ok(listener) => Some(listener),
+            Err(error) if error.kind() == io::ErrorKind::AddrInUse => None,
             Err(error) => panic!("opening the listener failed: {error}"),
         }
+    }
+
+    #[tokio::test]
+    async fn opening_without_interfaces_binds_the_port_and_joins_nothing() {
+        let Some(listener) = opened(&[]) else { return };
+        assert!(listener.joined.is_empty());
+        assert_eq!(listener.socket.local_addr().unwrap().port(), 1900);
     }
 
     #[tokio::test]
@@ -75,17 +77,9 @@ mod tests {
             .into_iter()
             .map(|interface| interface.addr)
             .collect();
-        if addresses.is_empty() {
-            eprintln!("skipped: this machine has no usable network interface");
+        // a machine with no interface, or a port that is held, has nothing to try this on
+        let Some(listener) = opened(&addresses).filter(|_| !addresses.is_empty()) else {
             return;
-        }
-        let listener = match open_listener(&addresses) {
-            Ok(listener) => listener,
-            Err(error) if error.kind() == io::ErrorKind::AddrInUse => {
-                eprintln!("skipped: port 1900 is used by a program that does not share it");
-                return;
-            }
-            Err(error) => panic!("opening the listener failed: {error}"),
         };
         // every joined address is one we asked for (joining may be refused in sandboxes)
         assert!(listener.joined.iter().all(|a| addresses.contains(a)));

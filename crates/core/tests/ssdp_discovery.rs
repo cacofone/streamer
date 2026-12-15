@@ -40,6 +40,7 @@ fn tuning(device: SocketAddr) -> Tuning {
             repeat_gap: gap,
             target_gap: gap,
         },
+        listen: true,
     }
 }
 

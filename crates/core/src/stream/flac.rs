@@ -547,4 +547,74 @@ mod tests {
         }
         assert_eq!(result, Err(StreamError::NoHeader));
     }
+
+    /// A header of a frame whose number is `number`, with the block size and the rate told
+    /// after it (`code`: the byte of the block size and the rate).
+    fn header_with(number: u64, code: u8, after: &[u8]) -> Vec<u8> {
+        let mut frame = vec![0xFF, 0xF8, code, 0x00];
+        frame.extend(encode_frame_number(number));
+        frame.extend_from_slice(after);
+        frame.extend_from_slice(&[0, 0, 0]);
+        frame
+    }
+
+    #[test]
+    fn a_frame_number_is_read_back_whatever_the_number_of_bytes_it_took() {
+        for (number, bytes) in [
+            (5, 1),
+            (0x7F, 1),
+            (0x80, 2),
+            (0x7FF, 2),
+            (0x800, 3),
+            (0xFFFF, 3),
+            (0x1_0000, 4),
+            (0x1F_FFFF, 4),
+            (0x20_0000, 5),
+            (0x3FF_FFFF, 5),
+            (0x400_0000, 6),
+            (0x7FFF_FFFF, 6),
+            (0x8000_0000, 7),
+        ] {
+            let header = parse_frame_header(&header_with(number, 0xC0, &[])).unwrap();
+            assert_eq!(header.number, number);
+            assert_eq!(header.number_len, bytes);
+        }
+    }
+
+    #[test]
+    fn the_block_size_and_the_rate_told_after_the_number_are_stepped_over() {
+        // block size in 1 byte (code 6) and the rate in 1 byte (code 12)
+        let header = parse_frame_header(&header_with(1, 0x6C, &[9, 9])).unwrap();
+        assert_eq!(header.len, 4 + 1 + 1 + 1 + 1);
+        // block size in 2 bytes (code 7) and the rate in 2 bytes (code 13 and 14)
+        for rate in [0x7D, 0x7E] {
+            let header = parse_frame_header(&header_with(1, rate, &[9, 9, 9, 9])).unwrap();
+            assert_eq!(header.len, 4 + 1 + 2 + 2 + 1);
+        }
+    }
+
+    #[test]
+    fn a_number_that_is_not_in_the_code_is_not_a_frame() {
+        // 0x80 is a continuation byte, not the start of a number
+        let mut frame = header_with(1, 0xC0, &[]);
+        frame[4] = 0x80;
+        assert!(parse_frame_header(&frame).is_none());
+        // the block size is told after the number: that cannot be found
+        frame[2] = 0x60;
+        assert!(frame_samples(&frame).is_none());
+        // the first byte says two, the second is not a continuation
+        let mut frame = header_with(0x80, 0xC0, &[]);
+        frame[5] = 0x41;
+        assert!(parse_frame_header(&frame).is_none());
+    }
+
+    #[test]
+    fn the_block_size_told_after_a_number_of_any_length_is_read() {
+        for number in [5, 0x80, 0x800, 0x1_0000, 0x20_0000, 0x400_0000, 0x8000_0000] {
+            let one = header_with(number, 0x60, &[0x0F]);
+            assert_eq!(frame_samples(&one), Some(16), "{number:#x}");
+            let two = header_with(number, 0x70, &[0x01, 0x00]);
+            assert_eq!(frame_samples(&two), Some(257), "{number:#x}");
+        }
+    }
 }

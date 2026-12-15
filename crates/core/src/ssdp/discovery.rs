@@ -41,6 +41,10 @@ pub struct Tuning {
     pub target: SocketAddr,
     /// The random gaps used while sending.
     pub timings: Timings,
+    /// Whether the passive listener may be opened at all (when the configuration asks for it).
+    /// Tests of a device on the loopback address turn it off, so that the announcements of the
+    /// real devices of the network do not come in.
+    pub listen: bool,
 }
 
 impl Default for Tuning {
@@ -48,6 +52,7 @@ impl Default for Tuning {
         Tuning {
             target: multicast_target(),
             timings: Timings::default(),
+            listen: true,
         }
     }
 }
@@ -116,7 +121,7 @@ impl Discovery {
         if manager.interfaces.is_empty() {
             return Err(first_error.map_or(SsdpError::NoUsableInterface, SsdpError::Io));
         }
-        if manager.config.listen {
+        if manager.config.listen && manager.tuning.listen {
             manager.open_listener();
         }
 

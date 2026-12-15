@@ -157,3 +157,97 @@ impl PcmSession {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stream::live::LiveConfig;
+    use crate::stream::pcm::OutputFormat;
+
+    fn station(url: &str) -> Station {
+        Station {
+            name: "Jazz".to_string(),
+            url: url.to_string(),
+            ..Station::default()
+        }
+    }
+
+    /// A buffer with audio in it: ready to be gone over to.
+    async fn ready() -> Arc<Live> {
+        let live = Live::detached(LiveConfig::new(
+            OutputFormat::HI_RES,
+            Duration::from_millis(10),
+        ));
+        live.note_audio();
+        live.fifo()
+            .push(
+                crate::stream::fifo::Chunk {
+                    bytes: vec![0; OutputFormat::HI_RES.bytes_for(Duration::from_millis(20))],
+                    duration: Duration::from_millis(20),
+                    track: None,
+                },
+                Duration::from_secs(60),
+            )
+            .await;
+        Arc::new(live)
+    }
+
+    async fn session(handoff: HandoffMode) -> PcmSession {
+        let mut session = PcmSession::detached(ready().await).await;
+        session.options.handoff = handoff;
+        session.options.load_limit = Duration::from_millis(200);
+        session
+    }
+
+    #[tokio::test]
+    async fn a_station_that_never_fills_is_a_timeout_and_the_old_one_plays_on() {
+        let session = session(HandoffMode::Off).await;
+        let loading = std::sync::atomic::AtomicBool::new(false);
+        let error = session
+            .switch(&station("ftp://example.org/live"), &|_| {
+                loading.store(true, Ordering::SeqCst);
+            })
+            .await
+            .unwrap_err();
+        assert!(
+            loading.load(Ordering::SeqCst),
+            "the buffer was handed out at once"
+        );
+        assert!(
+            matches!(error, PlayError::Stream(StreamError::Timeout)),
+            "{error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_buffer_of_the_next_station_holds_at_least_what_is_waited_for() {
+        for handoff in [HandoffMode::Off, HandoffMode::FreshStart] {
+            let session = session(handoff).await;
+            let config = session.live_config();
+            assert_eq!(config.prefill, session.options.prefill);
+            assert!(config.capacity >= config.prefill);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_renderer_that_will_not_start_the_new_stream_ends_the_fresh_start_with_its_error() {
+        let session = session(HandoffMode::FreshStart).await;
+        let error = session
+            .start_afresh(&station("http://example.org/x"), ready().await)
+            .await
+            .unwrap_err();
+        assert!(!error.to_string().is_empty());
+        assert!(!session.relay.handoff_pending());
+    }
+
+    #[tokio::test]
+    async fn a_renderer_that_will_not_take_the_next_stream_is_not_asked_again() {
+        let session = session(HandoffMode::Gapless).await;
+        let live = ready().await;
+        session
+            .announce(&station("http://example.org/x"), &live)
+            .await;
+        assert!(!session.told.handoffs.load(Ordering::SeqCst));
+        assert!(!session.relay.handoff_pending());
+    }
+}

@@ -228,3 +228,42 @@ fn more_detail_is_asked_for_with_v() {
         assert!(streamer(&args).status.success(), "{flags:?}");
     }
 }
+
+#[test]
+fn an_interface_that_does_not_exist_is_told_with_a_hint() {
+    let out = streamer(&[
+        "discover",
+        "--interface",
+        "no-such-interface0",
+        "--timeout",
+        "1",
+    ]);
+    assert!(!out.status.success());
+    let stderr = text(&out.stderr);
+    assert!(
+        stderr.contains("error: no usable network interface"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("hint: check your network connection"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_search_that_is_ended_with_ctrl_c_ends_cleanly() {
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_streamer"))
+        .args(["discover", "--watch", "--json"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    std::process::Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    let status = child.wait().unwrap();
+    // a computer with no network interface ends by itself, with the error
+    assert!(status.success() || status.code() == Some(1), "{status:?}");
+}

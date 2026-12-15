@@ -102,6 +102,10 @@ mod tests {
         );
         // an address that is none
         assert_eq!(local_copy(&server, url, "not an address"), None);
+        // an IPv6 speaker is answered with an IPv6 address of ours, when this computer has one
+        if let Some(copy) = local_copy(&server, url, "::1") {
+            assert_eq!(copy, format!("http://[::1]:8080/logos/{}", file_name(url)));
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

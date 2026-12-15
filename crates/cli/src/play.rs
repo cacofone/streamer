@@ -105,60 +105,85 @@ pub(crate) fn stations<O: Write>(args: &PlaylistArgs, out: &mut O) -> Result<(),
     Ok(())
 }
 
+/// The station that was asked for, found before the network is searched so that a wrong name
+/// fails at once.
+fn station_asked_for(args: &PlayArgs) -> Result<Option<Station>, CliError> {
+    let Some(query) = &args.station else {
+        return Ok(None);
+    };
+    let stations = load(&args.playlist)?;
+    playlist::find_station(&stations, query)
+        .cloned()
+        .map(Some)
+        .ok_or_else(|| {
+            fail(format!(
+                "no single station matches \"{query}\" (see `streamer stations`)"
+            ))
+        })
+}
+
 /// Sends a station to a renderer and starts it, or resumes what is already loaded.
 pub(crate) async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), CliError> {
-    // look the station up first, so a wrong name fails before the network search
-    let station = match &args.station {
-        Some(query) => {
-            let stations = load(&args.playlist)?;
-            let found = playlist::find_station(&stations, query).ok_or_else(|| {
-                fail(format!(
-                    "no single station matches \"{query}\" (see `streamer stations`)"
-                ))
-            })?;
-            Some(found.clone())
-        }
-        None => None,
-    };
+    let station = station_asked_for(args)?;
     let renderer = find_renderer(&args.device, out).await?;
-    match &station {
+    play_on(&renderer, station.as_ref(), args, out).await
+}
+
+async fn play_on<O: Write>(
+    renderer: &Renderer,
+    station: Option<&Station>,
+    args: &PlayArgs,
+    out: &mut O,
+) -> Result<(), CliError> {
+    match station {
         Some(station) => {
-            let options = PcmOptions {
-                prefill: Duration::from_secs(args.buffer),
-                ..PcmOptions::default()
-            };
-            // the command line keeps nothing between runs: what is found out lives for this one
-            let caps = FormatCaps::new();
             // a station that the renderer plays as it is, is given to it
             if args.direct {
-                return play_direct_on(&renderer, station, out).await;
+                return play_direct_on(renderer, station, out).await;
             }
-            let session = renderer
-                .start_pcm(station, &options, &caps, Budget::start(), &|_| {}, &|| {})
-                .await
-                .map_err(|e| fail(format!("cannot start playback: {e}")))?;
-            writeln!(out, "Playing {}", station.name)?;
-            writeln!(
-                out,
-                "Note: it is decoded here and sent as {}.",
-                session.format().label()
-            )?;
-            // the renderer gets the stream from this program, so it has to stay
-            writeln!(
-                out,
-                "Keep this running while it plays. Press Ctrl-C to stop."
-            )?;
-            out.flush()?;
-            keep_relaying(&renderer).await;
-            let _ = renderer.transport.stop().await;
-            drop(session);
-            writeln!(out, "Stopped")?;
+            relay_to(renderer, station, args, Budget::start(), out).await
         }
         None => {
             let known = load(&args.playlist).unwrap_or_default();
-            resume_on(&renderer, &known, out).await?;
+            resume_on(renderer, &known, out).await
         }
     }
+}
+
+/// Decodes the station here and sends it to the renderer, for as long as it plays.
+async fn relay_to<O: Write>(
+    renderer: &Renderer,
+    station: &Station,
+    args: &PlayArgs,
+    budget: Budget,
+    out: &mut O,
+) -> Result<(), CliError> {
+    let options = PcmOptions {
+        prefill: Duration::from_secs(args.buffer),
+        ..PcmOptions::default()
+    };
+    // the command line keeps nothing between runs: what is found out lives for this one
+    let caps = FormatCaps::new();
+    let session = renderer
+        .start_pcm(station, &options, &caps, budget, &|_| {}, &|| {})
+        .await
+        .map_err(|e| fail(format!("cannot start playback: {e}")))?;
+    writeln!(out, "Playing {}", station.name)?;
+    writeln!(
+        out,
+        "Note: it is decoded here and sent as {}.",
+        session.format().label()
+    )?;
+    // the renderer gets the stream from this program, so it has to stay
+    writeln!(
+        out,
+        "Keep this running while it plays. Press Ctrl-C to stop."
+    )?;
+    out.flush()?;
+    keep_relaying(renderer).await;
+    let _ = renderer.transport.stop().await;
+    drop(session);
+    writeln!(out, "Stopped")?;
     Ok(())
 }
 
@@ -524,5 +549,109 @@ mod tests {
         let started = tokio::time::Instant::now();
         keep_relaying(&renderer).await;
         assert_eq!(started.elapsed(), Duration::from_secs(10));
+    }
+
+    fn play_args(station: Option<&str>, playlist: &std::path::Path, direct: bool) -> PlayArgs {
+        let mut args = vec!["play".to_string()];
+        args.extend(station.map(String::from));
+        args.extend(["--device".to_string(), "x".to_string()]);
+        args.extend(["--playlist".to_string(), playlist.display().to_string()]);
+        if direct {
+            args.push("--direct".to_string());
+        }
+        #[derive(clap::Parser)]
+        struct Cli {
+            #[command(flatten)]
+            play: PlayArgs,
+        }
+        <Cli as clap::Parser>::parse_from(args).play
+    }
+
+    fn playlist_file(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("streamer-play-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("stations.m3u");
+        std::fs::write(
+            &file,
+            "#EXTM3U\n#EXTINF:-1,Jazz FM\nhttp://example.org/jazz\n",
+        )
+        .unwrap();
+        file
+    }
+
+    #[test]
+    fn a_station_is_found_by_part_of_its_name_before_the_network_is_searched() {
+        let file = playlist_file("ask");
+        assert!(
+            station_asked_for(&play_args(None, &file, false))
+                .unwrap()
+                .is_none()
+        );
+        let found = station_asked_for(&play_args(Some("jazz"), &file, false)).unwrap();
+        assert_eq!(found.unwrap().name, "Jazz FM");
+        let error = station_asked_for(&play_args(Some("polka"), &file, false)).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("no single station matches \"polka\""),
+            "{error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn play_without_a_station_resumes_and_with_direct_gives_the_speaker_the_address() {
+        let file = playlist_file("on");
+        let (renderer, speaker) = speaker(false, 30);
+        let mut out = Vec::new();
+        play_on(&renderer, None, &play_args(None, &file, false), &mut out)
+            .await
+            .unwrap();
+        assert!(String::from_utf8(out).unwrap().contains("Playing"));
+        let jazz = Station {
+            name: "Jazz FM".to_string(),
+            url: "http://example.org/jazz".to_string(),
+            ..Station::default()
+        };
+        let mut out = Vec::new();
+        play_on(
+            &renderer,
+            Some(&jazz),
+            &play_args(None, &file, true),
+            &mut out,
+        )
+        .await
+        .unwrap();
+        let shown = String::from_utf8(out).unwrap();
+        assert!(
+            shown.contains("the renderer fetches the stream itself"),
+            "{shown}"
+        );
+        assert_eq!(*speaker.uri.lock().unwrap(), "http://example.org/jazz");
+    }
+
+    #[tokio::test]
+    async fn a_station_that_cannot_be_fetched_is_not_relayed() {
+        let file = playlist_file("relay");
+        let (renderer, _) = speaker(false, 30);
+        let nowhere = Station {
+            name: "Nowhere FM".to_string(),
+            url: "ftp://example.org/live".to_string(),
+            ..Station::default()
+        };
+        let mut out = Vec::new();
+        let error = relay_to(
+            &renderer,
+            &nowhere,
+            &play_args(None, &file, false),
+            Budget::of(Duration::from_millis(200)),
+            &mut out,
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("cannot start playback"),
+            "{error}"
+        );
+        assert!(out.is_empty(), "nothing is said before it plays");
     }
 }

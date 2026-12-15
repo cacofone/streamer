@@ -1057,3 +1057,54 @@ async fn the_meters_read_the_buffer_of_the_station_that_loads_and_of_the_one_beh
     player.sync_meters();
     assert!(player.incoming().is_some_and(|i| i.buffer.is_some()));
 }
+
+#[test]
+fn a_format_that_is_learned_but_cannot_be_saved_is_told() {
+    let dir = std::env::temp_dir().join(format!("player-format-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let blocker = dir.join("blocker");
+    std::fs::write(&blocker, "x").unwrap();
+    let mut player = playing_direct().with_config_path(Some(blocker.join("config.toml")));
+    player.set_quality(0, crate::formats::Quality::Auto);
+    player.set_playback(0, crate::formats::Playback::Direct);
+    player.save_config();
+    assert!(player.take_events().iter().any(|e| matches!(
+        e,
+        Event::SaveFailed {
+            what: SaveTarget::Renderer,
+            ..
+        }
+    )));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn what_is_asked_of_a_station_that_is_not_in_the_list_is_nothing() {
+    let mut player = playing_direct();
+    assert!(player.play_index(99).is_empty());
+}
+
+#[test]
+fn a_stop_ends_a_move_that_is_under_way_and_a_pause_waits_for_a_start() {
+    let mut player = playing_direct();
+    player.stream.moving = true;
+    player.set_starting("Jazz");
+    assert_eq!(player.stop(), [Command::Stop]);
+    assert!(matches!(player.playback, Playback::Idle));
+    assert!(!player.stream.moving);
+    // a station that is starting is neither paused nor resumed
+    player.set_starting("Jazz");
+    assert!(player.pause_or_resume().is_empty());
+}
+
+#[test]
+fn a_pause_during_a_switch_waits_for_the_switch_when_one_change_at_a_time_is_wanted() {
+    let mut player = playing_direct().with_one_change_at_a_time();
+    player.set_incoming(Incoming {
+        name: "Rock".to_string(),
+        live: None,
+        buffer: None,
+    });
+    assert!(player.pause_or_resume().is_empty());
+    assert_eq!(player.change_underway().as_deref(), Some("Rock"));
+}

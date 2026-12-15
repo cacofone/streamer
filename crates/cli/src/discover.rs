@@ -339,6 +339,8 @@ mod tests {
                 repeat_gap: gap,
                 target_gap: gap,
             },
+            // the announcements of the real devices of the network stay out of these tests
+            listen: false,
         }
     }
 

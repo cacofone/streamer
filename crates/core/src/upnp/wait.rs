@@ -179,3 +179,112 @@ impl AvTransport {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::upnp::{ControlError, LocalAnswer, LocalControl};
+    use std::sync::Arc;
+
+    /// A renderer that is in this state, and says `Play` is allowed (or has no such list).
+    #[derive(Debug)]
+    struct Renderer(&'static str, bool);
+
+    impl LocalControl for Renderer {
+        fn action<'a>(&'a self, name: &'a str, _arguments: &'a str) -> LocalAnswer<'a> {
+            Box::pin(async move {
+                let inner = match name {
+                    "GetTransportInfo" => {
+                        format!("<CurrentTransportState>{}</CurrentTransportState>", self.0)
+                    }
+                    "GetCurrentTransportActions" if self.1 => {
+                        "<Actions>Play,Stop</Actions>".to_string()
+                    }
+                    "GetCurrentTransportActions" => {
+                        return Err(ControlError::Fault {
+                            code: 401,
+                            description: "Invalid Action".into(),
+                        });
+                    }
+                    _ => String::new(),
+                };
+                Ok(format!(
+                    "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:R xmlns:u=\"x\">{inner}</u:R></s:Body></s:Envelope>"
+                )
+                .into_bytes())
+            })
+        }
+    }
+
+    fn transport(state: &'static str, allows_play: bool) -> AvTransport {
+        AvTransport::local(Arc::new(Renderer(state, allows_play)))
+    }
+
+    fn limits(stopped_for: Option<Duration>) -> Limits {
+        Limits {
+            stuck_at: Instant::now() + Duration::from_secs(5),
+            stopped_for,
+            after_request: None,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wait_whose_budget_is_spent_is_stuck_at_once() {
+        let outcome = transport("STOPPED", true)
+            .wait_for(
+                Wanted::Playing,
+                &limits(None),
+                None,
+                Budget::of(Duration::ZERO),
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Stuck);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_renderer_that_stays_stopped_is_stopped_and_one_that_plays_is_reached() {
+        let budget = Budget::of(Duration::from_secs(60));
+        let stopped = transport("STOPPED", true)
+            .wait_for(
+                Wanted::Playing,
+                &limits(Some(Duration::from_millis(100))),
+                None,
+                budget,
+            )
+            .await;
+        assert_eq!(stopped, Outcome::Stopped);
+        // a state that is not stopped does not count towards it, and the wait runs out
+        let busy = transport("TRANSITIONING", true)
+            .wait_for(
+                Wanted::Playing,
+                &limits(Some(Duration::from_millis(100))),
+                None,
+                budget,
+            )
+            .await;
+        assert_eq!(busy, Outcome::Stuck);
+        let playing = transport("PLAYING", true)
+            .wait_for(Wanted::Loaded, &limits(None), None, budget)
+            .await;
+        assert_eq!(playing, Outcome::Reached(TransportState::Playing));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_renderer_is_loaded_when_it_allows_play_or_has_no_list_and_is_not_busy() {
+        let budget = Budget::of(Duration::from_secs(60));
+        for (state, allows, expected) in [
+            ("STOPPED", true, true),
+            ("STOPPED", false, true),
+            ("TRANSITIONING", false, false),
+        ] {
+            let outcome = transport(state, allows)
+                .wait_for(Wanted::Loaded, &limits(None), None, budget)
+                .await;
+            assert_eq!(
+                matches!(outcome, Outcome::Reached(_)),
+                expected,
+                "{state} {allows}"
+            );
+        }
+    }
+}

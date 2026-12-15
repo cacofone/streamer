@@ -140,11 +140,17 @@ mod tests {
     /// A renderer that says it is in this state, and is one more second into the stream at each
     /// reading of its position.
     #[derive(Debug)]
-    struct Renderer(&'static str, std::sync::atomic::AtomicU64);
+    struct Renderer(&'static str, std::sync::atomic::AtomicU64, bool);
 
     impl LocalControl for Renderer {
         fn action<'a>(&'a self, name: &'a str, _arguments: &'a str) -> LocalAnswer<'a> {
             Box::pin(async move {
+                if self.2 && name == "SetNextAVTransportURI" {
+                    return Err(ControlError::Fault {
+                        code: 714,
+                        description: "no".into(),
+                    });
+                }
                 let inner = match name {
                     "GetTransportInfo" => {
                         format!("<CurrentTransportState>{}</CurrentTransportState>", self.0)
@@ -166,7 +172,7 @@ mod tests {
     }
 
     fn transport(state: &'static str) -> AvTransport {
-        AvTransport::local(Arc::new(Renderer(state, 1.into())))
+        AvTransport::local(Arc::new(Renderer(state, 1.into(), false)))
     }
 
     async fn relay() -> Arc<PcmRelay> {
@@ -268,6 +274,61 @@ mod tests {
         ));
         let socket = connect(&relay).await;
         until("the lag was measured", || lock(&lag).lag().is_some()).await;
+        task.abort();
+        drop(socket);
+    }
+
+    fn told() -> Arc<Told> {
+        Arc::new(Told {
+            named: Mutex::new(Named::generic(FORMAT, "audio/wav")),
+            song: Mutex::new(None),
+            handoffs: AtomicBool::new(true),
+            started_at: Mutex::new(Duration::ZERO),
+        })
+    }
+
+    fn song() -> crate::stream::TrackInfo {
+        crate::stream::TrackInfo {
+            artist: Some("Miles".to_string()),
+            title: Some("So What".to_string()),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_new_song_is_told_to_the_renderer_as_the_next_stream() {
+        let relay = relay().await;
+        let told = told();
+        let task = tokio::spawn(watch_songs(
+            Arc::clone(&relay),
+            transport("PLAYING"),
+            Arc::clone(&told),
+        ));
+        let socket = connect(&relay).await;
+        until("the renderer is connected", || relay.is_connected()).await;
+        relay.current().announce_track(song());
+        until("the song was told", || lock(&told.song).is_some()).await;
+        assert!(relay.handoff_pending());
+        assert!(told.handoffs.load(Ordering::SeqCst));
+        task.abort();
+        drop(socket);
+    }
+
+    #[tokio::test]
+    async fn a_renderer_that_refuses_the_next_stream_is_not_told_again() {
+        let relay = relay().await;
+        let told = told();
+        let refusing = AvTransport::local(Arc::new(Renderer("PLAYING", 1.into(), true)));
+        let task = tokio::spawn(watch_songs(Arc::clone(&relay), refusing, Arc::clone(&told)));
+        let socket = connect(&relay).await;
+        until("the renderer is connected", || relay.is_connected()).await;
+        relay.current().announce_track(song());
+        until("the renderer was given up on", || {
+            !told.handoffs.load(Ordering::SeqCst)
+        })
+        .await;
+        assert!(!relay.handoff_pending());
+        assert!(lock(&told.song).is_none());
         task.abort();
         drop(socket);
     }

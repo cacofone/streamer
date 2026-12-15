@@ -266,3 +266,174 @@ impl Drop for LocalHandler {
         Self::halt(&mut lock(&self.state));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::local::Mixer;
+    use crate::local::output::{Output, PcmOut};
+
+    /// A card that cannot be opened, with a volume that is at step 4 of 10, or that is broken.
+    struct Nothing;
+
+    impl Output for Nothing {
+        fn open(&self, _mode: OutputFormat) -> Result<Box<dyn PcmOut>, SinkError> {
+            Err(SinkError("no card".into()))
+        }
+    }
+
+    struct Knob {
+        step: Mutex<u32>,
+        broken: bool,
+    }
+
+    impl Mixer for Knob {
+        fn steps(&self) -> u32 {
+            10
+        }
+        fn get(&self) -> Result<u32, SinkError> {
+            if self.broken {
+                return Err(SinkError("the knob is broken".into()));
+            }
+            Ok(*lock(&self.step))
+        }
+        fn set(&self, step: u32) -> Result<(), SinkError> {
+            if self.broken {
+                return Err(SinkError("the knob is broken".into()));
+            }
+            *lock(&self.step) = step;
+            Ok(())
+        }
+    }
+
+    fn handler(broken: bool) -> Arc<LocalHandler> {
+        LocalHandler::new(
+            Card {
+                output: Arc::new(Nothing),
+                mixer: Arc::new(Knob {
+                    step: Mutex::new(4),
+                    broken,
+                }),
+            },
+            Arc::from(vec![OutputFormat {
+                rate: 44_100,
+                bits: 16,
+            }]),
+            PipeHub::new(),
+        )
+    }
+
+    async fn ask(
+        handler: &LocalHandler,
+        action: &str,
+        arguments: &str,
+    ) -> Result<String, ControlError> {
+        handler
+            .action(action, arguments)
+            .await
+            .map(|bytes| String::from_utf8(bytes).unwrap())
+    }
+
+    fn fault_code(result: Result<String, ControlError>) -> u32 {
+        match result {
+            Err(ControlError::Fault { code, .. }) => code,
+            other => panic!("a fault was expected, not {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_target_of_an_address_is_its_path_and_its_query() {
+        assert_eq!(
+            target_of("http://127.0.0.1:1/stream.wav?x=1"),
+            "/stream.wav?x=1"
+        );
+        assert_eq!(target_of("http://127.0.0.1:1/stream.wav"), "/stream.wav");
+        assert_eq!(target_of("not an address"), "not an address");
+    }
+
+    #[tokio::test]
+    async fn nothing_plays_before_something_is_loaded_and_what_is_loaded_needs_a_stream() {
+        let card = handler(false);
+        assert_eq!(fault_code(ask(&card, "Play", "").await), 701);
+        assert_eq!(fault_code(ask(&card, "SetAVTransportURI", "").await), 402);
+        ask(
+            &card,
+            "SetAVTransportURI",
+            "<CurrentURI>http://127.0.0.1:1/live.wav?a=1&amp;b=2</CurrentURI>",
+        )
+        .await
+        .unwrap();
+        // nothing serves the stream: the card cannot be given one
+        assert_eq!(fault_code(ask(&card, "Play", "").await), 501);
+        let position = ask(&card, "GetPositionInfo", "").await.unwrap();
+        assert!(position.contains("live.wav?a=1&amp;b=2"), "{position}");
+        assert!(position.contains("0:00:00"), "{position}");
+    }
+
+    #[tokio::test]
+    async fn pause_and_stop_are_told_by_the_state_and_other_actions_are_invalid() {
+        let card = handler(false);
+        ask(&card, "Pause", "").await.unwrap();
+        assert!(
+            ask(&card, "GetTransportInfo", "")
+                .await
+                .unwrap()
+                .contains("PAUSED_PLAYBACK")
+        );
+        ask(&card, "Stop", "").await.unwrap();
+        assert!(
+            ask(&card, "GetTransportInfo", "")
+                .await
+                .unwrap()
+                .contains("STOPPED")
+        );
+        assert_eq!(fault_code(ask(&card, "Seek", "").await), 401);
+        assert_eq!(fault_code(ask(&card, "Nope", "").await), 401);
+    }
+
+    #[tokio::test]
+    async fn the_volume_is_read_set_and_muted_and_a_broken_knob_is_a_fault() {
+        let card = handler(false);
+        assert!(
+            ask(&card, "GetVolume", "")
+                .await
+                .unwrap()
+                .contains("<CurrentVolume>44</CurrentVolume>")
+        );
+        assert_eq!(
+            fault_code(ask(&card, "SetVolume", "<DesiredVolume>x</DesiredVolume>").await),
+            402
+        );
+        ask(&card, "SetVolume", "<DesiredVolume>100</DesiredVolume>")
+            .await
+            .unwrap();
+        ask(&card, "SetMute", "<DesiredMute>1</DesiredMute>")
+            .await
+            .unwrap();
+        assert!(
+            ask(&card, "GetMute", "")
+                .await
+                .unwrap()
+                .contains("<CurrentMute>1</CurrentMute>")
+        );
+        ask(&card, "SetMute", "<DesiredMute>0</DesiredMute>")
+            .await
+            .unwrap();
+        assert!(
+            ask(&card, "GetMute", "")
+                .await
+                .unwrap()
+                .contains("<CurrentMute>0</CurrentMute>")
+        );
+        let broken = handler(true);
+        assert_eq!(fault_code(ask(&broken, "GetVolume", "").await), 501);
+        assert_eq!(
+            fault_code(ask(&broken, "SetVolume", "<DesiredVolume>5</DesiredVolume>").await),
+            501
+        );
+        assert_eq!(
+            fault_code(ask(&broken, "SetMute", "<DesiredMute>1</DesiredMute>").await),
+            501
+        );
+    }
+}

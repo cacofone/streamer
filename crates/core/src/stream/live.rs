@@ -194,6 +194,12 @@ impl Live {
         }
     }
 
+    /// The station names this song, as if it was decoded now. For tests of what reads it.
+    #[cfg(test)]
+    pub(crate) fn announce_track(&self, track: TrackInfo) {
+        *lock(&self.shared.track) = Some(track);
+    }
+
     /// The song the station announced last, when it named one: it is known when it is decoded,
     /// which is some seconds before it is sent.
     pub(crate) fn latest_track(&self) -> Option<TrackInfo> {
