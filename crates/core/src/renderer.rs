@@ -236,7 +236,15 @@ pub async fn discover_renderers(
     interfaces: Option<Vec<String>>,
 ) -> Result<Vec<Renderer>, SsdpError> {
     let local = local_renderers();
-    match discover_speakers(timeout, interfaces).await {
+    add_local(discover_speakers(timeout, interfaces).await, local)
+}
+
+/// The speakers that were found, with the cards of this computer among them, ordered by name.
+fn add_local(
+    speakers: Result<Vec<Renderer>, SsdpError>,
+    local: Vec<Renderer>,
+) -> Result<Vec<Renderer>, SsdpError> {
+    match speakers {
         Ok(mut found) => {
             found.extend(local);
             found.sort_by_key(|r| r.name.to_lowercase());
@@ -261,11 +269,16 @@ async fn discover_speakers(
         ..DiscoveryConfig::default()
     };
     let devices = discover_once(config, timeout).await?;
+    Ok(describe(devices).await)
+}
+
+/// The renderers that the media renderers among `devices` tell about in their descriptions.
+async fn describe(devices: Vec<crate::ssdp::Device>) -> Vec<Renderer> {
     let Ok(client) = DescriptionClient::new(FetchConfig {
         total_timeout: Duration::from_secs(3),
         ..FetchConfig::default()
     }) else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
 
     let mut tasks = tokio::task::JoinSet::new();
@@ -298,7 +311,7 @@ async fn discover_speakers(
         }
     }
     found.sort_by_key(|r| r.name.to_lowercase());
-    Ok(found)
+    found
 }
 
 /// Resumes playback of what is loaded on the renderer.
@@ -321,4 +334,94 @@ pub async fn resume(transport: &AvTransport, stations: &[Station]) -> Result<(),
         return transport.play_stream(&uri, &title, logo).await;
     }
     transport.play().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ssdp::Device;
+    use streamer_testkit::device::FakeDevice;
+    use streamer_testkit::presets::Preset;
+
+    fn found(uuid: &str, location: &str, kind: DeviceKind) -> Device {
+        Device {
+            uuid: uuid.to_string(),
+            location: location.to_string(),
+            kind,
+            server: None,
+            address: "127.0.0.1".to_string(),
+            expires_in_secs: 1800,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_renderers_of_the_found_devices_are_described_once_and_by_name() {
+        let kitchen = FakeDevice::start(Preset::RendererFlat.build("Kitchen"))
+            .await
+            .unwrap();
+        let attic = FakeDevice::start(Preset::RendererFlat.build("attic"))
+            .await
+            .unwrap();
+        let server = FakeDevice::start(Preset::MediaServer.build("Library"))
+            .await
+            .unwrap();
+        let devices = vec![
+            found("a", &kitchen.location(), DeviceKind::MediaRenderer),
+            // the same description again: one box with several entries
+            found("a2", &kitchen.location(), DeviceKind::MediaRenderer),
+            found("b", &attic.location(), DeviceKind::MediaRenderer),
+            // not a renderer: left alone
+            found("c", &server.location(), DeviceKind::MediaServer),
+            // a renderer whose description cannot be fetched is left out
+            found(
+                "d",
+                "http://127.0.0.1:1/none.xml",
+                DeviceKind::MediaRenderer,
+            ),
+        ];
+        let renderers = describe(devices).await;
+        let names: Vec<&str> = renderers.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["attic", "Kitchen"], "by name, ignoring case");
+    }
+
+    fn card(name: &str) -> Renderer {
+        let service = crate::upnp::Service {
+            service_type: "urn:schemas-upnp-org:service:AVTransport:1".to_string(),
+            kind: ServiceKind::AVTransport,
+            version: 1,
+            service_id: String::new(),
+            scpd_url: "http://192.0.2.5/scpd".to_string(),
+            control_url: "http://192.0.2.5/ctl".to_string(),
+            event_sub_url: None,
+        };
+        Renderer {
+            name: name.to_string(),
+            model: None,
+            uuid: name.to_string(),
+            address: "192.0.2.5".to_string(),
+            location: String::new(),
+            transport: AvTransport::new(&service, "192.0.2.5").unwrap(),
+            volume: None,
+            connection: None,
+            local: None,
+        }
+    }
+
+    fn names(renderers: &[Renderer]) -> Vec<&str> {
+        renderers.iter().map(|r| r.name.as_str()).collect()
+    }
+
+    #[test]
+    fn the_cards_of_this_computer_join_the_speakers_in_the_order_of_their_names() {
+        let both = add_local(Ok(vec![card("Kitchen")]), vec![card("alsa card")]).unwrap();
+        assert_eq!(names(&both), ["alsa card", "Kitchen"]);
+    }
+
+    #[test]
+    fn without_a_network_the_cards_are_all_there_is_and_without_cards_the_error_stands() {
+        let only_cards = add_local(Err(SsdpError::NoUsableInterface), vec![card("alsa card")]);
+        assert_eq!(names(&only_cards.unwrap()), ["alsa card"]);
+        let nothing = add_local(Err(SsdpError::NoUsableInterface), Vec::new());
+        assert!(matches!(nothing, Err(SsdpError::NoUsableInterface)));
+    }
 }

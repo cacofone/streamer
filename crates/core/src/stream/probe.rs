@@ -444,4 +444,28 @@ mod tests {
         }
         assert_eq!(Container::from_label("nonsense"), Container::Unknown);
     }
+
+    #[test]
+    fn every_known_container_has_mime_types_and_an_unknown_one_has_none() {
+        for container in [
+            Container::PlainFlac,
+            Container::OggFlac,
+            Container::OggVorbis,
+            Container::OggOpus,
+            Container::OggOther,
+            Container::Mp3,
+            Container::Aac,
+            Container::Wav,
+        ] {
+            assert!(!container.mime_types().is_empty(), "{container:?}");
+        }
+        assert!(Container::Unknown.mime_types().is_empty());
+        assert_eq!(Container::Unknown.label(), "unknown");
+    }
+
+    #[test]
+    fn an_ogg_start_too_short_for_a_page_is_ogg_of_some_kind() {
+        let d = detect(b"OggS\x00\x02");
+        assert_eq!(d.container, Container::OggOther);
+    }
 }

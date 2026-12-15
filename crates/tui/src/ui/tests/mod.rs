@@ -13,6 +13,7 @@ mod help;
 mod incoming;
 mod list;
 mod meters;
+mod picker;
 mod song;
 
 pub(super) fn render(app: &mut App, width: u16, height: u16) -> String {
