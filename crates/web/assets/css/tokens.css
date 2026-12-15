@@ -55,7 +55,7 @@
   --sbw: 0px;
   --glass: 70%;
   --toast-gap: var(--sp-3);
-  --sheet-top: 14vh; --sheet-h: 80vh; --edge-vw: 86vw;
+  --sheet-top: 14vh; --sheet-h: 80vh; --speakers-h: 40vh; --edge-vw: 86vw;
   --player-mid-min: 260px; --player-mid-max: 380px;      /* the middle column of the player */
   --state-col: 64px; --meters-w: 360px; --next-label-w: 200px;
   --bar-h: var(--sp-2);      /* the bars of the buffer and the volume */

@@ -45,7 +45,12 @@
 @media (max-width: 1000px) {
   .deck_player { grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), 1.1fr) minmax(0, 1fr); gap: var(--sp-4); }
 }
+/* the handle of the speaker sheet: a phone swipes up instead, this is for a tap */
+.deck_player__grab { display: none; }
 @media (max-width: 760px) {
+  .deck_player { touch-action: none; }
+  .deck_player__grab { display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: var(--sp-8); height: var(--sp-4); padding: 0; z-index: 1; }
+  .deck_player__grab::before { content: ""; position: absolute; top: var(--sp-1); left: 50%; transform: translateX(-50%); width: var(--sp-8); height: var(--sp-1); border-radius: var(--radius-sm); background: var(--line); }
   /* phone: a card over the page; the list scrolls behind it and ends above it */
   /* docked; bottom padding clears the system bar */
   .deck_player {
@@ -54,7 +59,7 @@
     --cols: var(--ctl-lg) minmax(0, 1fr) var(--ctl) var(--ctl-lg) var(--ctl-lg);
     /* 16px everywhere; --slack is taken off the padding and gap because the playing row is taller than its buttons */
       grid-template-columns: var(--cols); gap: var(--sp-4) var(--sp-3); align-items: center;
-    margin: 0; padding: calc(var(--sp-4) - var(--slack)) var(--gutter) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+    margin: 0; padding: calc(var(--sp-4) - var(--slack)) var(--gutter) env(safe-area-inset-bottom, 0px);
     border: 0; border-top: var(--hairline) solid var(--line); border-radius: 0;
   }
   .deck_player__center { display: contents; }

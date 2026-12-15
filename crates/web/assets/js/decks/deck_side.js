@@ -16,6 +16,7 @@ function drawSpeakers() {
     byId("deck_side__speakers").replaceChildren(...speakerPicker(view.renderers));
     byId("deck_library__pick_list").replaceChildren(...sortedByName(view.renderers).map((r) => chip(r.name, false, () => loadSpeaker(r))));
     if (settingsFor !== null) drawSettings();
+    if (speakersOpen()) drawSpeakerList();
   }
   syncSpeakerSelection();
   // no speaker is in use: the page asks for one, as soon as there is one to pick

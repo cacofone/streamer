@@ -19,6 +19,8 @@ function wire() {
   byId("deck_filter_sheet__close").addEventListener("click", closeSheet);
   byId("frame_shell__filter_scrim").addEventListener("click", closeSheet);
   byId("frame_shell__settings_scrim").addEventListener("click", closeSettings);
+  byId("deck_player__grab").addEventListener("click", toggleSpeakers);
+  wireSpeakerSwipe();
   byId("deck_settings_sheet__close").addEventListener("click", closeSettings);
   byId("deck_filter_sheet__clear").addEventListener("click", clearFilters);
   byId("deck_library__view_grid").addEventListener("click", () => setLayout("grid"));
@@ -64,6 +66,7 @@ function onKey(event) {
   if (event.key === "Escape") {
     if (!byId("deck_settings_sheet").hidden) return closeSettings();
     if (!byId("deck_filter_sheet").hidden) return closeSheet();
+    if (speakersOpen()) return closeSpeakers();
     if (byId("deck_side").classList.contains("is_open")) return closeSide();
     if (byId("deck_head__search_input").value) {
       byId("deck_head__search_input").value = "";
