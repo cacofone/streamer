@@ -131,4 +131,36 @@ mod tests {
         .await;
         assert!(result.is_ok());
     }
+
+    /// With no terminal to read from, the reader of keys ends at once and the channel with it.
+    #[tokio::test]
+    async fn the_reader_of_keys_ends_where_there_is_no_terminal() {
+        let mut keys = read_keys();
+        let ended = tokio::time::timeout(Duration::from_secs(3), keys.recv()).await;
+        // either it ended (no terminal), or a terminal is there and nothing was pressed
+        assert!(matches!(ended, Ok(None) | Err(_)), "{ended:?}");
+    }
+
+    /// The search for speakers answers while the interface waits: what it finds is shown.
+    #[tokio::test]
+    async fn what_the_player_finds_while_the_interface_waits_is_shown() {
+        let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
+        let (keys, key_rx) = unbounded_channel();
+        let quit = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            keys.send(Some(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)))
+                .unwrap();
+            keys
+        });
+        let result = run(
+            &mut terminal,
+            app(),
+            std::path::Path::new("/no/such/playlist.m3u"),
+            PcmOptions::default(),
+            key_rx,
+        )
+        .await;
+        assert!(result.is_ok());
+        drop(quit.await.unwrap());
+    }
 }

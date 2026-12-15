@@ -145,48 +145,61 @@ impl AlsaVolume {
         &self,
         use_it: impl FnOnce(&alsa::mixer::Selem<'_>) -> Result<T, SinkError>,
     ) -> Result<T, SinkError> {
-        let card = format!("hw:{}", number_of(&self.usb_id)?);
-        let mixer = AlsaMixer::new(&card, false)
-            .map_err(|e| error(&format!("the mixer of {card} would not open"), e))?;
-        for name in CONTROLS {
-            if let Some(control) = mixer.find_selem(&SelemId::new(name, 0))
-                && control.has_playback_volume()
-            {
-                return use_it(&control);
-            }
-        }
-        Err(SinkError("the card has no volume control".into()))
+        control_of(&format!("hw:{}", number_of(&self.usb_id)?), use_it)
     }
+}
+
+/// Opens the mixer of `card` and hands the control that sets the volume of what is played to
+/// `use_it`.
+fn control_of<T>(
+    card: &str,
+    use_it: impl FnOnce(&alsa::mixer::Selem<'_>) -> Result<T, SinkError>,
+) -> Result<T, SinkError> {
+    let mixer = AlsaMixer::new(card, false)
+        .map_err(|e| error(&format!("the mixer of {card} would not open"), e))?;
+    for name in CONTROLS {
+        if let Some(control) = mixer.find_selem(&SelemId::new(name, 0))
+            && control.has_playback_volume()
+        {
+            return use_it(&control);
+        }
+    }
+    Err(SinkError("the card has no volume control".into()))
+}
+
+fn steps_of(control: &alsa::mixer::Selem<'_>) -> Result<u32, SinkError> {
+    let (low, high) = control.get_playback_volume_range();
+    Ok(u32::try_from(high - low + 1).unwrap_or(1))
+}
+
+fn step_of(control: &alsa::mixer::Selem<'_>) -> Result<u32, SinkError> {
+    let (low, _) = control.get_playback_volume_range();
+    let value = control
+        .get_playback_volume(SelemChannelId::FrontLeft)
+        .map_err(|e| error("the volume cannot be read", e))?;
+    Ok(u32::try_from(value - low).unwrap_or(0))
+}
+
+fn set_step(control: &alsa::mixer::Selem<'_>, step: u32) -> Result<(), SinkError> {
+    let (low, high) = control.get_playback_volume_range();
+    let value = (low + i64::from(step)).min(high);
+    control
+        .set_playback_volume_all(value)
+        .map_err(|e| error("the volume cannot be set", e))
 }
 
 impl Mixer for AlsaVolume {
     fn steps(&self) -> u32 {
         // a card without a control has one step: it plays at the level it has
-        self.with_control(|control| {
-            let (low, high) = control.get_playback_volume_range();
-            Ok(u32::try_from(high - low + 1).unwrap_or(1))
-        })
-        .unwrap_or(1)
+        self.with_control(steps_of).unwrap_or(1)
     }
 
     fn get(&self) -> Result<u32, SinkError> {
-        self.with_control(|control| {
-            let (low, _) = control.get_playback_volume_range();
-            let value = control
-                .get_playback_volume(SelemChannelId::FrontLeft)
-                .map_err(|e| error("the volume cannot be read", e))?;
-            Ok(u32::try_from(value - low).unwrap_or(0))
-        })
+        self.with_control(step_of)
     }
 
     fn set(&self, step: u32) -> Result<(), SinkError> {
-        self.with_control(|control| {
-            let (low, high) = control.get_playback_volume_range();
-            let value = (low + i64::from(step)).min(high);
-            control
-                .set_playback_volume_all(value)
-                .map_err(|e| error("the volume cannot be set", e))
-        })
+        self.with_control(|control| set_step(control, step))
     }
 }
 
@@ -264,5 +277,25 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.0.contains("would not open"), "{error}");
+    }
+
+    #[test]
+    fn a_mixer_that_would_not_open_is_told() {
+        let error = control_of("hw:99", |_| Ok(())).err().unwrap();
+        assert!(error.0.contains("would not open"), "{error}");
+    }
+
+    /// The default mixer of a computer with a sound server has a volume to read and to set; a
+    /// computer without one has nothing to try this on.
+    #[test]
+    fn the_volume_is_read_and_set_through_the_control_of_a_mixer() {
+        let Ok(steps) = control_of("default", steps_of) else {
+            eprintln!("skipped: no mixer with a volume");
+            return;
+        };
+        assert!(steps >= 1);
+        let before = control_of("default", step_of).unwrap();
+        control_of("default", |control| set_step(control, before)).unwrap();
+        assert_eq!(control_of("default", step_of).unwrap(), before);
     }
 }
