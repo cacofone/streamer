@@ -75,11 +75,6 @@ impl Player {
         self.hold.kept.clone()
     }
 
-    /// Whether the buffer is held for a speaker (paused, or being moved).
-    pub fn is_held(&self) -> bool {
-        self.hold.since.is_some()
-    }
-
     pub(super) fn clear_hold(&mut self) {
         self.hold.pause = None;
         self.hold.kept = None;
