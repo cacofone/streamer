@@ -224,4 +224,85 @@ mod tests {
             [Command::Check(vec![(2, station("Rock"))])]
         );
     }
+
+    #[test]
+    fn every_request_is_a_call_on_the_player() {
+        use streamer_core::formats::{Playback, Quality};
+        let mut player = Player::new(vec![station("Jazz")], None);
+        player
+            .renderers_mut()
+            .push(crate::view::tests::speaker("Kitchen", "u1"));
+        for request in [
+            Request::PauseOrResume,
+            Request::Stop,
+            Request::VolumeUp,
+            Request::VolumeDown,
+            Request::ToggleMute,
+            Request::CheckAll,
+            Request::SearchAgain,
+            Request::ListRenderers,
+            Request::ChooseRenderer(0),
+        ] {
+            // none of them panics, and each answers with what the player wants done
+            let _ = request.apply(&mut player);
+        }
+        assert!(
+            Request::SetPlayback(0, Playback::Direct)
+                .apply(&mut player)
+                .is_empty()
+        );
+        assert_eq!(player.speaker_settings(0).playback, Playback::Direct);
+        assert!(
+            Request::SetQuality(0, Some(0))
+                .apply(&mut player)
+                .is_empty()
+        );
+        assert!(matches!(
+            player.speaker_settings(0).quality,
+            Quality::Fixed(_)
+        ));
+        assert!(Request::SetQuality(0, None).apply(&mut player).is_empty());
+        assert_eq!(player.speaker_settings(0).quality, Quality::Auto);
+        // a step that is not on the ladder is Auto as well
+        assert!(
+            Request::SetQuality(0, Some(999))
+                .apply(&mut player)
+                .is_empty()
+        );
+        assert_eq!(player.speaker_settings(0).quality, Quality::Auto);
+        assert!(Request::ForgetFormat(0).apply(&mut player).is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_loop_publishes_what_the_page_shows_and_ends_with_the_page() {
+        let player = Player::new(vec![station("Jazz"), station("Rock")], None);
+        let effects = Effects::new(
+            &player,
+            std::path::PathBuf::from("/no/such/playlist.m3u"),
+            streamer_core::session::PcmOptions::default(),
+        );
+        let (requests, received) = mpsc::channel(4);
+        let (view_tx, mut view) = watch::channel(View::default());
+        let (stations_tx, _stations) = watch::channel(player.stations().to_vec());
+        let looping = tokio::spawn(run(
+            player,
+            effects,
+            received,
+            Published {
+                view: view_tx,
+                stations: stations_tx,
+            },
+            None,
+        ));
+        // asking to play with no speaker chosen is answered with a notice
+        requests.send(Request::Play(0)).await.unwrap();
+        view.changed().await.unwrap();
+        let shown = view.borrow_and_update().clone();
+        assert!(
+            shown.notice.is_some() || shown.search == "scanning",
+            "{shown:?}"
+        );
+        drop(requests);
+        looping.await.unwrap();
+    }
 }

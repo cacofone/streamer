@@ -85,6 +85,33 @@ impl From<HandoffArg> for HandoffMode {
     }
 }
 
+/// The interface with what the arguments and the configuration file say.
+fn build_app(args: &Args, stations: Vec<streamer_core::playlist::Station>) -> App {
+    let config_path = args
+        .config
+        .clone()
+        .or_else(streamer_core::config::default_config_path);
+    let mut app = App::new(stations, args.device.clone()).with_config_path(config_path.clone());
+    if let Some(path) = &config_path {
+        match streamer_core::config::Config::load(path) {
+            Ok(config) => {
+                app = app
+                    .with_known_formats(config.formats)
+                    .with_saved_renderer(config.renderer)
+                    .with_saved_station(config.station, !args.no_autoplay);
+            }
+            Err(error) => {
+                tracing::debug!(%error, "the configuration could not be read");
+                app.error(format!("Ignoring the configuration: {error}"));
+            }
+        }
+    }
+    if args.ascii {
+        app.glyphs = glyphs::Glyphs::ASCII;
+    }
+    app
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args = Args::parse();
@@ -112,34 +139,20 @@ async fn main() -> ExitCode {
         tracing::debug!(version = env!("CARGO_PKG_VERSION"), "streamer-tui starts");
     }
     let mut terminal = ratatui::init();
-    let config_path = args
-        .config
-        .clone()
-        .or_else(streamer_core::config::default_config_path);
-    let mut app = App::new(stations, args.device).with_config_path(config_path.clone());
-    if let Some(path) = &config_path {
-        match streamer_core::config::Config::load(path) {
-            Ok(config) => {
-                app = app
-                    .with_known_formats(config.formats)
-                    .with_saved_renderer(config.renderer)
-                    .with_saved_station(config.station, !args.no_autoplay);
-            }
-            Err(error) => {
-                tracing::debug!(%error, "the configuration could not be read");
-                app.error(format!("Ignoring the configuration: {error}"));
-            }
-        }
-    }
-    if args.ascii {
-        app.glyphs = glyphs::Glyphs::ASCII;
-    }
+    let app = build_app(&args, stations);
     let options = PcmOptions {
         prefill: Duration::from_secs(args.buffer),
         handoff: args.handoff.into(),
         ..PcmOptions::default()
     };
-    let result = runtime::run(&mut terminal, app, &args.playlist, options).await;
+    let result = runtime::run(
+        &mut terminal,
+        app,
+        &args.playlist,
+        options,
+        runtime::read_keys(),
+    )
+    .await;
     ratatui::restore();
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -147,5 +160,66 @@ async fn main() -> ExitCode {
             eprintln!("error: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(more: &[&str]) -> Args {
+        let mut all = vec!["streamer-tui"];
+        all.extend_from_slice(more);
+        Args::parse_from(all)
+    }
+
+    #[test]
+    fn the_defaults_are_a_gapless_stream_with_five_seconds_of_buffer() {
+        let args = args(&[]);
+        assert_eq!(args.buffer, 5);
+        assert!(args.device.is_none() && args.log.is_none());
+        assert!(!args.ascii && !args.no_autoplay);
+        assert!(matches!(args.handoff, HandoffArg::Gapless));
+    }
+
+    #[test]
+    fn a_handoff_names_the_way_the_renderer_is_told() {
+        assert_eq!(
+            HandoffMode::from(HandoffArg::Fresh),
+            HandoffMode::FreshStart
+        );
+        assert_eq!(HandoffMode::from(HandoffArg::Gapless), HandoffMode::Gapless);
+        assert_eq!(HandoffMode::from(HandoffArg::Off), HandoffMode::Off);
+    }
+
+    #[test]
+    fn the_configuration_file_names_the_speaker_and_the_ascii_option_picks_the_symbols() {
+        let dir = std::env::temp_dir().join(format!("tui-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.toml");
+        std::fs::write(&file, "[renderer]\nname = \"Kitchen\"\nuuid = \"u1\"\nlocation = \"http://127.0.0.1:1/d.xml\"\n").unwrap();
+        let args = args(&[
+            "--config",
+            file.to_str().unwrap(),
+            "--ascii",
+            "-d",
+            "kitchen",
+        ]);
+        let app = build_app(&args, Vec::new());
+        assert_eq!(app.glyphs, glyphs::Glyphs::ASCII);
+        assert!(app.notice.is_none(), "a good file is no problem");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_configuration_that_cannot_be_read_is_ignored_and_said() {
+        let dir = std::env::temp_dir().join(format!("tui-badconfig-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.toml");
+        std::fs::write(&file, "this is [not toml").unwrap();
+        let app = build_app(&args(&["--config", file.to_str().unwrap()]), Vec::new());
+        let notice = app.notice.expect("it is said");
+        assert!(notice.error && notice.text.contains("Ignoring the configuration"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

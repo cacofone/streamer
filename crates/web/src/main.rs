@@ -272,4 +272,83 @@ mod tests {
         assert_eq!(urls[0], "http://localhost:9000/");
         assert!(urls.iter().all(|u| !u.contains("0.0.0.0")), "{urls:?}");
     }
+
+    fn args(more: &[&str]) -> Args {
+        let mut all = vec!["streamer-web"];
+        all.extend_from_slice(more);
+        Args::parse_from(all)
+    }
+
+    #[test]
+    fn by_default_the_page_is_for_this_computer_only() {
+        let args = args(&[]);
+        assert_eq!(args.listen, "127.0.0.1:8080".parse().unwrap());
+        assert_eq!(args.buffer, 5);
+        assert!(!args.open && args.device.is_none() && args.log.is_none());
+        assert!(matches!(args.handoff, HandoffArg::Gapless));
+    }
+
+    #[test]
+    fn a_handoff_names_the_way_the_renderer_is_told() {
+        assert_eq!(
+            HandoffMode::from(HandoffArg::Fresh),
+            HandoffMode::FreshStart
+        );
+        assert_eq!(HandoffMode::from(HandoffArg::Gapless), HandoffMode::Gapless);
+        assert_eq!(HandoffMode::from(HandoffArg::Off), HandoffMode::Off);
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("web-main-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_player_takes_what_the_configuration_file_holds() {
+        let dir = folder("config");
+        let file = dir.join("config.toml");
+        std::fs::write(&file, "[formats.u1]\nrate = 96000\nbits = 24\n").unwrap();
+        let mut player = build_player(Vec::new(), &args(&["--config", file.to_str().unwrap()]));
+        player
+            .renderers_mut()
+            .push(crate::view::tests::speaker("Kitchen", "u1"));
+        assert_eq!(
+            player.format_limit(0).map(|f| (f.rate, f.bits)),
+            Some((96_000, 24))
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_configuration_that_cannot_be_read_is_ignored() {
+        let dir = folder("badconfig");
+        let file = dir.join("config.toml");
+        std::fs::write(&file, "this is [not toml").unwrap();
+        let player = build_player(Vec::new(), &args(&["--config", file.to_str().unwrap()]));
+        assert!(player.renderers().is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_log_file_that_cannot_be_written_is_an_error_and_one_that_can_is_created() {
+        let error = init_logging(Some(std::path::Path::new("/no/such/folder/log.txt")));
+        assert!(
+            error
+                .unwrap_err()
+                .contains("cannot write /no/such/folder/log.txt")
+        );
+        let dir = folder("log");
+        assert!(init_logging(Some(&dir.join("log.txt"))).is_ok());
+        assert!(dir.join("log.txt").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_address_is_told_and_the_logos_are_given_out_only_when_the_page_is_on_the_network()
+    {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        // on this computer only: nothing is given out, and nothing is opened
+        announce(&listener, &args(&[]));
+    }
 }

@@ -3,11 +3,12 @@
 
 use std::time::Duration;
 
-use ratatui::DefaultTerminal;
+use ratatui::Terminal;
+use ratatui::backend::Backend;
 use ratatui::crossterm::event::{self, Event, KeyEvent, KeyEventKind};
 use streamer_core::player::Effects;
 use streamer_core::session::PcmOptions;
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::app::App;
 use crate::ui;
@@ -17,13 +18,10 @@ const SPINNER_EVERY: Duration = Duration::from_millis(100);
 /// How often the screen is drawn again for a buffer meter and a song, when nothing else moves.
 const METERS_EVERY: Duration = Duration::from_millis(500);
 
-pub(crate) async fn run(
-    terminal: &mut DefaultTerminal,
-    mut app: App,
-    playlist: &std::path::Path,
-    options: PcmOptions,
-) -> std::io::Result<()> {
-    let (key_tx, mut key_rx) = unbounded_channel::<Option<KeyEvent>>();
+/// Keys of the terminal, as they are pressed. `None` is something that only needs the screen
+/// drawn again (a resize, a key released).
+pub(crate) fn read_keys() -> UnboundedReceiver<Option<KeyEvent>> {
+    let (key_tx, key_rx) = unbounded_channel::<Option<KeyEvent>>();
     // the terminal can only be read by blocking, so that is done on a thread of its own
     std::thread::spawn(move || {
         loop {
@@ -44,7 +42,17 @@ pub(crate) async fn run(
             }
         }
     });
+    key_rx
+}
 
+/// Runs the interface until the user quits or `key_rx` ends.
+pub(crate) async fn run<B: Backend>(
+    terminal: &mut Terminal<B>,
+    mut app: App,
+    playlist: &std::path::Path,
+    options: PcmOptions,
+    mut key_rx: UnboundedReceiver<Option<KeyEvent>>,
+) -> Result<(), B::Error> {
     let mut effects = Effects::new(&app.player, playlist.to_path_buf(), options);
     let mut spinner = tokio::time::interval(SPINNER_EVERY);
     spinner.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -76,5 +84,51 @@ pub(crate) async fn run(
             // a buffer meter and a song only change now and then: a few times a second is enough
             _ = meters.tick(), if app.player.buffer().is_some() => app.tick_spinner(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::backend::TestBackend;
+    use ratatui::crossterm::event::{KeyCode, KeyModifiers};
+
+    fn app() -> App {
+        App::new(Vec::new(), None)
+    }
+
+    #[tokio::test]
+    async fn the_interface_runs_until_the_user_quits() {
+        let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
+        let (keys, key_rx) = unbounded_channel();
+        // a redraw first, then the key that quits
+        keys.send(None).unwrap();
+        keys.send(Some(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)))
+            .unwrap();
+        let result = run(
+            &mut terminal,
+            app(),
+            std::path::Path::new("/no/such/playlist.m3u"),
+            PcmOptions::default(),
+            key_rx,
+        )
+        .await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_interface_ends_when_the_keys_end() {
+        let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
+        let (keys, key_rx) = unbounded_channel();
+        drop(keys);
+        let result = run(
+            &mut terminal,
+            app(),
+            std::path::Path::new("/no/such/playlist.m3u"),
+            PcmOptions::default(),
+            key_rx,
+        )
+        .await;
+        assert!(result.is_ok());
     }
 }

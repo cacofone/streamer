@@ -544,7 +544,7 @@ impl StationRow {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use streamer_core::player::Playing;
 
@@ -684,7 +684,7 @@ mod tests {
         assert_eq!(row.kbps, Some(5580));
     }
 
-    fn speaker(name: &str, uuid: &str) -> streamer_core::renderer::Renderer {
+    pub(crate) fn speaker(name: &str, uuid: &str) -> streamer_core::renderer::Renderer {
         let service = streamer_core::upnp::Service {
             service_type: "urn:schemas-upnp-org:service:AVTransport:1".to_string(),
             kind: streamer_core::upnp::ServiceKind::AVTransport,
