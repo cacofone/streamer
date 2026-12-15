@@ -1,6 +1,6 @@
 //! The pause that keeps the buffer (P2, P3, R13), the move of the stream to another speaker
 //! (B4, B4a, B4b, R12) and the limit of how long nothing is fed (`HOLD`). All of it is on only
-//! with [`Player::with_fifo_pause`]; the terminal interface keeps the UPnP pause.
+//! with [`Player::with_fifo_pause`]; the terminal interface keeps the plain UPnP pause.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -10,7 +10,7 @@ use crate::limits::Limits;
 use crate::stream::live::Live;
 use crate::upnp::TransportState;
 
-use super::{Command, Done, Event, Playback, Player, Playing};
+use super::{Command, Event, Playback, Player, Playing};
 
 /// Why the state is Paused (R13).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,9 +40,10 @@ pub enum Fault {
 
 impl Player {
     /// Turns on the pause that keeps the buffer, the move of the stream when another speaker is
-    /// loaded and the limits `limits`: pause feeds the speaker silence and no UPnP Pause is sent;
-    /// resume plays from the oldest block that is left; a speaker that stops being fed leaves the
-    /// state Paused with the buffer kept for `HOLD`.
+    /// loaded and the limits `limits`: pause is sent to the speaker at once while the station goes
+    /// on filling the buffer; resume gives the speaker the stream again, from the oldest block that
+    /// is left; a speaker that stops being fed leaves the state Paused with the buffer kept for
+    /// `HOLD`.
     pub fn with_fifo_pause(mut self, limits: Limits) -> Player {
         self.switches.fifo_pause = true;
         self.limits = limits;
@@ -104,9 +105,10 @@ impl Player {
             return None;
         }
         if let Some(session) = &self.stream.session {
+            // the speaker stops at once; the station goes on filling the buffer
             session.pause_feed();
             self.enter_pause(PauseReason::User);
-            return Some(vec![Command::Refresh]);
+            return Some(vec![Command::Pause]);
         }
         if self.stream.direct {
             // no buffer: pause is stop, and resume plays live
@@ -118,9 +120,9 @@ impl Player {
 
     /// The play button while paused (P3).
     pub(super) fn resume_paused(&mut self) -> Vec<Command> {
-        let Some(reason) = self.hold.pause.clone() else {
+        if self.hold.pause.is_none() {
             return Vec::new();
-        };
+        }
         // the station stopped sending while paused and what was kept is used up: a fresh start (P2a)
         if let Some(session) = &self.stream.session {
             let status = session.status();
@@ -134,18 +136,8 @@ impl Player {
                 return vec![self.start(station)];
             }
         }
-        if let Some(session) = &self.stream.session {
-            if reason == PauseReason::User && session.is_connected() {
-                // the speaker holds the connection: it is fed from the oldest block that is left
-                session.resume_feed();
-                self.clear_hold();
-                self.station_state = crate::config::SavedState::Playing;
-                if let Some(p) = self.playing.as_mut() {
-                    p.state = TransportState::Playing;
-                }
-                self.emit(Event::Done(Done::Resumed));
-                return vec![Command::Refresh];
-            }
+        if self.stream.session.is_some() {
+            // the speaker is stopped and given the stream again: it plays the buffer, oldest first
             self.playback = Playback::Resuming;
             return vec![Command::ResumeBuffered];
         }

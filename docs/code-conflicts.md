@@ -31,12 +31,12 @@ Status column: **open** (not done), **decision** (waits for an answer), **done**
 
 - One player loop publishes one view to every interface (M1, M3).
 - Relay and direct are a per-speaker setting; quality is saved per speaker; the speaker is saved by uuid and the station by address.
-- The relay sends one endless WAV with splices inside it, which is the base for the FIFO pause (pause feeds silence and keeps filling the buffer).
+- The relay sends one endless WAV with splices inside it, which is the base for the FIFO pause (pause stops the speaker and the buffer keeps filling).
 - `crates/testkit` has fake UPnP devices, fake HTTP servers and an SSDP fake: a base for the fixtures of the test cases.
 
 ## Decisions that the code cannot make alone
 
-1. **The FIFO pause** (1, 2). It needs the relay to feed silence while paused and to keep filling a buffer that drops its oldest block. The old note that a resume from the exact position makes a live radio rebuffer was about the speaker's own buffer after a UPnP Pause; the silence-feed design does not use UPnP Pause. It is the riskiest part to build.
+1. **The FIFO pause** (1, 2). It needs the relay to feed silence while paused and to keep filling a buffer that drops its oldest block. The old note that a resume from the exact position makes a live radio rebuffer was about the speaker's own buffer after a UPnP Pause; the buffer design resumes by giving the speaker the stream again, so nothing of the speaker's own buffer is resumed. It is the riskiest part to build.
 2. **The terminal interface (TUI)** shares the core. The scenarios cover only the web interface.
 
 ## What was changed
@@ -56,11 +56,11 @@ Verified with `cargo test --workspace` (739 passed, 0 failed at the first step),
 Verified again: `cargo test --workspace` 742 passed, 0 failed; clippy clean.
 
 - **FIFO pause and speaker move (items 1 and 2; P2, P2a partly, P3, R12, R13, B4, B4a, B4b, K1, K3, K4, E2, E3):** a new switch, `Player::with_fifo_pause(Limits)`, which `streamer-web` turns on; without it (the TUI) the UPnP pause stays. Limits are named in `crates/core/src/limits.rs` (`HOLD` 10 min, `BUFFER` 5 s, `SPEAKER_START` 10 s, and `GONE` 30 s for K1); `Limits` lets tests shorten them.
-  - Pause: no UPnP Pause. `Live::pause()` makes the relay feed the speaker silence on its open connection, and the station buffer (`BUFFER` long) drops its oldest block when full (`Fifo::set_dropping`). Resume with the connection still open only un-pauses: the speaker gets the oldest block that is left. If the speaker has no connection (K3, K4), `Command::ResumeBuffered` gives it the stream again and the relay keeps the buffer (`keep_buffer_for_next_connection`). A direct speaker: pause is Stop.
+  - Pause: a UPnP Pause goes to the speaker at once, so it stops within the time of one call and not after its lag (a pause that kept playing for 8 s was too late to take a phone call). `Live::pause()` makes the relay feed the connection silence, and the station buffer (`BUFFER` long) drops its oldest block when full (`Fifo::set_dropping`). Resume is always `Command::ResumeBuffered`: the speaker is stopped and given the stream again at the same address, and the relay keeps the buffer (`keep_buffer_for_next_connection`), so the speaker gets the oldest block that is left. A direct speaker: pause is Stop.
   - `HOLD`: `Player::tick` closes the session, drops the buffer, sends Stop and the state is Stopped (event `HoldExpired`).
   - R13: two reads in a row that say the speaker is stopped or plays another address give Paused with `PauseReason::StoppedOnSpeaker` / `SomethingElse`; no answer for `GONE` gives `Gone` and the speaker is no longer active (K1). The state and reason are in `Player::pause_reason()` and in the event `PausedBecause`.
   - Move: `choose_renderer` while playing sends `StopSpeaker(old)` and `MoveTo(station)`; the buffer (the same `Live`) is kept and fed to the new speaker from its oldest block once it sounds. While paused only the buffer changes owner (B4a); Play then runs `MoveTo`. A direct old speaker: fresh start; a direct new speaker: plays live. A failure (`Msg::MoveFailed`) leaves Paused with the buffer kept; a speaker fault empties the active speaker (E3), a refusal does not (E2). Stop during a move aborts it.
-  - Tests added: the FIFO example at the buffer and at the relay (first sound after a resume is block 3 of 3..7), no UPnP Pause on pause, `HOLD` expiry, the move stops the old speaker and keeps the buffer, B4b and loading the old speaker again, K3.
+  - Tests added: the FIFO example at the buffer and at the relay (first sound after a resume is block 3 of 3..7), the UPnP Pause on pause and the stop and restart at the same address on resume, `HOLD` expiry, the move stops the old speaker and keeps the buffer, B4b and loading the old speaker again, K3.
   - Left open: the buffer of a move keeps the format it was decoded to, so a new speaker that cannot take that format is an E2 refusal (the best format is not lowered); E3 does not mark the speaker *Not found* or start a search (item 12); `Reconnecting` pause (P2a) and its "Station stopped sending" text are not built; the pause reaches the listener only after what the speaker has buffered itself has played; the page needs state words and texts for `PausedBecause`, `HoldExpired`, `DirectPaused`, `MoveFailed` and a Paused state with no active speaker.
 
 Still open: items 7 (partly: `HOLD`, `BUFFER`, `SPEAKER_START`, `GONE` are named), 10, 12 and the open part of 3 and 5 in the tables above.

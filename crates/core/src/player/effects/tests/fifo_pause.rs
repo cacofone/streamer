@@ -101,7 +101,7 @@ fn did(actions: &Actions, name: &str) -> usize {
 }
 
 #[tokio::test]
-async fn pausing_sends_no_upnp_pause_and_keeps_the_buffer() {
+async fn pause_stops_the_speaker_at_once_and_play_gives_it_the_buffer_at_the_same_address() {
     let (renderer, actions) = fake_renderer("http://127.0.0.1:1/stream.wav").await;
     let mut rig = Rig::new(vec![renderer]).await;
     rig.player.choose_renderer(0);
@@ -113,11 +113,21 @@ async fn pausing_sends_no_upnp_pause_and_keeps_the_buffer() {
     assert!(!rig.player.is_playing(), "the state is Paused");
     assert!(rig.player.session().unwrap().buffer().is_paused());
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(
-        did(&actions, "Pause"),
-        0,
-        "no UPnP Pause: {:?}",
-        actions.lock().unwrap()
+    assert_eq!(did(&actions, "Pause"), 1, "{:?}", actions.lock().unwrap());
+    let (stops, starts) = (did(&actions, "Stop"), did(&actions, "SetAVTransportURI"));
+
+    let commands = rig.player.pause_or_resume();
+    assert_eq!(commands, [Command::ResumeBuffered]);
+    rig.settle(commands, |p| p.session().is_some() && p.is_playing())
+        .await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(did(&actions, "Stop") > stops && did(&actions, "SetAVTransportURI") > starts);
+    assert!(!rig.player.session().unwrap().buffer().is_paused());
+    let log = actions.lock().unwrap();
+    let uris: Vec<_> = log.iter().filter(|a| a.starts_with("uri=")).collect();
+    assert!(
+        uris.len() >= 2 && uris.iter().all(|u| **u == *uris[0]),
+        "{uris:?}"
     );
 }
 

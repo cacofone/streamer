@@ -318,11 +318,15 @@ impl Player {
     }
 
     fn on_done(&mut self, done: Done) -> Vec<Command> {
-        if matches!(self.playback, Playback::Resuming) {
+        // only the answer to the resume ends it: the answer to an earlier pause may come after it
+        if done == Done::Resumed && matches!(self.playback, Playback::Resuming) {
             self.playback = Playback::Idle;
-            if done == Done::Resumed && self.switches.fifo_pause {
+            if self.switches.fifo_pause {
                 self.clear_hold();
                 self.station_state = SavedState::Playing;
+                if let Some(p) = self.playing.as_mut() {
+                    p.state = TransportState::Playing;
+                }
             }
         }
         self.emit(Event::Done(done));

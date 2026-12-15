@@ -343,7 +343,7 @@ The test can switch any speaker off and on, delay its answers, stop it from its 
 - State *Paused*; Play/Pause shows Play; Stop is enabled.
 - `ST-A` keeps its bars and shows its play button again; the buffer bar stays full.
 - The station connection stays open and the buffer keeps filling (block numbers go on rising).
-- The `SP-1` log shows silence going on and no pause command; `SP-1` is not stopped.
+- The `SP-1` log shows one pause command at once; `SP-1` is not stopped.
 
 ### TC-P2-2. The buffer is a FIFO
 **Given** `ST-A` playing, `BUFFER` of 5 s; the last block sent to `SP-1` is 5 when the user pauses. **When** 2 s pass. **Then** the buffer holds blocks 3 to 7 (blocks 1 and 2 are gone); no block is sent to `SP-1` meanwhile.

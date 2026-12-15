@@ -168,9 +168,8 @@ impl PcmSession {
         (tracker.lag_or_default(), tracker.samples())
     }
 
-    /// Pauses: the speaker is sent silence on the connection it has, and the station goes on
-    /// filling the buffer, which drops its oldest block when it is full. Nothing is sent to the
-    /// speaker's transport.
+    /// Pauses the feed: the station goes on filling the buffer, which drops its oldest block when
+    /// it is full, and the connection is fed silence. The speaker's transport is told separately.
     pub fn pause_feed(&self) {
         self.relay.current().pause();
     }
@@ -180,25 +179,16 @@ impl PcmSession {
         self.relay.current()
     }
 
-    /// Whether the speaker holds the connection of the stream.
-    pub fn is_connected(&self) -> bool {
-        self.relay.is_connected()
-    }
-
-    /// Feeds the speaker from the oldest block that is left, on the connection it has.
-    pub fn resume_feed(&self) {
-        self.relay.current().resume();
-    }
-
-    /// Resumes on a speaker that has no connection any more (it was stopped, or something else
-    /// played): it is given the stream again, and the buffer is not dropped.
+    /// Resumes after a pause, or on a speaker that has no connection any more (it was stopped, or
+    /// something else played): it is stopped and given the stream again at the same address, and
+    /// the buffer is not dropped.
     pub async fn resume_buffered(&self) -> Result<(), ControlError> {
         let live = self.relay.current();
         live.release();
         self.relay.keep_buffer_for_next_connection();
         let _ = self.transport.stop().await;
         self.relay.cancel_handoff();
-        let started = self.start_again().await;
+        let started = self.start_again(self.relay.url()).await;
         if started.is_ok() {
             live.resume();
         }
@@ -211,18 +201,17 @@ impl PcmSession {
         // the renderer may already be stopped
         let _ = self.transport.stop().await;
         self.relay.cancel_handoff();
-        self.start_again().await
+        self.start_again(&self.relay.fresh_url()).await
     }
 
-    /// Gives the renderer the stream again under a fresh address, with what it was told last.
-    async fn start_again(&self) -> Result<(), ControlError> {
+    /// Gives the renderer the stream again at `url`, with what it was told last.
+    async fn start_again(&self, url: &str) -> Result<(), ControlError> {
         let named = lock(&self.told.named).clone();
         let song = lock(&self.told.song).clone();
         let meta = named.meta(song.as_ref());
         let meter = Some(self.relay.meter());
-        let url = self.relay.fresh_url();
         self.transport
-            .start_stream(&url, &meta, meter, Budget::start())
+            .start_stream(url, &meta, meter, Budget::start())
             .await
     }
 }

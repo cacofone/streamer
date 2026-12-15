@@ -232,7 +232,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 - When the speaker sounds: *Playing*, bars, spinner gone, the button shows Pause, volume enabled.
 
 ### P2. Pause
-- The server stops sending the stream to the speaker (the speaker is sent silence, not told to pause) but **keeps receiving the station into the buffer**. The buffer is a fixed-length FIFO of `BUFFER` seconds: every second a new block comes in and, when it is full, the oldest block is pushed out.
+- The speaker is told to pause at once, so it falls silent without playing out its own buffer. The server **keeps receiving the station into the buffer**. The buffer is a fixed-length FIFO of `BUFFER` seconds: every second a new block comes in and, when it is full, the oldest block is pushed out.
 - Example, with a buffer of 5 one-second blocks: at the pause it holds 5 4 3 2 1 (1 is the oldest). Two seconds later it holds 7 6 5 4 3: blocks 1 and 2 are gone.
 - Player: *Paused*, the button shows Play. The current station keeps its mark, bars still, and shows its play button again (A6). The buffer bar stays full.
 - After `HOLD` paused, the station connection closes and the buffer is dropped: *Stopped*, with the reason (*Stopped: no speaker played for 10 minutes*). Station and speaker stay; Play is a fresh start (P1).
@@ -242,7 +242,7 @@ Opening or reloading an interface is not a start: it shows the server's state as
 - The buffer stops filling and keeps what it has. Player stays *Paused* and says *Station stopped sending*. Resume plays what is left, then reconnects (P8). If the buffer is empty, resume is a fresh start (P1).
 
 ### P3. Resume
-- The speaker is sent the buffer from its **oldest remaining block**: 3, 4, 5 ... in the example. That is not where it was paused: the audio that fell out of the buffer in the meantime is skipped, and the sound continues from the FIFO.
+- The speaker is stopped and given the stream again at the same address, and is sent the buffer from its **oldest remaining block**: 3, 4, 5 ... in the example. That is not where it was paused: the audio that fell out of the buffer in the meantime is skipped, and the sound continues from the FIFO.
 - A pause lasts at most `HOLD` (P2). The audio that fell out of the FIFO is skipped: a short pause loses its own length (2 s paused, 2 s skipped). After a longer pause the whole buffer is new: in the example, 100 s later it holds 105 104 103 102 101 and resume plays 101, that is the live edge minus the buffer length. The listener is never more than `BUFFER` behind live.
 - No rebuffering: the buffer is full when it resumes (except after P2a). Player: *Playing* at once.
 - The buffer is the same one that feeds the speaker; there is no separate pause buffer.
