@@ -445,8 +445,9 @@ async fn play(
         let budget = Budget::start();
         match start_station(renderer, station, options, caps, None, events, budget).await {
             Ok(msg) => return msg,
-            Err(error) if done < tries => {
-                tracing::debug!(attempt = done, %error, "player: the start failed, trying again");
+            // a station that is down is not tried again: waiting for the speaker would not help
+            Err(error) if done < tries && start_fault(&error) != StartFault::Station => {
+                tracing::info!(attempt = done, %error, "player: the start failed, waiting for the speaker and trying again");
                 tell_retry(events, station);
                 wait_until_ready(renderer, AUTOSTART_WAKE).await;
                 done += 1;
@@ -610,7 +611,8 @@ async fn execute(
         tracing::debug!(command = %what.chars().take(40).collect::<String>(), "player: command");
     }
     match command {
-        Command::Play(station) => play(&renderer, &station, &options, caps, events, 1).await,
+        // a speaker that was asleep answers late: one more start, after it is awake
+        Command::Play(station) => play(&renderer, &station, &options, caps, events, 2).await,
         Command::Switch(station) => {
             switch(&renderer, &station, &options, caps, control.session, events).await
         }
