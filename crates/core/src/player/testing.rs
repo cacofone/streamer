@@ -47,6 +47,9 @@ impl Player {
     pub fn last_scan_mut(&mut self) -> &mut Instant {
         &mut self.refresh.last_scan
     }
+    pub fn pause_reason_mut(&mut self) -> &mut Option<PauseReason> {
+        &mut self.hold.pause
+    }
     /// A station was just asked for.
     pub fn set_starting(&mut self, name: &str) {
         self.playback = Playback::Starting {

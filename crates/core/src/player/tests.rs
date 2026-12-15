@@ -901,3 +901,64 @@ fn pausing_when_nothing_plays_does_nothing_and_neither_does_resuming() {
     assert!(player.pause_feeding().is_none());
     assert!(player.resume_paused().is_empty());
 }
+
+/// Jazz plays through a buffer of ours that has never been given audio: the station is silent.
+async fn playing_silent() -> Player {
+    use crate::stream::live::{Live, LiveConfig};
+    use crate::stream::pcm::OutputFormat;
+    use std::time::Duration;
+    let mut player = playing_direct();
+    player.stream.direct = false;
+    let live = Live::detached(LiveConfig::new(
+        OutputFormat::HI_RES,
+        Duration::from_millis(100),
+    ));
+    player.stream.session = Some(Arc::new(
+        crate::session::PcmSession::detached(Arc::new(live)).await,
+    ));
+    // a station that sends nothing for this long has failed
+    player.limits.reconnect = Duration::ZERO;
+    player
+}
+
+#[tokio::test]
+async fn a_station_that_stops_sending_has_failed_and_is_marked_down() {
+    let mut player = playing_silent().await;
+    player.tick_station_silent();
+    assert!(player.stream.session.is_none());
+    assert!(
+        player
+            .down_urls()
+            .contains(&"http://example.org/Jazz".to_string())
+    );
+    assert!(player.last_started_url().is_none());
+    assert!(player.take_events().iter().any(|event| matches!(
+        event,
+        Event::StationFailed { station, .. } if station == "Jazz"
+    )));
+    assert!(matches!(
+        player.playing().map(|p| &p.state),
+        Some(TransportState::Stopped)
+    ));
+}
+
+#[tokio::test]
+async fn a_station_that_is_waited_for_in_a_pause_is_not_failed_yet() {
+    let mut player = playing_silent().await;
+    player.pause_feeding();
+    player.tick_station_silent();
+    assert!(player.stream.session.is_some());
+}
+
+#[tokio::test]
+async fn resuming_a_pause_whose_station_went_silent_starts_it_afresh() {
+    let mut player = playing_silent().await;
+    player.pause_feeding();
+    let commands = player.resume_paused();
+    assert!(
+        matches!(commands.as_slice(), [Command::Play(_) | Command::Switch(_)]),
+        "{commands:?}"
+    );
+    assert!(player.pause_reason().is_none());
+    assert!(player.stream.session.is_none());
+}

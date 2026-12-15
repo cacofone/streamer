@@ -748,4 +748,165 @@ pub(crate) mod tests {
             Some("The speaker failed: timeout")
         );
     }
+
+    fn playing(state: TransportState) -> Option<Playing> {
+        Some(Playing {
+            state,
+            ..Playing::default()
+        })
+    }
+
+    #[test]
+    fn the_search_is_told_in_a_word_and_the_name_it_connects_to() {
+        let mut player = Player::new(Vec::new(), None);
+        for (search, word, to) in [
+            (
+                Search::Connecting("Kitchen".to_string()),
+                "connecting",
+                Some("Kitchen"),
+            ),
+            (Search::Scanning, "scanning", None),
+            (Search::Merging, "merging", None),
+            (Search::Idle, "idle", None),
+        ] {
+            *player.search_mut() = search;
+            let view = View::of(&player, &Extras::default());
+            assert_eq!(view.search, word);
+            assert_eq!(view.connecting_to.as_deref(), to);
+        }
+    }
+
+    #[test]
+    fn a_transport_state_has_the_word_the_page_styles() {
+        for (state, word) in [
+            (TransportState::Playing, "playing"),
+            (TransportState::Paused, "paused"),
+            (TransportState::PausedRecording, "paused"),
+            (TransportState::Stopped, "stopped"),
+            (TransportState::Transitioning, "loading"),
+            (TransportState::NoMediaPresent, "idle"),
+        ] {
+            assert_eq!(state_word(&state), word);
+        }
+    }
+
+    #[test]
+    fn the_signal_path_is_told_with_what_was_converted() {
+        let kinds = [
+            (SignalPath::Direct, "direct", None),
+            (SignalPath::BitPerfect, "bit-perfect", None),
+            (
+                SignalPath::Converted {
+                    rate: true,
+                    depth: true,
+                },
+                "converted",
+                Some("rate and depth"),
+            ),
+            (
+                SignalPath::Converted {
+                    rate: true,
+                    depth: false,
+                },
+                "converted",
+                Some("rate"),
+            ),
+            (
+                SignalPath::Converted {
+                    rate: false,
+                    depth: true,
+                },
+                "converted",
+                Some("depth"),
+            ),
+        ];
+        for (path, kind, detail) in kinds {
+            let shown = path_of(path);
+            assert_eq!((shown.kind, shown.detail), (kind, detail));
+        }
+    }
+
+    #[test]
+    fn a_station_that_resumes_or_a_speaker_that_loads_is_told_so() {
+        let mut player = Player::new(vec![station("Jazz")], None);
+        *player.playing_mut() = playing(TransportState::Paused);
+        player.set_resuming();
+        assert_eq!(View::of(&player, &Extras::default()).now.phase, "resuming");
+        player.clear_playback();
+        *player.playing_mut() = playing(TransportState::Transitioning);
+        assert_eq!(View::of(&player, &Extras::default()).now.phase, "loading");
+    }
+
+    #[test]
+    fn the_speaker_that_plays_something_else_is_named_with_what_it_plays() {
+        let mut player = Player::new(vec![station("Jazz")], None);
+        *player.playing_mut() = Some(Playing {
+            state: TransportState::Playing,
+            title: Some("A podcast".to_string()),
+            uri: Some("http://elsewhere.example/p.mp3".to_string()),
+            ..Playing::default()
+        });
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(
+            view.now.paused_because.as_deref(),
+            Some("The speaker plays something else: A podcast")
+        );
+    }
+
+    #[test]
+    fn a_pause_with_no_speaker_still_shows_the_station_that_is_kept() {
+        let mut jazz = station("Jazz");
+        jazz.container = Some("Ogg FLAC".to_string());
+        let mut player = Player::new(vec![jazz.clone()], None);
+        *player.last_started_mut() = Some(jazz.url.clone());
+        *player.pause_reason_mut() = Some(PauseReason::Gone("Kitchen".to_string()));
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(view.now.phase, "state");
+        assert_eq!(view.now.state.as_deref(), Some("paused"));
+        assert_eq!(view.now.pause_action, "resume");
+        assert_eq!(view.now.title.as_deref(), Some("Jazz"));
+        assert_eq!(view.now.container.as_deref(), Some("Ogg FLAC"));
+        assert_eq!(view.now.paused_because.as_deref(), Some("Kitchen is gone"));
+    }
+
+    #[test]
+    fn the_song_and_the_next_station_are_shown() {
+        let mut player = Player::new(vec![station("Jazz"), station("Rock")], None);
+        *player.playing_mut() = Some(Playing {
+            state: TransportState::Playing,
+            station_url: Some(station("Jazz").url),
+            ..Playing::default()
+        });
+        *player.track_mut() = Some(streamer_core::stream::TrackInfo {
+            artist: Some("Miles".to_string()),
+            title: Some("So What".to_string()),
+            ..Default::default()
+        });
+        player.set_incoming(streamer_core::player::Incoming {
+            name: "Rock".to_string(),
+            live: None,
+            buffer: None,
+        });
+        player.set_handover_in(std::time::Duration::from_millis(1500));
+        let view = View::of(&player, &Extras::default());
+        assert_eq!(
+            view.now.track.map(|t| t.headline),
+            Some(Some("Miles – So What".to_string()))
+        );
+        let next = view.now.next.unwrap();
+        assert_eq!(
+            (next.name.as_str(), next.buffer, next.plays_in),
+            ("Rock", 0, Some(2))
+        );
+    }
+
+    #[test]
+    fn a_station_that_the_playlist_gave_no_status_shows_its_container_or_nothing() {
+        let mut jazz = station("Jazz");
+        assert_eq!(StationRow::of(0, &jazz).container, "");
+        jazz.container = Some("MP3".to_string());
+        assert_eq!(StationRow::of(0, &jazz).container, "MP3");
+        jazz.status = Some("dead (404)".to_string());
+        assert_eq!(StationRow::of(0, &jazz).container, "dead");
+    }
 }

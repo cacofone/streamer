@@ -305,4 +305,80 @@ mod tests {
         drop(requests);
         looping.await.unwrap();
     }
+
+    /// Runs the loop over `player` until `done` holds of what the page shows.
+    async fn loop_until(
+        player: Player,
+        playlist: Option<std::path::PathBuf>,
+        requests: Vec<Request>,
+        done: impl Fn(&View, &[streamer_core::playlist::Station]) -> bool,
+    ) -> (View, Vec<streamer_core::playlist::Station>) {
+        let effects = Effects::new(
+            &player,
+            playlist.clone().unwrap_or_default(),
+            streamer_core::session::PcmOptions::default(),
+        );
+        let (tx, received) = mpsc::channel(8);
+        let (view_tx, view) = watch::channel(View::default());
+        let (stations_tx, stations) = watch::channel(player.stations().to_vec());
+        let looping = tokio::spawn(run(
+            player,
+            effects,
+            received,
+            Published {
+                view: view_tx,
+                stations: stations_tx,
+            },
+            playlist,
+        ));
+        for request in requests {
+            tx.send(request).await.unwrap();
+        }
+        for _ in 0..100 {
+            let (shown, listed) = (view.borrow().clone(), stations.borrow().clone());
+            if done(&shown, &listed) {
+                looping.abort();
+                return (shown, listed);
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the page never showed it: {:?}", view.borrow());
+    }
+
+    #[tokio::test]
+    async fn a_playlist_that_changes_on_disk_replaces_the_stations_and_names_the_ones_that_went() {
+        let dir = std::env::temp_dir().join(format!("web-engine-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("stations.m3u");
+        let mut player = Player::new(vec![station("Old")], None);
+        *player.search_mut() = streamer_core::player::Search::Idle;
+        let writing = file.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            std::fs::write(writing, "#EXTM3U\n#EXTINF:-1,New\nhttp://example.org/new\n").unwrap();
+        });
+        let (shown, listed) = loop_until(player, Some(file), Vec::new(), |view, stations| {
+            view.removed.is_some() && stations.len() == 1 && stations[0].name == "New"
+        })
+        .await;
+        assert_eq!(
+            shown.removed.unwrap().urls,
+            ["http://example.org/Old".to_string()]
+        );
+        assert_eq!(listed[0].url, "http://example.org/new");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_check_publishes_the_stations_again() {
+        let mut player = Player::new(vec![station("Jazz")], None);
+        *player.search_mut() = streamer_core::player::Search::Idle;
+        // nothing listens here: the check ends at once, and says what it found
+        player.stations_mut()[0].url = "http://127.0.0.1:1/live".into();
+        let (shown, _) = loop_until(player, None, vec![Request::Check(0)], |view, _| {
+            view.stations_rev > 0
+        })
+        .await;
+        assert!(shown.stations_rev > 0);
+    }
 }
