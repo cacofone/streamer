@@ -229,3 +229,72 @@ fn table<O: Write>(checked: &[Checked], out: &mut O) -> Result<(), CliError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod table_tests {
+    use super::*;
+    use streamer_core::check::Checked;
+    use streamer_core::playlist::Station;
+    use streamer_core::stream::probe::{Container, StreamInfo};
+    use streamer_core::stream::{StreamError, TrackInfo};
+
+    fn info(container: Container, track: Option<TrackInfo>) -> StreamInfo {
+        StreamInfo {
+            url: "http://example.org/x".to_string(),
+            container,
+            content_type: None,
+            sample_rate: Some(48_000),
+            channels: Some(2),
+            bits_per_sample: Some(16),
+            bitrate_kbps: Some(900),
+            track,
+        }
+    }
+
+    fn checked(station: Station, result: Result<StreamInfo, StreamError>) -> Checked {
+        Checked {
+            number: 1,
+            station,
+            result,
+        }
+    }
+
+    #[test]
+    fn the_songs_column_says_yes_with_a_short_example_no_or_nothing() {
+        let song = TrackInfo {
+            artist: Some("A".repeat(40)),
+            title: Some("Song".to_string()),
+            ..TrackInfo::default()
+        };
+        let yes = songs_text(&info(Container::OggFlac, Some(song)));
+        assert!(yes.starts_with("yes (A"), "{yes}");
+        assert_eq!(yes.chars().count(), "yes ()".len() + 32);
+        assert_eq!(songs_text(&info(Container::OggFlac, None)), "no");
+        assert_eq!(songs_text(&info(Container::OggOpus, None)), "-");
+    }
+
+    #[test]
+    fn a_stream_that_differs_from_the_playlist_is_told_in_the_table() {
+        let station = Station {
+            name: "Jazz".to_string(),
+            url: "http://example.org/x".to_string(),
+            description: Some("24-bit/192 kHz | ~5580 kbps".to_string()),
+            ..Station::default()
+        };
+        let mut out = Vec::new();
+        table(
+            &[
+                checked(station.clone(), Ok(info(Container::OggFlac, None))),
+                checked(station, Err(StreamError::Timeout)),
+            ],
+            &mut out,
+        )
+        .unwrap();
+        let shown = String::from_utf8(out).unwrap();
+        assert!(
+            shown.contains("differs (playlist: 24-bit/192 kHz)"),
+            "{shown}"
+        );
+        assert!(shown.contains("timed out"), "{shown}");
+    }
+}

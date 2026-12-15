@@ -418,4 +418,23 @@ mod tests {
         });
         assert!(result.is_err());
     }
+
+    /// Two songs sent one after the other on one connection (a chained Ogg stream): the second
+    /// is read from its own start, and no audio of either is lost.
+    #[test]
+    fn a_chained_stream_goes_on_with_the_next_song() {
+        let chained = [OGG_FLAC, OGG_FLAC].concat();
+        let mut decoder =
+            PcmDecoder::new(std::io::Cursor::new(chained), None, Some("oga"), |_| 48_000).unwrap();
+        let mut frames = 0;
+        while let Some(block) = decoder.next_block().unwrap() {
+            frames += block.samples.len();
+        }
+        let (one, _, _) = decode_all(48_000);
+        assert!(
+            frames as f64 > one.len() as f64 * 1.8,
+            "{frames} of {}",
+            one.len()
+        );
+    }
 }

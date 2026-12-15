@@ -81,3 +81,17 @@ pub(super) fn faded(color: Color, strength: f32) -> Color {
     let mix = |c: f32| (c * strength.clamp(0.0, 1.0)).round() as u8;
     Color::Rgb(mix(r), mix(g), mix(b))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_colour_fades_towards_black_and_full_strength_leaves_it_alone() {
+        assert_eq!(faded(Color::Red, 1.0), Color::Red);
+        assert_eq!(faded(Color::Red, 0.5), Color::Rgb(103, 25, 25));
+        assert_eq!(faded(Color::Green, 0.0), Color::Rgb(0, 0, 0));
+        // more than full or less than none is held to the ends
+        assert_eq!(faded(Color::Green, -1.0), Color::Rgb(0, 0, 0));
+    }
+}

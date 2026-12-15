@@ -168,3 +168,78 @@ async fn run_play(station: Station) -> Msg {
     )
     .await
 }
+
+/// A speaker that is at volume 30, not muted, and plays Jazz from the playlist.
+#[derive(Debug)]
+struct Obliging;
+
+impl LocalControl for Obliging {
+    fn action<'a>(&'a self, name: &'a str, _arguments: &'a str) -> LocalAnswer<'a> {
+        Box::pin(async move {
+            let inner = match name {
+                "GetVolume" => "<CurrentVolume>30</CurrentVolume>",
+                "GetMute" => "<CurrentMute>0</CurrentMute>",
+                "GetTransportInfo" => "<CurrentTransportState>PLAYING</CurrentTransportState>",
+                "GetPositionInfo" => {
+                    "<TrackURI>http://example.org/Jazz</TrackURI><RelTime>0:00:10</RelTime>"
+                }
+                _ => "",
+            };
+            Ok(format!(
+                "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:R xmlns:u=\"x\">{inner}</u:R></s:Body></s:Envelope>"
+            )
+            .into_bytes())
+        })
+    }
+}
+
+fn obliging() -> Renderer {
+    let handler: Arc<dyn LocalControl> = Arc::new(Obliging);
+    Renderer {
+        transport: AvTransport::local(Arc::clone(&handler)),
+        volume: Some(RenderingControl::local(handler)),
+        ..refusing(false)
+    }
+}
+
+#[tokio::test]
+async fn a_speaker_that_takes_the_volume_and_the_mute_says_what_it_is_now() {
+    assert!(matches!(
+        run(Command::Volume(5), obliging()).await,
+        Msg::Done(Done::Volume(_))
+    ));
+    assert!(matches!(
+        run(Command::Mute(true), obliging()).await,
+        Msg::Done(Done::Muted(true))
+    ));
+}
+
+#[tokio::test]
+async fn the_state_of_a_speaker_is_read_with_its_volume_and_the_station_it_plays() {
+    let jazz = Station {
+        name: "Jazz".to_string(),
+        url: "http://example.org/Jazz".to_string(),
+        ..Station::default()
+    };
+    let msg = execute(
+        Command::Refresh,
+        obliging(),
+        &[jazz],
+        Control { session: None },
+        PcmOptions::default(),
+    )
+    .await;
+    let Msg::Status {
+        result: Ok(playing),
+        ..
+    } = msg
+    else {
+        panic!("a state was expected, not {msg:?}");
+    };
+    assert!(playing.state.is_playing());
+    assert_eq!(playing.volume, Some(30));
+    assert_eq!(
+        playing.station_url.as_deref(),
+        Some("http://example.org/Jazz")
+    );
+}

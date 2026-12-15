@@ -962,3 +962,98 @@ async fn resuming_a_pause_whose_station_went_silent_starts_it_afresh() {
     assert!(player.pause_reason().is_none());
     assert!(player.stream.session.is_none());
 }
+
+#[test]
+fn a_configuration_that_cannot_be_written_is_told_for_the_renderer_and_for_the_station() {
+    let dir = std::env::temp_dir().join(format!("player-save-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // a file where a folder should be: nothing can be written below it
+    let blocker = dir.join("blocker");
+    std::fs::write(&blocker, "x").unwrap();
+    let mut player = playing_direct().with_config_path(Some(blocker.join("config.toml")));
+    player.station_state = crate::config::SavedState::Playing;
+    player.save_config();
+    let events = player.take_events();
+    let told = |target| {
+        events
+            .iter()
+            .any(|event| matches!(event, Event::SaveFailed { what, .. } if *what == target))
+    };
+    assert!(told(SaveTarget::Renderer), "{events:?}");
+    assert!(told(SaveTarget::Station), "{events:?}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_station_that_does_not_fill_is_marked_down_and_one_that_the_speaker_refused_is_not() {
+    let mut player = playing_direct();
+    let _ = player.on_msg(Msg::SwitchFailed {
+        station: "Jazz".to_string(),
+        failure: SwitchFailure::Renderer("no".to_string()),
+    });
+    assert!(player.down_urls().is_empty());
+    let _ = player.on_msg(Msg::SwitchFailed {
+        station: "Jazz".to_string(),
+        failure: SwitchFailure::Station("no data".to_string()),
+    });
+    assert_eq!(player.down_urls(), ["http://example.org/Jazz".to_string()]);
+}
+
+#[test]
+fn a_lower_quality_and_a_search_that_failed_or_found_nothing_are_told() {
+    let mut player = Player::new(vec![station("Jazz")], None);
+    let _ = player.on_msg(Msg::LowerQuality {
+        station: "Jazz".to_string(),
+    });
+    let _ = player.on_msg(Msg::Scanned(Err("no network".to_string())));
+    let _ = player.on_msg(Msg::Scanned(Ok(Vec::new())));
+    let events = player.take_events();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::LowerQuality { .. }))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::SearchFailed(t) if t == "no network"))
+    );
+    assert!(events.iter().any(|e| matches!(e, Event::NoRenderers)));
+    assert!(matches!(player.search(), Search::Idle));
+}
+
+#[test]
+fn a_stop_while_the_stream_is_held_keeps_what_was_started_last() {
+    let mut player = playing_direct();
+    *player.playback_mut() = Playback::Held("http://example.org/Jazz".to_string());
+    *player.last_started_mut() = None;
+    let commands = player.on_msg(Msg::Stopped);
+    assert_eq!(commands, [Command::Refresh]);
+    assert_eq!(player.last_started_url(), Some("http://example.org/Jazz"));
+}
+
+#[tokio::test]
+async fn the_meters_read_the_buffer_of_the_station_that_loads_and_of_the_one_behind() {
+    use crate::stream::live::{Live, LiveConfig};
+    use crate::stream::pcm::OutputFormat;
+    let live = || {
+        Arc::new(Live::detached(LiveConfig::new(
+            OutputFormat::HI_RES,
+            std::time::Duration::from_millis(100),
+        )))
+    };
+    let mut player = Player::new(vec![station("Jazz")], None);
+    player.playback = Playback::Starting {
+        name: "Jazz".to_string(),
+        loading: Some(live()),
+    };
+    player.sync_meters();
+    assert!(player.buffer().is_some());
+    player.set_incoming(Incoming {
+        name: "Rock".to_string(),
+        live: Some(live()),
+        buffer: None,
+    });
+    player.sync_meters();
+    assert!(player.incoming().is_some_and(|i| i.buffer.is_some()));
+}

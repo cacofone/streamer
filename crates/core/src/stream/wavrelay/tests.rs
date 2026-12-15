@@ -685,3 +685,37 @@ async fn a_paused_stream_feeds_silence_and_resumes_from_the_oldest_block_that_is
         "the oldest block that is left comes first"
     );
 }
+
+async fn raw(relay: &PcmRelay, request: &[u8]) -> Vec<u8> {
+    let address = relay.url().trim_start_matches("http://");
+    let address = address.split('/').next().unwrap();
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    socket.write_all(request).await.unwrap();
+    let mut answer = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(3), socket.read_to_end(&mut answer)).await;
+    answer
+}
+
+#[tokio::test]
+async fn a_method_that_is_not_get_or_head_is_not_allowed() {
+    let relay = relay(live(), options()).await;
+    let answer = raw(&relay, b"POST /stream.wav HTTP/1.1\r\nHost: x\r\n\r\n").await;
+    assert!(String::from_utf8_lossy(&answer).starts_with("HTTP/1.0 405"));
+}
+
+#[tokio::test]
+async fn a_request_that_never_ends_is_dropped_without_an_answer() {
+    let relay = relay(live(), options()).await;
+    let answer = raw(&relay, &vec![b'x'; 64 * 1024]).await;
+    assert!(answer.is_empty());
+}
+
+#[tokio::test]
+async fn the_relay_can_listen_on_an_ipv6_address() {
+    let first = live();
+    let relay = PcmRelay::start_on("::1".parse().unwrap(), Arc::new(first), options()).await;
+    // a computer without IPv6 on its loopback cannot try this
+    if let Ok(relay) = relay {
+        assert!(relay.url().starts_with("http://[::1]:"), "{}", relay.url());
+    }
+}

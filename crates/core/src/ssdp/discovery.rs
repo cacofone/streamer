@@ -600,4 +600,68 @@ mod tests {
             Err(SsdpError::InvalidConfig(_))
         ));
     }
+
+    /// A manager that searches on the loopback address, which no network lists as an interface.
+    async fn manager_on_loopback(listening: bool) -> Manager {
+        let config = DiscoveryConfig::default();
+        let (input, _kept) = mpsc::channel(8);
+        let mut manager = Manager {
+            cache: DeviceCache::new(config.max_devices, false),
+            requests: build_requests(&config.targets, config.mx_secs).unwrap(),
+            interval: None,
+            tuning: Tuning::default(),
+            queue: Arc::new(EventQueue::new(8)),
+            input,
+            interfaces: HashMap::new(),
+            listener: None,
+            config,
+        };
+        let loopback: Ipv4Addr = "127.0.0.1".parse().unwrap();
+        manager.add_interface(loopback).unwrap();
+        if listening {
+            let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+            let receive = spawn_receiver(socket.clone(), manager.input.clone());
+            manager.listener = Some(ListenerState {
+                socket,
+                joined: HashSet::from([loopback]),
+                _receive: receive,
+            });
+        }
+        manager
+    }
+
+    #[tokio::test]
+    async fn an_interface_that_is_no_longer_listed_is_given_up_with_its_group() {
+        let mut manager = manager_on_loopback(true).await;
+        let loopback: Ipv4Addr = "127.0.0.1".parse().unwrap();
+        manager.rescan();
+        assert!(!manager.interfaces.contains_key(&loopback));
+        assert!(
+            !manager
+                .listener
+                .as_ref()
+                .unwrap()
+                .joined
+                .contains(&loopback)
+        );
+    }
+
+    #[tokio::test]
+    async fn an_interface_that_is_gone_is_removed_once_and_without_a_listener() {
+        let mut manager = manager_on_loopback(false).await;
+        let loopback: Ipv4Addr = "127.0.0.1".parse().unwrap();
+        manager.remove_interface(loopback);
+        manager.remove_interface(loopback);
+        assert!(manager.interfaces.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_listener_is_opened_on_the_interfaces_in_use() {
+        let mut manager = manager_on_loopback(false).await;
+        manager.open_listener();
+        // port 1900 may be taken by another program: then discovery goes on with searches only
+        if let Some(listener) = &manager.listener {
+            assert!(listener.joined.len() <= 1);
+        }
+    }
 }
