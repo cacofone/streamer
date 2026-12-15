@@ -68,8 +68,7 @@ impl Player {
     /// records what is found in the playlist.
     pub fn check(&mut self, indices: &[usize]) -> Vec<Command> {
         if self.checking.is_some() {
-            self.emit(Event::CheckRunning);
-            return Vec::new();
+            return self.say(Event::CheckRunning);
         }
         let stations: Vec<(usize, Station)> = indices
             .iter()

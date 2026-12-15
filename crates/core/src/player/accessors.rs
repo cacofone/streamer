@@ -90,4 +90,10 @@ impl Player {
     pub(crate) fn emit(&mut self, event: Event) {
         self.events.push(event);
     }
+
+    /// Tells the front end, and asks for nothing more.
+    pub(super) fn say(&mut self, event: Event) -> Vec<Command> {
+        self.emit(event);
+        Vec::new()
+    }
 }

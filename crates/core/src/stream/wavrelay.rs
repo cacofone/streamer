@@ -402,11 +402,6 @@ impl PcmRelay {
         Meter(Arc::clone(&self.shared))
     }
 
-    /// How many times a renderer has connected.
-    pub(crate) fn connections(&self) -> u64 {
-        self.meter().connections()
-    }
-
     /// Whether a renderer holds a connection now.
     pub(crate) fn is_connected(&self) -> bool {
         self.meter().is_connected()

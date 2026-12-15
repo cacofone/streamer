@@ -14,7 +14,6 @@ pub(super) const LABEL_WIDTH: usize = 9;
 /// The column grid of the screen (0 is the left border): labels, titles and numbers start at
 /// `LABEL_COLUMN`, values at `VALUE_COLUMN`.
 pub(super) const LABEL_COLUMN: usize = 1 + HEADER_PADDING as usize;
-
 pub(super) const VALUE_COLUMN: usize = LABEL_COLUMN + LABEL_WIDTH;
 
 /// The title of a box: two border characters in front, so that the text starts at the label
@@ -54,16 +53,13 @@ pub(super) fn header_height(app: &App, screen_width: u16) -> u16 {
 pub(super) fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'static>> {
     // The block always has the same three lines: what is going on, and the Quality and the Stream
     // with their labels. What is known about them is filled in; the rest stays empty.
-    let (first, quality, container, stream) = state_parts(app);
+    let (first, (quality, container, stream)) = state_parts(app);
     let mut lines = vec![Line::from(first)];
     lines.push(quality_line(app, quality, container, with_output));
     lines.extend(stream_lines(stream, width));
     lines.push(track_line(app));
     lines
 }
-
-const DIM: Style = Style::new().fg(Color::DarkGray);
-const YELLOW: Style = Style::new().fg(Color::Yellow);
 
 fn label(name: &str) -> Span<'static> {
     Span::styled(format!("{name:<LABEL_WIDTH$}"), DIM)
@@ -73,8 +69,7 @@ fn margin() -> Span<'static> {
     Span::raw(" ".repeat(usize::from(HEADER_PADDING)))
 }
 
-/// The state word of the first line with the spinner in the middle one of the three columns:
-/// blank, spinner, blank.
+/// The state word with the spinner in the middle one of the three columns before it.
 fn spinning(app: &App, word: &str) -> Vec<Span<'static>> {
     let frames = app.glyphs.spinner;
     vec![
@@ -85,24 +80,16 @@ fn spinning(app: &App, word: &str) -> Vec<Span<'static>> {
     ]
 }
 
+/// What is known of the quality, the container and the stream address.
+type Details = (Option<String>, Option<String>, Option<String>);
+
 /// The first line, and what is known about the quality, the container and the stream.
-#[allow(clippy::type_complexity)]
-fn state_parts(
-    app: &App,
-) -> (
-    Vec<Span<'static>>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-) {
+fn state_parts(app: &App) -> (Vec<Span<'static>>, Details) {
     if let Some(name) = app.player.starting_name() {
         // a station was just asked for: the old state is not shown, but what the playlist says
         // about this station is
         let mut line = spinning(app, "Loading");
-        line.push(Span::styled(
-            name.to_string(),
-            Style::new().add_modifier(Modifier::BOLD),
-        ));
+        line.push(Span::styled(name.to_string(), BOLD));
         let station = app.player.stations().iter().find(|s| s.name == name);
         let quality = station
             .map(|s| s.quality().to_string())
@@ -112,9 +99,7 @@ fn state_parts(
         // and then the other is only a distraction. The stream shows when the renderer has it.
         return (
             line,
-            quality,
-            station.and_then(|s| s.container.clone()),
-            None,
+            (quality, station.and_then(|s| s.container.clone()), None),
         );
     }
     let Some(p) = &app.player.playing() else {
@@ -123,7 +108,7 @@ fn state_parts(
         } else {
             "Press d to choose a renderer."
         };
-        return (vec![margin(), Span::raw(text)], None, None, None);
+        return (vec![margin(), Span::raw(text)], (None, None, None));
     };
     // the state is a coloured word, with no symbol
     let state = state_word(&p.state).unwrap_or(p.state.as_str());
@@ -148,12 +133,12 @@ fn state_parts(
     };
     if let Some(title) = &p.title {
         // the name of the stream that is playing is green too
-        let title_style = if p.state.is_playing() {
-            Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)
+        let style = if p.state.is_playing() {
+            GREEN_BOLD
         } else {
-            Style::new().add_modifier(Modifier::BOLD)
+            BOLD
         };
-        line.push(Span::styled(title.clone(), title_style));
+        line.push(Span::styled(title.clone(), style));
     }
     if let Some(position) = &p.position {
         let time = match &p.duration {
@@ -169,12 +154,8 @@ fn state_parts(
     } else {
         p.uri.clone()
     };
-    (
-        line,
-        p.quality.as_ref().map(|q| q.to_string()),
-        p.container.clone(),
-        stream,
-    )
+    let quality = p.quality.as_ref().map(|q| q.to_string());
+    (line, (quality, p.container.clone(), stream))
 }
 
 /// Quality: the format, what the stream is, and whether it goes through this computer.
@@ -186,14 +167,9 @@ fn quality_line(
 ) -> Line<'static> {
     let mut spans = vec![margin(), label("Quality")];
     // what the station is, then what is sent: both start with the name of the format
-    let has_container = container.is_some();
-    if let Some(container) = container {
-        spans.push(Span::styled(container, DIM));
-    }
-    if let Some(quality) = quality {
-        let gap = if has_container { " " } else { "" };
-        spans.push(Span::raw(format!("{gap}{quality}")));
-    }
+    let gap = if container.is_some() { " " } else { "" };
+    spans.extend(container.map(|container| Span::styled(container, DIM)));
+    spans.extend(quality.map(|quality| Span::raw(format!("{gap}{quality}"))));
     if let Some(session) = &app.player.session()
         && app.player.starting_name().is_none()
         && with_output
@@ -246,22 +222,18 @@ fn track_line(app: &App) -> Line<'static> {
         .current_track()
         .filter(|_| app.player.starting_name().is_none());
     if let Some(track) = track {
-        if let Some(headline) = track.headline() {
-            spans.push(Span::styled(
-                headline,
-                Style::new().add_modifier(Modifier::BOLD),
-            ));
-        }
-        if let Some(details) = track.details() {
-            spans.push(Span::styled(format!("  {details}"), DIM));
-        }
+        spans.extend(
+            track
+                .headline()
+                .map(|headline| Span::styled(headline, BOLD)),
+        );
+        spans.extend(track.details().map(|d| Span::styled(format!("  {d}"), DIM)));
     }
     Line::from(spans)
 }
 
 /// The rows of the top block that hold the Quality and the Stream lines.
 pub(super) const QUALITY_ROW: usize = 1;
-
 pub(super) const STREAM_ROW: usize = 2;
 
 /// `line` cut to `max` columns, ending in `…` when something was cut; the styles stay.
@@ -298,18 +270,14 @@ pub(super) fn next_meter(
     app: &App,
     incoming: &streamer_core::player::Incoming,
 ) -> (Line<'static>, usize) {
-    let dim = Style::new().fg(Color::DarkGray);
     let name = truncate(&incoming.name, NEXT_NAME_WIDTH);
     let label_width = 1 + 4 + 1 + name.chars().count() + 1;
     let tail_width = METER_CELLS + METER_VALUE_WIDTH + 2;
     let mut spans = vec![
         Span::raw(" "),
-        Span::styled("Next", dim),
+        Span::styled("Next", DIM),
         Span::raw(" "),
-        Span::styled(
-            name,
-            Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
-        ),
+        Span::styled(name, GREEN_BOLD),
         Span::raw(" "),
     ];
     match app.player.plays_in() {

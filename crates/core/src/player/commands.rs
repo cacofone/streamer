@@ -34,16 +34,14 @@ impl Player {
                 && let Some(live) = &incoming.live
             {
                 live.release();
-                self.emit(Event::GoingOverNow {
+                return self.say(Event::GoingOverNow {
                     station: station.name,
                 });
-                return Vec::new();
             }
-            self.emit(Event::Already {
+            return self.say(Event::Already {
                 station: station.name,
                 state,
             });
-            return Vec::new();
         }
         if self.switches.one_change_at_a_time {
             // one change at a time: while a station starts or a switch is under way, no other
@@ -53,8 +51,7 @@ impl Player {
             }
         } else if self.plays_in().is_some() {
             // the stream has gone over already: the old station is only played out
-            self.emit(Event::HandoverUnderway);
-            return Vec::new();
+            return self.say(Event::HandoverUnderway);
         }
         vec![self.start(station)]
     }
@@ -113,8 +110,7 @@ impl Player {
             Playback::Switching(_) if self.switches.one_change_at_a_time => return Vec::new(),
             Playback::Resuming => {
                 // a second resume would start the stream again while it is starting again
-                self.emit(Event::AlreadyResuming);
-                return Vec::new();
+                return self.say(Event::AlreadyResuming);
             }
             _ => {}
         }

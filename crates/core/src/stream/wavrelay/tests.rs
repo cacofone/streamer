@@ -108,7 +108,7 @@ async fn a_renderer_gets_a_wav_header_without_a_length_and_then_the_audio() {
     assert!(!head.to_lowercase().contains("content-length"));
     let audio = read_bytes(&mut socket, 960).await;
     assert!(audio.iter().all(|b| *b == 1));
-    assert_eq!(relay.connections(), 1);
+    assert_eq!(relay.meter().connections(), 1);
 }
 
 fn tagged(tag: u8, title: &str) -> Chunk {
@@ -253,7 +253,7 @@ async fn a_hand_off_to_another_station_ends_the_connection_and_the_next_one_goes
     read_head(&mut new).await;
     let audio = read_bytes(&mut new, 1920).await;
     assert!(audio.iter().all(|b| *b == 2), "{audio:?}");
-    assert_eq!(relay.connections(), 2);
+    assert_eq!(relay.meter().connections(), 2);
     assert!(relay.meter().continued());
     assert!(!relay.handoff_pending());
     // the song of the old station does not follow the stream into the new one
@@ -402,7 +402,7 @@ async fn a_splice_goes_over_to_the_new_station_on_the_same_connection() {
     let first_new = data.iter().position(|b| *b == 2).unwrap();
     assert_eq!(first_new % 960, 0, "at a block boundary");
     assert!(data[first_new..].iter().all(|b| *b == 2));
-    assert_eq!(relay.connections(), 1, "the connection was kept");
+    assert_eq!(relay.meter().connections(), 1, "the connection was kept");
 }
 
 #[tokio::test]
@@ -444,7 +444,7 @@ async fn a_new_connection_starts_from_what_is_live_not_from_what_waited() {
     });
     let audio = read_bytes(&mut socket, 960).await;
     assert!(audio.iter().all(|b| *b == 9), "{audio:?}");
-    assert_eq!(relay.connections(), 2);
+    assert_eq!(relay.meter().connections(), 2);
 }
 
 #[tokio::test]
@@ -543,7 +543,7 @@ async fn a_stream_served_at_once_is_silent_until_the_station_has_filled_and_then
         }
     }
     assert!(heard, "the station was never sent");
-    assert_eq!(relay.connections(), 1, "one connection all the way");
+    assert_eq!(relay.meter().connections(), 1, "one connection all the way");
 }
 
 // A pipe in memory carries the same stream as a socket does, with no HTTP head before it.
@@ -573,7 +573,7 @@ async fn a_pipe_gets_the_wav_header_and_then_the_audio_with_nothing_before_them(
     let mut audio = vec![0u8; 960];
     pipe.read_exact(&mut audio).await.unwrap();
     assert!(audio.iter().all(|b| *b == 1));
-    assert_eq!(relay.connections(), 1);
+    assert_eq!(relay.meter().connections(), 1);
     assert!(relay.is_connected());
 }
 
@@ -597,7 +597,7 @@ async fn a_pipe_is_served_again_under_a_new_address_and_the_old_connection_is_no
     // the next start is a new connection, under an address with a query
     let mut two = hub.connect(&format!("{STREAM_PATH}?start=2")).unwrap();
     read_wav_header(&mut two).await;
-    assert_eq!(relay.connections(), 2);
+    assert_eq!(relay.meter().connections(), 2);
 }
 
 #[tokio::test]
@@ -622,7 +622,7 @@ async fn a_pipe_goes_over_to_a_new_station_on_the_same_connection() {
         }
     }
     assert!(seen_two);
-    assert_eq!(relay.connections(), 1);
+    assert_eq!(relay.meter().connections(), 1);
 }
 
 #[tokio::test]

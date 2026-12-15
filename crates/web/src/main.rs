@@ -127,17 +127,16 @@ fn open_browser(url: &str) {
 
 /// Sets up the log: to the file that was asked for, or warnings to the terminal.
 fn init_logging(file: Option<&std::path::Path>) -> Result<(), String> {
+    let log = tracing_subscriber::fmt();
     let _ = match file {
-        Some(path) => {
-            let file = std::fs::File::create(path)
-                .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
-            tracing_subscriber::fmt()
-                .with_max_level(tracing::Level::DEBUG)
-                .with_writer(std::sync::Mutex::new(file))
-                .with_ansi(false)
-                .try_init()
-        }
-        None => tracing_subscriber::fmt()
+        Some(path) => log
+            .with_max_level(tracing::Level::DEBUG)
+            .with_writer(std::sync::Mutex::new(std::fs::File::create(path).map_err(
+                |error| format!("cannot write {}: {error}", path.display()),
+            )?))
+            .with_ansi(false)
+            .try_init(),
+        None => log
             .with_max_level(tracing::Level::WARN)
             .with_writer(std::io::stderr)
             .try_init(),
@@ -177,18 +176,14 @@ fn announce(listener: &tokio::net::TcpListener, args: &Args) {
     if !address.ip().is_loopback() {
         streamer_core::logos::serve(address.port(), args.logos.clone());
     }
-    for url in page_urls(address) {
+    let urls = page_urls(address);
+    for url in &urls {
         println!("Cacofone Streamer is at {url}");
     }
     println!("(Ctrl-C to quit)");
-    if args.open {
-        // the page of this computer: 0.0.0.0 is not an address to open
-        let host = if address.ip().is_unspecified() {
-            "localhost".to_string()
-        } else {
-            address.ip().to_string()
-        };
-        open_browser(&format!("http://{host}:{}/", address.port()));
+    // the first address is the one of this computer: 0.0.0.0 is not an address to open
+    if let (true, Some(url)) = (args.open, urls.first()) {
+        open_browser(url);
     }
 }
 

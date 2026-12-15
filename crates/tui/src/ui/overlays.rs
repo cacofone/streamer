@@ -8,10 +8,7 @@ pub(super) fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
             "{}Checking streams: {done}/{total} done (about 7 seconds each)...",
             " ".repeat(LABEL_COLUMN)
         );
-        frame.render_widget(
-            Paragraph::new(text).style(Style::new().fg(Color::Yellow)),
-            area,
-        );
+        frame.render_widget(Paragraph::new(text).style(YELLOW), area);
         return;
     }
     if let Some(notice) = &app.notice {
@@ -32,15 +29,14 @@ pub(super) fn draw_notice(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 pub(super) fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
-    let dim = Style::new().fg(Color::DarkGray);
     // (key, action): the key in the normal colour, what it does dimmed
     let mut spans = vec![Span::raw(" ".repeat(LABEL_COLUMN))];
     for (i, (key, action)) in key_hints(app).into_iter().enumerate() {
         if i > 0 {
-            spans.push(Span::styled("  ", dim));
+            spans.push(Span::styled("  ", DIM));
         }
         spans.push(Span::raw(key));
-        spans.push(Span::styled(format!(" :{action}"), dim));
+        spans.push(Span::styled(format!(" :{action}"), DIM));
     }
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
@@ -58,7 +54,6 @@ pub(super) const HELP_WIDTH: u16 = 80;
 pub(super) fn draw_help_box(frame: &mut Frame, app: &App) {
     let screen = frame.area();
     let groups: Vec<HelpGroup> = help_groups(app.glyphs.arrows);
-    let dim = Style::new().fg(Color::DarkGray);
     let key_cell = |key: &str| Span::raw(format!("{key:<LABEL_WIDTH$}"));
     let side_by_side = screen.width >= HELP_WIDTH;
 
@@ -71,16 +66,13 @@ pub(super) fn draw_help_box(frame: &mut Frame, app: &App) {
         let cell = |group: Option<&HelpGroup>, row: usize, column: usize| -> Vec<Span> {
             let room = HELP_COLUMNS[column];
             let (key, text, style) = match group {
-                None => ("", "", dim),
+                None => ("", "", DIM),
                 Some((heading, _)) if row == 0 => {
-                    return vec![Span::styled(
-                        format!("{heading:<room$}"),
-                        Style::new().add_modifier(Modifier::BOLD),
-                    )];
+                    return vec![Span::styled(format!("{heading:<room$}"), BOLD)];
                 }
                 Some((_, keys)) => match keys.get(row - 1) {
-                    Some((key, text)) => (*key, *text, dim),
-                    None => ("", "", dim),
+                    Some((key, text)) => (*key, *text, DIM),
+                    None => ("", "", DIM),
                 },
             };
             vec![
@@ -100,10 +92,10 @@ pub(super) fn draw_help_box(frame: &mut Frame, app: &App) {
         let mut spans = vec![key_cell(quit_key)];
         spans.push(Span::styled(
             format!("{quit:<width$}", width = HELP_COLUMNS[0] - LABEL_WIDTH),
-            dim,
+            DIM,
         ));
         spans.push(key_cell(close_key));
-        spans.push(Span::styled(close, dim));
+        spans.push(Span::styled(close, DIM));
         last = vec![Line::from(spans)];
         width = HELP_WIDTH;
     } else {
@@ -111,21 +103,18 @@ pub(super) fn draw_help_box(frame: &mut Frame, app: &App) {
             if n > 0 {
                 body.push(Line::default());
             }
-            body.push(Line::styled(
-                heading.to_string(),
-                Style::new().add_modifier(Modifier::BOLD),
-            ));
+            body.push(Line::styled(heading.to_string(), BOLD));
             for (key, text) in keys {
                 body.push(Line::from(vec![
                     key_cell(key),
-                    Span::styled(text.to_string(), dim),
+                    Span::styled(text.to_string(), DIM),
                 ]));
             }
         }
         body.push(Line::default());
         last = footer_rows()
             .into_iter()
-            .map(|(key, text)| Line::from(vec![key_cell(key), Span::styled(text, dim)]))
+            .map(|(key, text)| Line::from(vec![key_cell(key), Span::styled(text, DIM)]))
             .collect();
         let widest = body.iter().chain(&last).map(Line::width).max().unwrap_or(0);
         // two borders, the margin on the left (as in the top block) and a little on the right

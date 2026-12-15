@@ -250,12 +250,11 @@ impl Player {
             Fault::Stream => PauseReason::Refused(error.clone()),
         };
         self.enter_pause(reason);
-        self.emit(Event::MoveFailed {
+        self.say(Event::MoveFailed {
             speaker,
             fault,
             error,
-        });
-        Vec::new()
+        })
     }
 
     /// The speaker stopped being fed for a reason of its own (R13, K3, K4): read from what it
@@ -387,11 +386,10 @@ impl Player {
             self.playback = Playback::Idle;
         }
         if !self.switches.failure_lines {
-            self.emit(Event::Failed(super::Failure::Failed {
+            return self.say(Event::Failed(super::Failure::Failed {
                 action: super::Action::Play,
                 error,
             }));
-            return Vec::new();
         }
         let url = self
             .stations

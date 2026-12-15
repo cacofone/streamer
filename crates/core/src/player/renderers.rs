@@ -11,12 +11,11 @@ impl Player {
     /// search runs meanwhile, which adds to the list. Says so when there are none to choose from.
     pub fn list_renderers(&mut self) -> Vec<Command> {
         if self.renderers.is_empty() {
-            self.emit(if self.search == Search::Idle {
+            return self.say(if self.search == Search::Idle {
                 Event::NoRenderers
             } else {
                 Event::StillSearching
             });
-            return Vec::new();
         }
         self.search_in_background(true)
     }
@@ -71,8 +70,7 @@ impl Player {
                 Search::Connecting(name) => Event::StillLookingFor { name: name.clone() },
                 _ => Event::StillSearching,
             };
-            self.emit(event);
-            return Vec::new();
+            return self.say(event);
         }
         commands(self)
     }

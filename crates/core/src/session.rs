@@ -104,19 +104,17 @@ fn open_live(
     max_format: OutputFormat,
     format: OutputFormat,
 ) -> Arc<Live> {
-    if let Some(live) = existing {
-        // whatever it holds is played, and the buffer waits for the first audio if empty
-        live.release();
-        return Arc::clone(live);
-    }
-    Arc::new(Live::start(
-        &station.url,
-        options.live_config(if options.handoff == HandoffMode::Off {
+    let Some(live) = existing else {
+        let format = if options.handoff == HandoffMode::Off {
             max_format
         } else {
             format
-        }),
-    ))
+        };
+        return Arc::new(Live::start(&station.url, options.live_config(format)));
+    };
+    // whatever it holds is played, and the buffer waits for the first audio if empty
+    live.release();
+    Arc::clone(live)
 }
 
 impl PcmOptions {
@@ -698,11 +696,6 @@ impl PcmSession {
         self.relay.format()
     }
 
-    /// The buffer of the station that is sent now.
-    pub fn live(&self) -> Arc<Live> {
-        self.relay.current()
-    }
-
     /// How the buffer of the station that is sent now is doing: the audio that waits here to be
     /// sent, and the audio the renderer holds of it that it has not played yet. Both are
     /// cushion against the station stalling, and the renderer takes audio as soon as it comes,
@@ -726,16 +719,6 @@ impl PcmSession {
             .saturating_sub(lag)
             .max(*lock(&self.told.started_at));
         self.relay.track_at(heard)
-    }
-
-    /// How much audio has been sent on the renderer's connection, silence included.
-    pub fn sent(&self) -> Duration {
-        self.relay.sent()
-    }
-
-    /// How many times the renderer has connected.
-    pub fn connections(&self) -> u64 {
-        self.relay.connections()
     }
 
     /// Whether the renderer is told the station and each song as the next stream. It stops
@@ -919,17 +902,7 @@ impl PcmSession {
         self.relay.keep_buffer_for_next_connection();
         let _ = self.transport.stop().await;
         self.relay.cancel_handoff();
-        let named = lock(&self.told.named).clone();
-        let song = lock(&self.told.song).clone();
-        let started = self
-            .transport
-            .start_stream(
-                &self.relay.fresh_url(),
-                &named.meta(song.as_ref()),
-                Some(self.relay.meter()),
-                Budget::start(),
-            )
-            .await;
+        let started = self.start_again().await;
         if started.is_ok() {
             live.resume();
         }
@@ -942,15 +915,18 @@ impl PcmSession {
         // the renderer may already be stopped
         let _ = self.transport.stop().await;
         self.relay.cancel_handoff();
+        self.start_again().await
+    }
+
+    /// Gives the renderer the stream again under a fresh address, with what it was told last.
+    async fn start_again(&self) -> Result<(), ControlError> {
         let named = lock(&self.told.named).clone();
         let song = lock(&self.told.song).clone();
+        let meta = named.meta(song.as_ref());
+        let meter = Some(self.relay.meter());
+        let url = self.relay.fresh_url();
         self.transport
-            .start_stream(
-                &self.relay.fresh_url(),
-                &named.meta(song.as_ref()),
-                Some(self.relay.meter()),
-                Budget::start(),
-            )
+            .start_stream(&url, &meta, meter, Budget::start())
             .await
     }
 }

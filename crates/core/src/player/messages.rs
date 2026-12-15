@@ -250,8 +250,7 @@ impl Player {
             } => self.on_checked(&updates, ok, failed, detail, saved),
             Msg::CheckFailed(error) => {
                 self.checking = None;
-                self.emit(Event::CheckFailed(error));
-                Vec::new()
+                self.say(Event::CheckFailed(error))
             }
             Msg::Playing {
                 station,
@@ -285,14 +284,8 @@ impl Player {
                 self.on_switched(station, station_url, heard_at)
             }
             Msg::Stopped => self.on_stopped(),
-            Msg::Retrying { station } => {
-                self.emit(Event::Retrying { station });
-                Vec::new()
-            }
-            Msg::LowerQuality { station } => {
-                self.emit(Event::LowerQuality { station });
-                Vec::new()
-            }
+            Msg::Retrying { station } => self.say(Event::Retrying { station }),
+            Msg::LowerQuality { station } => self.say(Event::LowerQuality { station }),
             Msg::SwitchFailed { station, failure } => self.on_switch_failed(station, failure),
             Msg::MoveFailed { fault, error } => self.on_move_failed(fault, error),
             Msg::Done(done) => self.on_done(done),
@@ -321,8 +314,7 @@ impl Player {
         {
             self.marks.down.insert(url);
         }
-        self.emit(Event::SwitchFailed { station, failure });
-        Vec::new()
+        self.say(Event::SwitchFailed { station, failure })
     }
 
     fn on_done(&mut self, done: Done) -> Vec<Command> {
@@ -359,11 +351,9 @@ impl Player {
         {
             let speaker = renderer.name.clone();
             self.marks.volume_locked.insert(renderer.uuid.clone());
-            self.emit(Event::VolumeLocked { speaker });
-            return Vec::new();
+            return self.say(Event::VolumeLocked { speaker });
         }
-        self.emit(Event::Failed(failure));
-        Vec::new()
+        self.say(Event::Failed(failure))
     }
 
     /// The renderers that a search found, or why it found none.
@@ -406,8 +396,7 @@ impl Player {
                     self.active = self.choose_without_asking();
                 }
                 if self.renderers.is_empty() {
-                    self.emit(Event::NoRenderers);
-                    return Vec::new();
+                    return self.say(Event::NoRenderers);
                 }
                 match self.active {
                     Some(_) => return vec![Command::Refresh],
@@ -494,8 +483,7 @@ impl Player {
             Err(error) if self.pending_load.is_some() => self.on_load_failed(error),
             Err(error) => {
                 self.on_read_failed();
-                self.emit(Event::ReadFailed(error));
-                Vec::new()
+                self.say(Event::ReadFailed(error))
             }
         }
     }
@@ -622,8 +610,7 @@ impl Player {
                 station,
                 station_url,
             });
-            self.emit(event);
-            return Vec::new();
+            return self.say(event);
         }
         self.apply_switched(&station, station_url, "immediate")
     }

@@ -24,6 +24,11 @@ use now_playing::*;
 use overlays::*;
 use stations::*;
 
+const DIM: Style = Style::new().fg(Color::DarkGray);
+const YELLOW: Style = Style::new().fg(Color::Yellow);
+const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
+const GREEN_BOLD: Style = Style::new().fg(Color::Green).add_modifier(Modifier::BOLD);
+
 /// Draws the whole screen.
 pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let [header, stations, selected, notice, help] = Layout::vertical([

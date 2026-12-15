@@ -344,6 +344,11 @@ fn paused_because(reason: &PauseReason) -> Option<String> {
 
 /// What the renderer says it plays.
 fn now_of_renderer(player: &Player) -> Now {
+    // how the stream that is heard is doing, while a station plays
+    let heard = player
+        .session()
+        .filter(|_| player.is_playing())
+        .map(|session| session.status());
     let mut now = Now {
         pause_action: match player.pause_action() {
             PauseAction::Pause => "pause",
@@ -353,14 +358,8 @@ fn now_of_renderer(player: &Player) -> Now {
         fullness: player.buffer().map(LiveStatus::fullness),
         next: player.incoming().map(|incoming| next(player, incoming)),
         volume_locked: player.volume_locked(),
-        starved: player.is_playing()
-            && player
-                .session()
-                .is_some_and(|session| session.status().buffered.is_zero()),
-        reconnecting: player.is_playing()
-            && player
-                .session()
-                .is_some_and(|session| session.status().silent_for.is_some()),
+        starved: heard.as_ref().is_some_and(|s| s.buffered.is_zero()),
+        reconnecting: heard.as_ref().is_some_and(|s| s.silent_for.is_some()),
         volume: player.playing().and_then(|p| p.volume),
         muted: player.is_muted(),
         ..Now::default()
@@ -403,6 +402,11 @@ fn now_playing(mut now: Now, player: &Player, playing: &streamer_core::player::P
         "state"
     };
     now.state = Some(state_word(&playing.state));
+    // a speaker that is stopped (or has nothing loaded) plays no station, whatever it still
+    // holds: the page asks for one, the same for every speaker
+    if playing.state.is_idle() {
+        return now;
+    }
     now.title = playing.title.clone();
     now.quality = playing
         .quality
@@ -437,18 +441,7 @@ fn now_playing(mut now: Now, player: &Player, playing: &streamer_core::player::P
         headline: track.headline(),
         details: track.details(),
     });
-    if playing.state.is_idle() {
-        // a speaker that is stopped (or has nothing loaded) plays no station, whatever it still
-        // holds: the page asks for one, the same for every speaker
-        now.title = None;
-        now.logo = None;
-        now.quality = None;
-        now.container = None;
-        now.stream = None;
-        now.sent = None;
-        now.path = None;
-        now.track = None;
-    } else if now.title.is_none() && player.session().is_none() {
+    if now.title.is_none() && player.session().is_none() {
         // it plays or holds something that this program did not start, and that says nothing
         // about itself
         now.title = Some("Another source".to_string());

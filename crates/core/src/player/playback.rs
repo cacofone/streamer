@@ -395,10 +395,9 @@ impl Player {
         };
         let station = self.stations[index].clone();
         if busy || matches!(self.playback, Playback::Starting { .. }) {
-            self.emit(Event::NotStarted {
+            return self.say(Event::NotStarted {
                 station: station.name,
             });
-            return Vec::new();
         }
         // the list shows it, and a filter must not hide it
         self.emit(Event::Selected { index });
@@ -411,10 +410,9 @@ impl Player {
                 // the renderer is not touched: it would have to play the station to pause it
                 self.playback = Playback::Held(station.url.clone());
                 self.station_state = SavedState::Paused;
-                self.emit(Event::Held {
+                self.say(Event::Held {
                     station: station.name,
-                });
-                Vec::new()
+                })
             }
             SavedState::Stopped => {
                 self.station_state = SavedState::Stopped;

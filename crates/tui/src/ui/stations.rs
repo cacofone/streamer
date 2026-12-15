@@ -2,24 +2,11 @@ use super::*;
 
 pub(super) fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     let visible = app.visible();
+    let stations = app.player.stations();
     let selected = (!visible.is_empty()).then(|| app.list.selected.min(visible.len() - 1));
     let title = stations_title(app, visible.len(), selected);
-    let rows: Vec<Row> = visible
-        .iter()
-        .map(|&i| {
-            let station = &app.player.stations()[i];
-            let quality = station.quality();
-            Row {
-                number: i + 1,
-                name: station.name.as_str(),
-                format: quality.format().to_string(),
-                rate: quality.bitrate().to_string(),
-                container: container_text(station),
-                songs: songs_text(station),
-            }
-        })
-        .collect();
-    let widths = Widths::of(&rows, app.player.stations().len(), usize::from(area.width));
+    let cells: Vec<[String; 4]> = visible.iter().map(|&i| cells(&stations[i])).collect();
+    let widths = Widths::of(&cells, stations.len(), usize::from(area.width));
     // the station that is playing: the one loaded on the renderer, while it plays
     let current = app
         .player
@@ -28,11 +15,17 @@ pub(super) fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
         .and_then(|p| p.station_url.as_deref());
     let items: Vec<ListItem> = visible
         .iter()
-        .zip(&rows)
+        .zip(&cells)
         .enumerate()
-        .map(|(n, (&i, row))| {
-            let playing = current == Some(app.player.stations()[i].url.as_str());
-            station_item(row, playing, selected == Some(n), &widths)
+        .map(|(n, (&i, cells))| {
+            let playing = current == Some(stations[i].url.as_str());
+            station_item(
+                i,
+                &stations[i].name,
+                cells,
+                (playing, selected == Some(n)),
+                &widths,
+            )
         })
         .collect();
     // two rows of context stay visible above and below the selection while scrolling; the look
@@ -46,14 +39,15 @@ pub(super) fn draw_stations(frame: &mut Frame, app: &mut App, area: Rect) {
     frame.render_stateful_widget(list, area, &mut app.list.scroll);
 }
 
-/// What one row of the list shows.
-struct Row<'a> {
-    number: usize,
-    name: &'a str,
-    format: String,
-    rate: String,
-    container: String,
-    songs: &'a str,
+/// The columns after the name: songs, container, format and bitrate.
+fn cells(station: &streamer_core::playlist::Station) -> [String; 4] {
+    let quality = station.quality();
+    [
+        songs_text(station).to_string(),
+        container_text(station),
+        quality.format().to_string(),
+        quality.bitrate().to_string(),
+    ]
 }
 
 /// The widths of the columns: as wide as their widest entry, and the name takes what is left over.
@@ -61,33 +55,28 @@ struct Widths {
     number: usize,
     number_cell: usize,
     name: usize,
-    container: usize,
-    songs: usize,
-    format: usize,
-    rate: usize,
+    cells: [usize; 4],
 }
 
 impl Widths {
-    fn of(rows: &[Row], stations: usize, width: usize) -> Widths {
-        let widest = |text: fn(&Row) -> usize| rows.iter().map(text).max().unwrap_or(0);
+    fn of(rows: &[[String; 4]], stations: usize, width: usize) -> Widths {
+        let cells = [0, 1, 2, 3].map(|n| {
+            rows.iter()
+                .map(|row| row[n].chars().count())
+                .max()
+                .unwrap_or(0)
+        });
         let number = stations.to_string().len();
+        let number_cell = LABEL_WIDTH.max(number + 2);
         // borders (2), highlight symbol (3), the number up to the name (the name starts at the
         // value column), the spaces between columns and one blank column before the border
-        let number_cell = LABEL_WIDTH.max(number + 2);
-        let mut widths = Widths {
+        let fixed = 2 + 3 + number_cell + cells.iter().map(|c| c + 2).sum::<usize>() + 1;
+        Widths {
             number,
             number_cell,
-            name: 0,
-            container: widest(|r| r.container.chars().count()),
-            songs: widest(|r| r.songs.chars().count()),
-            format: widest(|r| r.format.chars().count()),
-            rate: widest(|r| r.rate.chars().count()),
-        };
-        let fixed = 2 + 3 + number_cell + 2 + widths.container + 2 + widths.songs + 2;
-        widths.name = width
-            .saturating_sub(fixed + widths.format + 2 + widths.rate + 1)
-            .max(10);
-        widths
+            name: width.saturating_sub(fixed).max(10),
+            cells,
+        }
     }
 }
 
@@ -112,43 +101,35 @@ fn stations_title(app: &App, shown: usize, selected: Option<usize>) -> String {
 /// One row. The highlighted row is a white bar with black text. Only the title of the station that
 /// plays is another colour on it: green. The rows that are not highlighted have white titles, and
 /// green for the one that plays, on the usual background.
-fn station_item(row: &Row, playing: bool, highlighted: bool, w: &Widths) -> ListItem<'static> {
-    let green = Style::new().fg(Color::Green).add_modifier(Modifier::BOLD);
-    let (name_style, column_style, row_style) = match (highlighted, playing) {
-        (true, true) => (green, Style::new(), highlight()),
-        (true, false) => (Style::new(), Style::new(), highlight()),
-        (false, true) => (green, Style::new().fg(Color::DarkGray), Style::new()),
-        (false, false) => (
-            Style::new().fg(Color::White),
-            Style::new().fg(Color::DarkGray),
-            Style::new(),
-        ),
+fn station_item(
+    index: usize,
+    name: &str,
+    cells: &[String; 4],
+    (playing, highlighted): (bool, bool),
+    w: &Widths,
+) -> ListItem<'static> {
+    let title = match (playing, highlighted) {
+        (true, _) => GREEN_BOLD,
+        (false, true) => Style::new(),
+        (false, false) => Style::new().fg(Color::White),
     };
-    let (name_width, container, format, rate) = (w.name, &row.container, &row.format, &row.rate);
+    let (columns, bar) = if highlighted {
+        (Style::new(), Style::new().fg(Color::Black).bg(Color::White))
+    } else {
+        (DIM, Style::new())
+    };
+    let [songs, container, format, rate] = cells;
+    let [songs_w, container_w, format_w, rate_w] = w.cells;
+    let gap = " ".repeat(w.number_cell - w.number);
     let line = Line::from(vec![
-        Span::raw(format!(
-            "{:>number$}{}",
-            row.number,
-            " ".repeat(w.number_cell - w.number),
-            number = w.number
-        )),
-        Span::styled(
-            format!("{:<name_width$}", truncate(row.name, name_width)),
-            name_style,
-        ),
-        Span::styled(format!("  {}", in_column(row.songs, w.songs)), column_style),
-        Span::styled(
-            format!("  {container:<cw$}", cw = w.container),
-            column_style,
-        ),
-        Span::styled(format!("  {format:<fw$}", fw = w.format), column_style),
-        Span::styled(format!("  {rate:>rw$} ", rw = w.rate), column_style),
+        Span::raw(format!("{:>1$}{gap}", index + 1, w.number)),
+        Span::styled(format!("{:<1$}", truncate(name, w.name), w.name), title),
+        Span::styled(format!("  {}", in_column(songs, songs_w)), columns),
+        Span::styled(format!("  {container:<container_w$}"), columns),
+        Span::styled(format!("  {format:<format_w$}"), columns),
+        Span::styled(format!("  {rate:>rate_w$} "), columns),
     ]);
-    ListItem::new(line).style(row_style)
-}
-
-fn highlight() -> Style {
-    Style::new().fg(Color::Black).bg(Color::White)
+    ListItem::new(line).style(bar)
 }
 
 /// The full stream URL of the selected station, under the list.
