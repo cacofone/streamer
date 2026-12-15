@@ -1,4 +1,4 @@
-.deck_library { position: relative; padding: var(--sp-1) var(--gutter) var(--sp-8); }
+.deck_library { position: relative; padding: var(--sp-2) var(--gutter) var(--sp-8); }
 @media (max-width: 760px) {
   .deck_library { padding: 0 var(--gutter) calc(var(--player) + var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
 }
