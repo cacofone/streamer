@@ -146,12 +146,16 @@ pub(crate) async fn attempt_with_retry(
         let result = attempt(transport, url, meta, relay.clone(), budget).await;
         tries = tries.saturating_sub(1);
         match result {
-            Err(Failure::Stuck | Failure::Error(_))
+            Err(failure @ (Failure::Stuck | Failure::Error(_)))
                 if tries > 0 && budget.room_for_an_attempt() =>
             {
-                tracing::debug!("the renderer did not take the stream: trying again");
+                tracing::info!(?failure, left = ?budget.left(), "the renderer did not take the stream: trying again");
             }
-            other => return other,
+            Err(failure) => {
+                tracing::warn!(?failure, left = ?budget.left(), "the renderer did not start the stream");
+                return Err(failure);
+            }
+            ok => return ok,
         }
     }
 }

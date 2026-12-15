@@ -170,6 +170,7 @@ impl Renderer {
             let live = open_live(existing.as_ref(), station, options, max_format, format);
             on_loading(Arc::clone(&live));
             let format = live.format().unwrap_or(format);
+            tracing::info!(speaker = %self.name, station = %station.name, format = %format.label(), "starting the stream");
             // the song is not known yet: the renderer is told it at the next song
             let named = Named::of(station, options.handoff, format, mime);
             let relay_options = RelayOptions {

@@ -118,9 +118,10 @@ impl AvTransport {
                     failed_reads = 0;
                     state
                 }
-                Err(_) => {
+                Err(error) => {
                     failed_reads += 1;
                     if failed_reads >= FAILED_READS {
+                        tracing::warn!(%error, "the renderer did not answer {FAILED_READS} reads of its state");
                         return Outcome::Unreachable;
                     }
                     sleep(budget.cap(POLL)).await;
