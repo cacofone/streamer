@@ -440,4 +440,27 @@ mod playing {
         let error = play(stream, failing, &modes).await.unwrap_err();
         assert_eq!(error.0, "the card is gone");
     }
+
+    struct Volume;
+
+    impl Mixer for Volume {
+        fn steps(&self) -> u32 {
+            10
+        }
+        fn get(&self) -> Result<u32, SinkError> {
+            Ok(3)
+        }
+        fn set(&self, _step: u32) -> Result<(), SinkError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_card_is_shown_without_its_insides() {
+        let card = super::Card {
+            output: Arc::new(Card::default()),
+            mixer: Arc::new(Volume),
+        };
+        assert_eq!(format!("{card:?}"), "Card");
+    }
 }

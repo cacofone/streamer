@@ -122,3 +122,153 @@ pub(super) async fn watch_songs(relay: Arc<PcmRelay>, transport: AvTransport, to
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stream::live::{Live, LiveConfig};
+    use crate::stream::wavrelay::RelayOptions;
+    use crate::upnp::{ControlError, LocalAnswer, LocalControl};
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpStream;
+
+    const FORMAT: OutputFormat = OutputFormat {
+        rate: 48_000,
+        bits: 24,
+    };
+
+    /// A renderer that says it is in this state, and is one more second into the stream at each
+    /// reading of its position.
+    #[derive(Debug)]
+    struct Renderer(&'static str, std::sync::atomic::AtomicU64);
+
+    impl LocalControl for Renderer {
+        fn action<'a>(&'a self, name: &'a str, _arguments: &'a str) -> LocalAnswer<'a> {
+            Box::pin(async move {
+                let inner = match name {
+                    "GetTransportInfo" => {
+                        format!("<CurrentTransportState>{}</CurrentTransportState>", self.0)
+                    }
+                    "GetPositionInfo" => {
+                        let second = self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        format!("<RelTime>0:00:{second:02}</RelTime>")
+                    }
+                    _ => String::new(),
+                };
+                Ok::<_, ControlError>(
+                    format!(
+                        "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:R xmlns:u=\"x\">{inner}</u:R></s:Body></s:Envelope>"
+                    )
+                    .into_bytes(),
+                )
+            })
+        }
+    }
+
+    fn transport(state: &'static str) -> AvTransport {
+        AvTransport::local(Arc::new(Renderer(state, 1.into())))
+    }
+
+    async fn relay() -> Arc<PcmRelay> {
+        let live = Live::detached(LiveConfig::new(FORMAT, Duration::from_millis(100)));
+        live.note_audio();
+        let options = RelayOptions {
+            port: 0,
+            silence_after: Duration::from_millis(250),
+            ready_limit: Duration::from_secs(3),
+            ..RelayOptions::default()
+        };
+        Arc::new(
+            PcmRelay::start_on("127.0.0.1".parse().unwrap(), Arc::new(live), options)
+                .await
+                .unwrap(),
+        )
+    }
+
+    /// The renderer asks for the stream.
+    async fn connect(relay: &PcmRelay) -> TcpStream {
+        let address = relay.url().trim_start_matches("http://");
+        let address = address.split('/').next().unwrap();
+        let mut socket = TcpStream::connect(address).await.unwrap();
+        socket
+            .write_all(b"GET /stream.wav HTTP/1.1\r\nHost: x\r\n\r\n")
+            .await
+            .unwrap();
+        socket
+    }
+
+    async fn until(what: &str, mut ready: impl FnMut() -> bool) {
+        for _ in 0..100 {
+            if ready() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{what}");
+    }
+
+    #[tokio::test]
+    async fn a_renderer_that_drops_the_stream_without_playing_it_is_sent_less_from_then_on() {
+        let relay = relay().await;
+        let caps = FormatCaps::new();
+        let cap = Arc::new(Mutex::new(FORMAT));
+        let watch = tokio::spawn(watch_format(
+            relay.meter(),
+            transport("STOPPED"),
+            Learning {
+                uuid: "u1".to_string(),
+                caps: caps.clone(),
+            },
+            Arc::clone(&cap),
+        ));
+        let socket = connect(&relay).await;
+        until("the renderer is connected", || relay.is_connected()).await;
+        // it lets go at once, having shown no sign of playing
+        drop(socket);
+        until("the cap is lowered", || caps.limit("u1").is_some()).await;
+        let lower = below(FORMAT).unwrap();
+        assert_eq!(caps.limit("u1"), Some(lower));
+        assert_eq!(*lock(&cap), lower);
+        watch.abort();
+    }
+
+    #[tokio::test]
+    async fn a_renderer_that_played_before_it_let_go_is_left_as_it_is() {
+        let relay = relay().await;
+        let caps = FormatCaps::new();
+        let cap = Arc::new(Mutex::new(FORMAT));
+        let watch = tokio::spawn(watch_format(
+            relay.meter(),
+            transport("PLAYING"),
+            Learning {
+                uuid: "u1".to_string(),
+                caps: caps.clone(),
+            },
+            Arc::clone(&cap),
+        ));
+        let socket = connect(&relay).await;
+        until("the renderer is connected", || relay.is_connected()).await;
+        // let the watch see it play
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        drop(socket);
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        assert_eq!(caps.limit("u1"), None);
+        assert_eq!(*lock(&cap), FORMAT);
+        watch.abort();
+    }
+
+    #[tokio::test]
+    async fn the_lag_is_the_difference_between_what_was_sent_and_where_the_renderer_is() {
+        let relay = relay().await;
+        let lag = Arc::new(Mutex::new(LagTracker::new()));
+        let task = tokio::spawn(poll_lag(
+            transport("PLAYING"),
+            relay.meter(),
+            Arc::clone(&lag),
+        ));
+        let socket = connect(&relay).await;
+        until("the lag was measured", || lock(&lag).lag().is_some()).await;
+        task.abort();
+        drop(socket);
+    }
+}
