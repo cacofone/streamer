@@ -100,4 +100,43 @@ mod tests {
             Duration::ZERO
         );
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_start_is_not_hidden_by_a_station_that_never_fills() {
+        use super::start::start_while_filling;
+        let attempt = async { Err::<(), _>("the speaker did not answer") };
+        let fill = async {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            false
+        };
+        let started = tokio::time::Instant::now();
+        let result = start_while_filling(attempt, fill).await;
+        assert_eq!(result, Some(Err("the speaker did not answer")));
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_station_that_never_fills_ends_a_start_that_is_still_going() {
+        use super::start::start_while_filling;
+        let attempt = async {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            Ok::<(), ()>(())
+        };
+        let fill = async {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            false
+        };
+        assert_eq!(start_while_filling(attempt, fill).await, None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_start_that_played_waits_for_the_station_to_fill() {
+        use super::start::start_while_filling;
+        let attempt = async { Ok::<(), ()>(()) };
+        let fill = async {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            true
+        };
+        assert_eq!(start_while_filling(attempt, fill).await, Some(Ok(())));
+    }
 }

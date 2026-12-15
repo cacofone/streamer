@@ -421,13 +421,17 @@ fn tell_retry(events: &UnboundedSender<Msg>, station: &Station) {
 /// Waits until the renderer answers and is idle, for at most `limit`: a renderer that is waking
 /// up answers before its player is ready.
 async fn wait_until_ready(renderer: &Renderer, limit: Duration) {
-    let until = tokio::time::Instant::now() + limit;
+    let from = tokio::time::Instant::now();
+    let until = from + limit;
+    tracing::debug!(?limit, "player: waiting for the speaker to answer");
     while tokio::time::Instant::now() < until {
         if matches!(renderer.transport.state().await, Ok(state) if state.is_idle()) {
+            tracing::debug!(after = ?from.elapsed(), "player: the speaker answers");
             return;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+    tracing::debug!(?limit, "player: the speaker did not answer in time");
 }
 
 /// Starts a station, with a budget of 15 s. `tries` is how many starts, each with a budget of
@@ -447,12 +451,13 @@ async fn play(
             Ok(msg) => return msg,
             // a station that is down is not tried again: waiting for the speaker would not help
             Err(error) if done < tries && start_fault(&error) != StartFault::Station => {
-                tracing::info!(attempt = done, %error, "player: the start failed, waiting for the speaker and trying again");
+                tracing::info!(attempt = done, fault = ?start_fault(&error), %error, "player: the start failed, waiting for the speaker and trying again");
                 tell_retry(events, station);
                 wait_until_ready(renderer, AUTOSTART_WAKE).await;
                 done += 1;
             }
             Err(error) => {
+                tracing::info!(attempt = done, fault = ?start_fault(&error), %error, "player: the start failed");
                 let quality = caps.settings(&renderer.uuid).quality;
                 return Msg::StartFailed {
                     station: station.name.clone(),

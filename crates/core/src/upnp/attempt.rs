@@ -19,7 +19,10 @@ pub(crate) enum Failure {
     Stuck,
     /// The renderer took the stream and did not play it.
     Refused,
-    /// The renderer answered with a fault, or not at all.
+    /// The renderer did not answer its state reads: it may be restarting. Trying again at once
+    /// would meet the same silence; the caller waits until it answers.
+    Unreachable,
+    /// The renderer answered with a fault.
     Error(ControlError),
 }
 
@@ -28,6 +31,7 @@ impl From<Failure> for ControlError {
         match failure {
             Failure::Stuck => ControlError::Stuck,
             Failure::Refused => ControlError::Refused,
+            Failure::Unreachable => ControlError::Transport(DescriptionError::Timeout),
             Failure::Error(error) => error,
         }
     }
@@ -47,7 +51,7 @@ const AFTER_REQUEST: Duration = Duration::from_secs(4);
 const PLAYS: u32 = 3;
 
 fn unreachable() -> Failure {
-    Failure::Error(ControlError::Transport(DescriptionError::Timeout))
+    Failure::Unreachable
 }
 
 /// Starts `url` on the renderer. With a `relay` meter the renderer's connection to the relay is
@@ -132,8 +136,9 @@ async fn reset(transport: &AvTransport, budget: Budget) {
     transport.clear_next(budget.cap(CALL)).await;
 }
 
-/// An attempt, and one more after a renderer that was stuck or could not be reached, while at
-/// least 5 s are left. An automatic start calls this with `tries` of 3, each with a new budget.
+/// An attempt, and one more after a renderer that was stuck or answered with a fault, while at
+/// least 5 s are left. A renderer that could not be reached is not tried again here: it is
+/// given back at once, so that the caller can wait for it to answer. An automatic start calls this with `tries` of 3, each with a new budget.
 pub(crate) async fn attempt_with_retry(
     transport: &AvTransport,
     url: &str,

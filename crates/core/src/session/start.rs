@@ -190,6 +190,7 @@ impl Renderer {
             let fill = live.wait_until_ready(budget.cap(options.load_limit));
             let Some(played) = start_while_filling(attempt, fill).await else {
                 // the station did not fill in time: it is down
+                tracing::debug!(station = %station.name, "player: the buffer of the station did not fill in time");
                 self.transport.stop_in_background();
                 return Err(StreamError::Timeout.into());
             };
@@ -248,11 +249,13 @@ pub(super) fn first_format(station: &Station, max: OutputFormat, modes: ModeSet)
 /// Runs the start on the renderer and the station's fill side by side. The start ends the
 /// moment it has played; but the station must have filled as well, and a station that has not
 /// when its time is up is down: `None`. A station that fills while the renderer is still
-/// starting is waited for no more.
-pub(super) async fn start_while_filling<T>(
-    attempt: impl std::future::Future<Output = T>,
+/// starting is waited for no more. A start that failed is given back at once: the relay sends
+/// silence first, so the failure of the renderer does not depend on the station, and the
+/// station's time running out later must not hide it.
+pub(super) async fn start_while_filling<T, E>(
+    attempt: impl std::future::Future<Output = Result<T, E>>,
     fill: impl std::future::Future<Output = bool>,
-) -> Option<T> {
+) -> Option<Result<T, E>> {
     tokio::pin!(attempt, fill);
     let mut filled = false;
     let mut played = None;
@@ -264,7 +267,12 @@ pub(super) async fn start_while_filling<T>(
                 }
                 filled = true;
             }
-            result = &mut attempt, if played.is_none() => played = Some(result),
+            result = &mut attempt, if played.is_none() => {
+                if result.is_err() {
+                    return Some(result);
+                }
+                played = Some(result);
+            }
         }
         if filled && played.is_some() {
             return played;
