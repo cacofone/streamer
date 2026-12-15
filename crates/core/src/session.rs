@@ -644,6 +644,7 @@ impl PcmSession {
 
     /// A session with no renderer behind it, serving `live` on this computer's loopback
     /// address. For the tests of what is built on sessions.
+    #[allow(clippy::expect_used)] // for tests only: the addresses are fixed
     pub async fn detached(live: Arc<Live>) -> PcmSession {
         let service = crate::upnp::Service {
             service_type: "urn:schemas-upnp-org:service:AVTransport:1".to_string(),

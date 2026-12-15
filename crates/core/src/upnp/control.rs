@@ -143,6 +143,7 @@ impl Soap {
 
     /// The connection to a device in this process. The address is a dummy: it is only there for
     /// what is built from it (the logo's address, the host of the device).
+    #[allow(clippy::expect_used)] // a fixed address always parses
     fn local(handler: Arc<dyn LocalControl>) -> Soap {
         Soap {
             http: HttpClient::new(Duration::from_secs(3)),

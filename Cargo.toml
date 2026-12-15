@@ -21,6 +21,7 @@ todo = "warn"
 unimplemented = "warn"
 # a failure is an error that is handled, not a panic; tests may unwrap (see clippy.toml)
 unwrap_used = "warn"
+expect_used = "warn"
 
 [workspace.dependencies]
 cacofone-streamer-core = { version = "0.1.0", path = "crates/core" }
