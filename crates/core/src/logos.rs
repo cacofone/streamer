@@ -40,6 +40,11 @@ pub(crate) fn for_renderer(url: Option<&str>, renderer: &str) -> Option<String> 
     let Some(server) = SERVER.get() else {
         return Some(url.to_string());
     };
+    local_copy(server, url, renderer)
+}
+
+/// The address of our own copy of the logo at `url`, as a renderer at `renderer` reaches it.
+fn local_copy(server: &Server, url: &str, renderer: &str) -> Option<String> {
     let name = file_name(url);
     if !server.dir.join(&name).is_file() {
         return None;
@@ -77,5 +82,26 @@ mod tests {
         assert_eq!(file_name("a"), file_name("a"));
         assert_ne!(file_name("a"), file_name("b"));
         assert!(file_name("a").ends_with(".jpg") && file_name("a").len() == 20);
+    }
+
+    #[test]
+    fn a_logo_is_given_from_our_own_copy_and_not_at_all_when_there_is_none() {
+        let dir = std::env::temp_dir().join(format!("logos-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let server = Server {
+            port: 8080,
+            dir: dir.clone(),
+        };
+        let url = "https://x/y.png";
+        // no copy: the renderer is told nothing, since it may refuse the stream over the logo
+        assert_eq!(local_copy(&server, url, "127.0.0.1"), None);
+        std::fs::write(dir.join(file_name(url)), b"jpg").unwrap();
+        assert_eq!(
+            local_copy(&server, url, "127.0.0.1"),
+            Some(format!("http://127.0.0.1:8080/logos/{}", file_name(url)))
+        );
+        // an address that is none
+        assert_eq!(local_copy(&server, url, "not an address"), None);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

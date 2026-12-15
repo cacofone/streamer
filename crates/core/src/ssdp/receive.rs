@@ -76,3 +76,71 @@ fn is_transient(error: &io::Error) -> bool {
             | io::ErrorKind::WouldBlock
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::sync::mpsc;
+
+    const BYEBYE: &str = "NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nNT: upnp:rootdevice\r\nNTS: ssdp:byebye\r\nUSN: uuid:dev1::upnp:rootdevice\r\n\r\n";
+
+    async fn listening() -> (Arc<UdpSocket>, UdpSocket) {
+        let receiver = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let sender = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        sender
+            .connect(receiver.local_addr().unwrap())
+            .await
+            .unwrap();
+        (receiver, sender)
+    }
+
+    #[tokio::test]
+    async fn junk_is_dropped_and_the_next_message_still_arrives() {
+        let (receiver, sender) = listening().await;
+        let (output, mut messages) = mpsc::channel(4);
+        let task = tokio::spawn(receive_loop(receiver, output));
+        sender.send(b"this is not ssdp").await.unwrap();
+        sender
+            .send(b"M-SEARCH * HTTP/1.1\r\nST: ssdp:all\r\n\r\n")
+            .await
+            .unwrap();
+        sender.send(BYEBYE.as_bytes()).await.unwrap();
+        let received = messages.recv().await.unwrap();
+        assert!(matches!(received.message, Message::ByeBye(_)));
+        assert!(received.from.is_loopback());
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn a_full_output_drops_the_message_and_a_closed_one_ends_the_loop() {
+        let (receiver, sender) = listening().await;
+        let (output, mut messages) = mpsc::channel(1);
+        let task = tokio::spawn(receive_loop(receiver, output));
+        // the second message finds the output full and is dropped
+        sender.send(BYEBYE.as_bytes()).await.unwrap();
+        sender.send(BYEBYE.as_bytes()).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(messages.try_recv().is_ok());
+        assert!(messages.try_recv().is_err(), "only one fitted");
+        // nobody listens any more: the next message ends the loop
+        drop(messages);
+        sender.send(BYEBYE.as_bytes()).await.unwrap();
+        assert!(task.await.unwrap().is_ok());
+    }
+
+    #[test]
+    fn only_the_errors_that_say_an_earlier_packet_bounced_are_ignored() {
+        for kind in [
+            io::ErrorKind::ConnectionReset,
+            io::ErrorKind::ConnectionRefused,
+            io::ErrorKind::InvalidData,
+            io::ErrorKind::Interrupted,
+            io::ErrorKind::WouldBlock,
+        ] {
+            assert!(is_transient(&io::Error::from(kind)), "{kind:?}");
+        }
+        assert!(!is_transient(&io::Error::from(
+            io::ErrorKind::PermissionDenied
+        )));
+    }
+}

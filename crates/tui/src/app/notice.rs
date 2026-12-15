@@ -205,3 +205,224 @@ impl App {
         self.notice = Some(Notice::new(text, true));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use streamer_core::player::{Fault, PauseReason};
+
+    fn s(text: &str) -> String {
+        text.to_string()
+    }
+
+    #[test]
+    fn every_event_has_its_words() {
+        let cases: Vec<(Event, &str)> = vec![
+            (
+                Event::NotStarted { station: s("Jazz") },
+                "Not starting Jazz: the renderer is on something else",
+            ),
+            (
+                Event::Held { station: s("Jazz") },
+                "Jazz is paused: press p to play it",
+            ),
+            (
+                Event::NoRenderers,
+                "No renderers found: press r to search again",
+            ),
+            (Event::StillSearching, "Still searching for renderers..."),
+            (
+                Event::StillLookingFor { name: s("Kitchen") },
+                "Still looking for Kitchen",
+            ),
+            (
+                Event::NoRendererSelected,
+                "No renderer selected: press d to choose one, or r to search again",
+            ),
+            (
+                Event::SearchFailed(s("no network")),
+                "Search failed: no network",
+            ),
+            (
+                Event::ReadFailed(s("timed out")),
+                "Cannot read the state: timed out",
+            ),
+            (
+                Event::Retrying { station: s("Jazz") },
+                "Jazz did not start: trying again (the renderer may have been asleep)",
+            ),
+            (
+                Event::SwitchFailed {
+                    station: s("Jazz"),
+                    failure: SwitchFailure::Station(s("down")),
+                },
+                "Cannot start Jazz: down. The station that was playing goes on",
+            ),
+            (
+                Event::SwitchFailed {
+                    station: s("Jazz"),
+                    failure: SwitchFailure::Renderer(s("busy")),
+                },
+                "Cannot start playback: busy",
+            ),
+            (Event::Done(Done::Paused), "Paused"),
+            (Event::Done(Done::Resumed), "Playing"),
+            (Event::Done(Done::Volume(30)), "Volume 30"),
+            (Event::Done(Done::Muted(true)), "Muted"),
+            (Event::Done(Done::Muted(false)), "Unmuted"),
+            (
+                Event::Failed(Failure::NoVolumeControl),
+                "This renderer has no volume control",
+            ),
+            (Event::Failed(Failure::Unexpected), "Unexpected command"),
+            (
+                Event::Failed(Failure::Failed {
+                    action: Action::Play,
+                    error: s("x"),
+                }),
+                "Cannot start playback: x",
+            ),
+            (
+                Event::Failed(Failure::Failed {
+                    action: Action::Volume,
+                    error: s("x"),
+                }),
+                "Cannot change the volume: x",
+            ),
+            (Event::PausedBecause(PauseReason::User), "Paused"),
+            (
+                Event::MoveFailed {
+                    speaker: s("k"),
+                    fault: Fault::Speaker,
+                    error: s("x"),
+                },
+                "Paused",
+            ),
+            (Event::CheckFailed(s("offline")), "Cannot check: offline"),
+            (
+                Event::Checked {
+                    ok: 3,
+                    failed: 0,
+                    detail: None,
+                    saved: Ok(true),
+                },
+                "Checked 3. Playlist updated",
+            ),
+            (
+                Event::Checked {
+                    ok: 3,
+                    failed: 2,
+                    detail: None,
+                    saved: Ok(false),
+                },
+                "Checked 5: 3 ok, 2 not readable. Playlist was already up to date",
+            ),
+            (
+                Event::Checked {
+                    ok: 1,
+                    failed: 0,
+                    detail: None,
+                    saved: Err(s("disk full")),
+                },
+                "Checked 1, but the playlist was not saved: disk full",
+            ),
+            (Event::CheckRunning, "A check is already running"),
+            (
+                Event::Already {
+                    station: s("Jazz"),
+                    state: Already::Starting,
+                },
+                "Jazz is already starting",
+            ),
+            (
+                Event::Already {
+                    station: s("Jazz"),
+                    state: Already::Resuming,
+                },
+                "Jazz is already resuming",
+            ),
+            (
+                Event::Already {
+                    station: s("Jazz"),
+                    state: Already::Playing,
+                },
+                "Jazz is already playing",
+            ),
+            (
+                Event::GoingOverNow { station: s("Jazz") },
+                "Going over to Jazz now",
+            ),
+            (
+                Event::HandoverUnderway,
+                "Going over to the new station: wait a moment",
+            ),
+            (Event::Slept, "Streamer was asleep: the station was stopped"),
+            (
+                Event::SpeakerGone {
+                    speaker: s("Kitchen"),
+                },
+                "Kitchen is gone",
+            ),
+            (
+                Event::StationsRemoved {
+                    names: vec![s("A"), s("B")],
+                },
+                "Removed from the station list: A, B",
+            ),
+            (Event::AppliesAtNextPlay, "Applies at the next play"),
+            (
+                Event::VolumeLocked {
+                    speaker: s("Kitchen"),
+                },
+                "Kitchen does not allow volume changes while it is stopped",
+            ),
+            (
+                Event::StationFailed {
+                    station: s("Jazz"),
+                    error: s("404"),
+                },
+                "Jazz does not answer: 404",
+            ),
+            (
+                Event::SpeakerFailed {
+                    speaker: s("Kitchen"),
+                    error: s("timeout"),
+                },
+                "Kitchen did not answer: timeout",
+            ),
+            (
+                Event::StreamRefused {
+                    speaker: s("Kitchen"),
+                    station: s("Jazz"),
+                    error: s("no"),
+                },
+                "The speaker cannot play Jazz: no",
+            ),
+            (
+                Event::ChangeUnderway { station: s("Jazz") },
+                "Please wait, Jazz is starting",
+            ),
+            (Event::AlreadyResuming, "Already resuming"),
+            (
+                Event::SaveFailed {
+                    what: SaveTarget::Renderer,
+                    error: s("x"),
+                },
+                "Could not save the renderer: x",
+            ),
+            (
+                Event::SaveFailed {
+                    what: SaveTarget::Station,
+                    error: s("x"),
+                },
+                "Could not save the station: x",
+            ),
+            // shown otherwise than on the status line
+            (Event::ChooseRenderer, ""),
+            (Event::Selected { index: 0 }, ""),
+        ];
+        for (event, expected) in cases {
+            assert_eq!(event_text(&event), expected, "{event:?}");
+        }
+    }
+}
