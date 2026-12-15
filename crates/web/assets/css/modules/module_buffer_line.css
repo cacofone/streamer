@@ -13,5 +13,5 @@
   .module_buffer_line .part_bar { height: var(--sp-1); }
 }
 
-/* Direct: no buffer shown */
-.module_buffer_line.is_direct { display: none; }
+/* Direct: no buffer shown; the row stays, so the player does not change its height when the speaker changes */
+.module_buffer_line.is_direct { visibility: hidden; }
