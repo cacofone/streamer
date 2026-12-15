@@ -131,18 +131,7 @@ pub(crate) async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), C
             let caps = FormatCaps::new();
             // a station that the renderer plays as it is, is given to it
             if args.direct {
-                match renderer.play_direct(station, Budget::start()).await {
-                    Ok(()) => {
-                        writeln!(out, "Playing {}", station.name)?;
-                        writeln!(out, "Note: the renderer fetches the stream itself.")?;
-                        return Ok(());
-                    }
-                    Err(error) => {
-                        return Err(fail(format!(
-                            "the renderer would not play it itself ({error}); leave out --direct to send it through Streamer"
-                        )));
-                    }
-                }
+                return play_direct_on(&renderer, station, out).await;
             }
             let session = renderer
                 .start_pcm(station, &options, &caps, Budget::start(), &|_| {}, &|| {})
@@ -166,15 +155,42 @@ pub(crate) async fn play<O: Write>(args: &PlayArgs, out: &mut O) -> Result<(), C
             writeln!(out, "Stopped")?;
         }
         None => {
-            // resume what is loaded; a live stream is loaded again (see `resume`)
             let known = load(&args.playlist).unwrap_or_default();
-            streamer_core::renderer::resume(&renderer.transport, &known)
-                .await
-                .map_err(|e| fail(format!("cannot start playback: {e}")))?;
-            writeln!(out, "Playing")?;
+            resume_on(&renderer, &known, out).await?;
         }
     }
     Ok(())
+}
+
+/// Resumes what is loaded; a live stream is loaded again (see `resume`).
+async fn resume_on<O: Write>(
+    renderer: &Renderer,
+    known: &[Station],
+    out: &mut O,
+) -> Result<(), CliError> {
+    streamer_core::renderer::resume(&renderer.transport, known)
+        .await
+        .map_err(|e| fail(format!("cannot start playback: {e}")))?;
+    writeln!(out, "Playing")?;
+    Ok(())
+}
+
+/// Gives the renderer the station's own address, and lets it fetch the stream itself.
+async fn play_direct_on<O: Write>(
+    renderer: &Renderer,
+    station: &Station,
+    out: &mut O,
+) -> Result<(), CliError> {
+    match renderer.play_direct(station, Budget::start()).await {
+        Ok(()) => {
+            writeln!(out, "Playing {}", station.name)?;
+            writeln!(out, "Note: the renderer fetches the stream itself.")?;
+            Ok(())
+        }
+        Err(error) => Err(fail(format!(
+            "the renderer would not play it itself ({error}); leave out --direct to send it through Streamer"
+        ))),
+    }
 }
 
 /// Waits while a relayed station plays: until Ctrl-C, or until the renderer has been stopped
@@ -207,8 +223,12 @@ async fn keep_relaying(renderer: &Renderer) {
 
 /// Stops playback on a renderer.
 pub(crate) async fn stop<O: Write>(args: &StopArgs, out: &mut O) -> Result<(), CliError> {
-    let transport = find_renderer(&args.device, out).await?.transport;
-    transport
+    stop_on(&find_renderer(&args.device, out).await?, out).await
+}
+
+async fn stop_on<O: Write>(renderer: &Renderer, out: &mut O) -> Result<(), CliError> {
+    renderer
+        .transport
         .stop()
         .await
         .map_err(|e| fail(format!("cannot stop playback: {e}")))?;
@@ -228,13 +248,22 @@ pub(crate) async fn status<O: Write, E: Write>(
     } else {
         find_renderer(&args.device, err).await?
     };
+    status_on(&renderer, &args.playlist, args.json, out).await
+}
+
+async fn status_on<O: Write>(
+    renderer: &Renderer,
+    playlist: &PlaylistArgs,
+    json: bool,
+    out: &mut O,
+) -> Result<(), CliError> {
     let status = renderer
         .transport
         .status()
         .await
         .map_err(|e| fail(format!("cannot read the status: {e}")))?;
     // the playlist is optional here: without it the title or the URL is shown
-    let station = load(&args.playlist).ok().and_then(|stations| {
+    let station = load(playlist).ok().and_then(|stations| {
         let uri = status.uri.as_deref()?;
         playlist::find_by_url(&stations, uri).cloned()
     });
@@ -243,7 +272,7 @@ pub(crate) async fn status<O: Write, E: Write>(
         Some(control) => (control.volume().await.ok(), control.muted().await.ok()),
         None => (None, None),
     };
-    if args.json {
+    if json {
         let value = serde_json::json!({
             "volume": volume,
             "muted": muted,
@@ -296,5 +325,141 @@ pub(crate) async fn find_renderer<O: Write>(
             args.device,
             names.join(", ")
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::speaker;
+
+    fn jazz() -> Station {
+        Station {
+            name: "Jazz FM".to_string(),
+            url: "http://example.org/jazz".to_string(),
+            ..Station::default()
+        }
+    }
+
+    /// A playlist argument for a file that is not there.
+    fn no_playlist() -> PlaylistArgs {
+        PlaylistArgs {
+            playlist: PathBuf::from("/no/such/playlist.m3u"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_speaker_is_stopped_and_a_refusal_is_told() {
+        let (renderer, speaker) = speaker(false, 10);
+        *speaker.state.lock().unwrap() = "PLAYING";
+        let mut out = Vec::new();
+        stop_on(&renderer, &mut out).await.unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), "Stopped\n");
+        assert_eq!(*speaker.state.lock().unwrap(), "STOPPED");
+
+        let (refusing, _) = speaker_refusing();
+        let error = stop_on(&refusing, &mut Vec::new()).await.unwrap_err();
+        assert!(error.to_string().contains("cannot stop playback"));
+    }
+
+    fn speaker_refusing() -> (Renderer, std::sync::Arc<crate::testing::Speaker>) {
+        speaker(true, 0)
+    }
+
+    #[tokio::test]
+    async fn the_status_is_told_as_text_with_what_the_speaker_holds() {
+        let (renderer, speaker) = speaker(false, 30);
+        *speaker.state.lock().unwrap() = "PLAYING";
+        *speaker.uri.lock().unwrap() = "http://example.org/jazz".to_string();
+        let mut out = Vec::new();
+        status_on(&renderer, &no_playlist(), false, &mut out)
+            .await
+            .unwrap();
+        let shown = String::from_utf8(out).unwrap();
+        assert!(shown.contains("State:   PLAYING"), "{shown}");
+        assert!(
+            shown.contains("Stream:  http://example.org/jazz"),
+            "{shown}"
+        );
+        assert!(shown.contains("Time:    0:01:00"), "{shown}");
+        assert!(shown.contains("Volume:  30"), "{shown}");
+        *speaker.muted.lock().unwrap() = true;
+        let mut out = Vec::new();
+        status_on(&renderer, &no_playlist(), false, &mut out)
+            .await
+            .unwrap();
+        assert!(
+            String::from_utf8(out)
+                .unwrap()
+                .contains("Volume:  30 (muted)")
+        );
+    }
+
+    #[tokio::test]
+    async fn the_status_is_one_json_object_and_names_the_station_of_the_playlist() {
+        let dir = std::env::temp_dir().join(format!("streamer-status-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("stations.m3u");
+        std::fs::write(
+            &file,
+            "#EXTM3U\n#EXTINF:-1,Jazz FM\nhttp://example.org/jazz\n",
+        )
+        .unwrap();
+        let (renderer, speaker) = speaker(false, 30);
+        *speaker.uri.lock().unwrap() = "http://example.org/jazz".to_string();
+        let mut out = Vec::new();
+        let playlist = PlaylistArgs { playlist: file };
+        status_on(&renderer, &playlist, true, &mut out)
+            .await
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(value["station"], "Jazz FM");
+        assert_eq!(value["volume"], 30);
+        assert_eq!(value["state"], "STOPPED");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_speaker_that_cannot_be_read_says_so() {
+        let (renderer, _) = speaker_refusing();
+        let error = status_on(&renderer, &no_playlist(), false, &mut Vec::new())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("cannot read the status"));
+    }
+
+    #[tokio::test]
+    async fn what_is_loaded_is_resumed_and_a_refusal_is_told() {
+        let (renderer, speaker) = speaker(false, 30);
+        *speaker.uri.lock().unwrap() = "http://example.org/jazz".to_string();
+        let mut out = Vec::new();
+        resume_on(&renderer, &[jazz()], &mut out).await.unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), "Playing\n");
+        assert_eq!(*speaker.state.lock().unwrap(), "PLAYING");
+
+        let (refusing, _) = speaker_refusing();
+        let error = resume_on(&refusing, &[], &mut Vec::new())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("cannot start playback"));
+    }
+
+    #[tokio::test]
+    async fn a_speaker_that_would_not_play_the_station_itself_is_told_to_leave_out_direct() {
+        let (refusing, _) = speaker_refusing();
+        let error = play_direct_on(&refusing, &jazz(), &mut Vec::new())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("leave out --direct"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_speaker_that_plays_the_station_itself_is_told_it_does() {
+        let (renderer, speaker) = speaker(false, 30);
+        let mut out = Vec::new();
+        play_direct_on(&renderer, &jazz(), &mut out).await.unwrap();
+        let shown = String::from_utf8(out).unwrap();
+        assert!(shown.contains("Playing Jazz FM") && shown.contains("fetches the stream itself"));
+        assert_eq!(*speaker.uri.lock().unwrap(), "http://example.org/jazz");
     }
 }

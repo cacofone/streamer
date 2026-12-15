@@ -216,71 +216,7 @@ mod tests {
         assert!(parse_volume("loud").is_err());
     }
 
-    use std::sync::{Arc, Mutex};
-    use streamer_core::upnp::{AvTransport, LocalAnswer, LocalControl, RenderingControl};
-
-    /// A speaker in this process: it keeps a volume and a mute, and answers `Fault` to what it
-    /// is told to refuse.
-    #[derive(Debug, Default)]
-    struct Speaker {
-        volume: Mutex<u8>,
-        refuses: bool,
-        calls: Mutex<Vec<String>>,
-    }
-
-    impl LocalControl for Speaker {
-        fn action<'a>(&'a self, name: &'a str, arguments: &'a str) -> LocalAnswer<'a> {
-            Box::pin(async move {
-                self.calls.lock().unwrap().push(name.to_string());
-                if self.refuses {
-                    return Err(streamer_core::upnp::ControlError::Fault {
-                        code: 501,
-                        description: "Action Failed".into(),
-                    });
-                }
-                let reply = |inner: &str| {
-                    Ok(format!(
-                        "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:R xmlns:u=\"x\">{inner}</u:R></s:Body></s:Envelope>"
-                    )
-                    .into_bytes())
-                };
-                match name {
-                    "GetVolume" => reply(&format!(
-                        "<CurrentVolume>{}</CurrentVolume>",
-                        self.volume.lock().unwrap()
-                    )),
-                    "SetVolume" => {
-                        let start = arguments.find("<DesiredVolume>").unwrap() + 15;
-                        let end = arguments.find("</DesiredVolume>").unwrap();
-                        *self.volume.lock().unwrap() = arguments[start..end].parse().unwrap();
-                        reply("")
-                    }
-                    _ => reply(""),
-                }
-            })
-        }
-    }
-
-    fn speaker(refuses: bool, volume: u8) -> (Renderer, Arc<Speaker>) {
-        let speaker = Arc::new(Speaker {
-            volume: Mutex::new(volume),
-            refuses,
-            ..Speaker::default()
-        });
-        let handler: Arc<dyn LocalControl> = speaker.clone();
-        let renderer = Renderer {
-            name: "Kitchen".to_string(),
-            model: None,
-            uuid: "u1".to_string(),
-            address: "127.0.0.1".to_string(),
-            location: String::new(),
-            transport: AvTransport::local(Arc::clone(&handler)),
-            volume: Some(RenderingControl::local(handler)),
-            connection: None,
-            local: None,
-        };
-        (renderer, speaker)
-    }
+    use crate::testing::speaker;
 
     #[tokio::test]
     async fn the_controls_tell_what_they_did() {

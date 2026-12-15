@@ -5,6 +5,8 @@ mod control;
 mod discover;
 mod output;
 mod play;
+#[cfg(test)]
+mod testing;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
