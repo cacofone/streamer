@@ -125,45 +125,33 @@ fn open_browser(url: &str) {
     }
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> ExitCode {
-    let args = Args::parse();
-    let stations = match playlist::load(&args.playlist) {
-        Ok(stations) => stations,
-        // the list cannot be loaded: the server starts with an empty one and tries again when the
-        // file changes (S4)
-        Err(error) => {
-            eprintln!("warning: {error}; starting without stations");
-            Vec::new()
+/// Sets up the log: to the file that was asked for, or warnings to the terminal.
+fn init_logging(file: Option<&std::path::Path>) -> Result<(), String> {
+    let _ = match file {
+        Some(path) => {
+            let file = std::fs::File::create(path)
+                .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+            tracing_subscriber::fmt()
+                .with_max_level(tracing::Level::DEBUG)
+                .with_writer(std::sync::Mutex::new(file))
+                .with_ansi(false)
+                .try_init()
         }
+        None => tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::WARN)
+            .with_writer(std::io::stderr)
+            .try_init(),
     };
-    match &args.log {
-        Some(path) => match std::fs::File::create(path) {
-            Ok(file) => {
-                let _ = tracing_subscriber::fmt()
-                    .with_max_level(tracing::Level::DEBUG)
-                    .with_writer(std::sync::Mutex::new(file))
-                    .with_ansi(false)
-                    .try_init();
-            }
-            Err(error) => {
-                eprintln!("error: cannot write {}: {error}", path.display());
-                return ExitCode::FAILURE;
-            }
-        },
-        None => {
-            let _ = tracing_subscriber::fmt()
-                .with_max_level(tracing::Level::WARN)
-                .with_writer(std::io::stderr)
-                .try_init();
-        }
-    }
+    Ok(())
+}
 
+/// The player, with the behaviour of this interface and what the configuration file holds.
+fn build_player(stations: Vec<streamer_core::playlist::Station>, args: &Args) -> Player {
     let config_path = args
         .config
         .clone()
         .or_else(streamer_core::config::default_config_path);
-    let mut player = Player::new(stations, args.device)
+    let mut player = Player::new(stations, args.device.clone())
         .with_one_change_at_a_time()
         .with_failure_lines()
         .with_fifo_pause(streamer_core::limits::Limits::default())
@@ -179,6 +167,49 @@ async fn main() -> ExitCode {
             Err(error) => eprintln!("warning: ignoring the configuration: {error}"),
         }
     }
+    player
+}
+
+/// Tells where the page is, and gives the logos to the speakers when they can reach this server.
+fn announce(listener: &tokio::net::TcpListener, args: &Args) {
+    let address = listener.local_addr().unwrap_or(args.listen);
+    // a renderer can load the logos from here only when the page is reached from the network
+    if !address.ip().is_loopback() {
+        streamer_core::logos::serve(address.port(), args.logos.clone());
+    }
+    for url in page_urls(address) {
+        println!("Cacofone Streamer is at {url}");
+    }
+    println!("(Ctrl-C to quit)");
+    if args.open {
+        // the page of this computer: 0.0.0.0 is not an address to open
+        let host = if address.ip().is_unspecified() {
+            "localhost".to_string()
+        } else {
+            address.ip().to_string()
+        };
+        open_browser(&format!("http://{host}:{}/", address.port()));
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
+    let args = Args::parse();
+    let stations = match playlist::load(&args.playlist) {
+        Ok(stations) => stations,
+        // the list cannot be loaded: the server starts with an empty one and tries again when the
+        // file changes (S4)
+        Err(error) => {
+            eprintln!("warning: {error}; starting without stations");
+            Vec::new()
+        }
+    };
+    if let Err(error) = init_logging(args.log.as_deref()) {
+        eprintln!("error: {error}");
+        return ExitCode::FAILURE;
+    }
+
+    let player = build_player(stations, &args);
     let options = PcmOptions {
         prefill: Duration::from_secs(args.buffer),
         handoff: args.handoff.into(),
@@ -212,24 +243,7 @@ async fn main() -> ExitCode {
         stations,
         logos: args.logos.clone(),
     });
-    let address = listener.local_addr().unwrap_or(args.listen);
-    // a renderer can load the logos from here only when the page is reached from the network
-    if !address.ip().is_loopback() {
-        streamer_core::logos::serve(address.port(), args.logos.clone());
-    }
-    for url in page_urls(address) {
-        println!("Cacofone Streamer is at {url}");
-    }
-    println!("(Ctrl-C to quit)");
-    if args.open {
-        // the page of this computer: 0.0.0.0 is not an address to open
-        let host = if address.ip().is_unspecified() {
-            "localhost".to_string()
-        } else {
-            address.ip().to_string()
-        };
-        open_browser(&format!("http://{host}:{}/", address.port()));
-    }
+    announce(&listener, &args);
     // the streams of changes that pages keep open never end by themselves: Ctrl-C ends the
     // server without waiting for them
     let served = tokio::select! {

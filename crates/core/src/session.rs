@@ -95,6 +95,30 @@ pub struct PcmOptions {
     pub handoff: HandoffMode,
 }
 
+/// The buffer that the station fills: the one that is given, played from where it is, or a new
+/// one that is started.
+fn open_live(
+    existing: Option<&Arc<Live>>,
+    station: &Station,
+    options: &PcmOptions,
+    max_format: OutputFormat,
+    format: OutputFormat,
+) -> Arc<Live> {
+    if let Some(live) = existing {
+        // whatever it holds is played, and the buffer waits for the first audio if empty
+        live.release();
+        return Arc::clone(live);
+    }
+    Arc::new(Live::start(
+        &station.url,
+        options.live_config(if options.handoff == HandoffMode::Off {
+            max_format
+        } else {
+            format
+        }),
+    ))
+}
+
 impl PcmOptions {
     /// A buffer of a station in this fixed format, of the length that is asked for.
     fn live_config(&self, format: OutputFormat) -> LiveConfig {
@@ -381,6 +405,20 @@ impl Renderer {
             .await
     }
 
+    /// The relay that serves the buffer to the speaker: in memory to a sound card of this
+    /// computer, over the network to a speaker.
+    async fn start_relay(
+        &self,
+        live: &Arc<Live>,
+        options: RelayOptions,
+        address: IpAddr,
+    ) -> Result<Arc<PcmRelay>, PlayError> {
+        Ok(Arc::new(match &self.local {
+            Some(local) => PcmRelay::start_pipe(&local.pipes, Arc::clone(live), options)?,
+            None => PcmRelay::start(address, Arc::clone(live), options).await?,
+        }))
+    }
+
     #[allow(clippy::too_many_arguments)]
     async fn start_pcm_inner(
         &self,
@@ -408,33 +446,14 @@ impl Renderer {
             // before the station is decoded, so it is the one the playlist recorded for the
             // station, up to what the renderer takes; the station is converted to it.
             let format = first_format(station, max_format, modes);
-            let live = existing.clone().unwrap_or_else(|| {
-                Arc::new(Live::start(
-                    &station.url,
-                    options.live_config(if options.handoff == HandoffMode::Off {
-                        max_format
-                    } else {
-                        format
-                    }),
-                ))
-            });
-            if existing.is_some() {
-                // whatever it holds is played, and the buffer waits for the first audio if empty
-                live.release();
-            }
+            let live = open_live(existing.as_ref(), station, options, max_format, format);
             on_loading(Arc::clone(&live));
             let format = live.format().unwrap_or(format);
             // the song is not known yet: the renderer is told it at the next song
             let named = Named::of(station, options.handoff, format, mime);
             let mut relay_options = options.relay;
             relay_options.silence_first = true;
-            let relay = Arc::new(match &self.local {
-                // a sound card of this computer is reached in memory, a speaker over the network
-                Some(local) => {
-                    PcmRelay::start_pipe(&local.pipes, Arc::clone(&live), relay_options)?
-                }
-                None => PcmRelay::start(address, Arc::clone(&live), relay_options).await?,
-            });
+            let relay = self.start_relay(&live, relay_options, address).await?;
             let meta = named.meta(None);
             let attempt = attempt_with_retry(
                 &self.transport,

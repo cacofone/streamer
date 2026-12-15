@@ -293,70 +293,77 @@ impl Player {
                 self.emit(Event::LowerQuality { station });
                 Vec::new()
             }
-            Msg::SwitchFailed { station, failure } => {
-                // the new station did not come: what played goes on, and its buffer stays
-                if matches!(self.playback, Playback::Switching(_)) {
-                    self.playback = Playback::Idle;
-                }
-                if self.switches.failure_lines
-                    && matches!(failure, SwitchFailure::Station(_))
-                    && let Some(url) = self
-                        .stations
-                        .iter()
-                        .find(|s| s.name == station)
-                        .map(|s| s.url.clone())
-                {
-                    self.marks.down.insert(url);
-                }
-                self.emit(Event::SwitchFailed { station, failure });
-                Vec::new()
-            }
+            Msg::SwitchFailed { station, failure } => self.on_switch_failed(station, failure),
             Msg::MoveFailed { fault, error } => self.on_move_failed(fault, error),
-            Msg::Done(done) => {
-                if matches!(self.playback, Playback::Resuming) {
-                    self.playback = Playback::Idle;
-                    if done == Done::Resumed && self.switches.fifo_pause {
-                        self.clear_hold();
-                        self.station_state = SavedState::Playing;
-                    }
-                }
-                self.emit(Event::Done(done));
-                vec![Command::Refresh]
-            }
+            Msg::Done(done) => self.on_done(done),
             Msg::StartFailed {
                 station,
                 fault,
                 error,
             } => self.on_start_failed(station, fault, error),
-            Msg::Failed(failure) => {
-                // a station that was starting and failed has no buffer any more
-                if matches!(
-                    self.playback,
-                    Playback::Starting { .. } | Playback::Resuming
-                ) {
-                    self.playback = Playback::Idle;
-                }
-                // a speaker that refuses the volume while it is stopped locks its controls (V2)
-                if self.switches.failure_lines
-                    && matches!(
-                        failure,
-                        Failure::Failed {
-                            action: Action::Volume | Action::Mute,
-                            ..
-                        }
-                    )
-                    && !self.is_playing()
-                    && let Some(renderer) = self.active_renderer()
-                {
-                    let speaker = renderer.name.clone();
-                    self.marks.volume_locked.insert(renderer.uuid.clone());
-                    self.emit(Event::VolumeLocked { speaker });
-                    return Vec::new();
-                }
-                self.emit(Event::Failed(failure));
-                Vec::new()
+            Msg::Failed(failure) => self.on_failed(failure),
+        }
+    }
+
+    /// The new station did not come: what played goes on, and its buffer stays.
+    fn on_switch_failed(&mut self, station: String, failure: SwitchFailure) -> Vec<Command> {
+        // the new station did not come: what played goes on, and its buffer stays
+        if matches!(self.playback, Playback::Switching(_)) {
+            self.playback = Playback::Idle;
+        }
+        if self.switches.failure_lines
+            && matches!(failure, SwitchFailure::Station(_))
+            && let Some(url) = self
+                .stations
+                .iter()
+                .find(|s| s.name == station)
+                .map(|s| s.url.clone())
+        {
+            self.marks.down.insert(url);
+        }
+        self.emit(Event::SwitchFailed { station, failure });
+        Vec::new()
+    }
+
+    fn on_done(&mut self, done: Done) -> Vec<Command> {
+        if matches!(self.playback, Playback::Resuming) {
+            self.playback = Playback::Idle;
+            if done == Done::Resumed && self.switches.fifo_pause {
+                self.clear_hold();
+                self.station_state = SavedState::Playing;
             }
         }
+        self.emit(Event::Done(done));
+        vec![Command::Refresh]
+    }
+
+    fn on_failed(&mut self, failure: Failure) -> Vec<Command> {
+        // a station that was starting and failed has no buffer any more
+        if matches!(
+            self.playback,
+            Playback::Starting { .. } | Playback::Resuming
+        ) {
+            self.playback = Playback::Idle;
+        }
+        // a speaker that refuses the volume while it is stopped locks its controls (V2)
+        if self.switches.failure_lines
+            && matches!(
+                failure,
+                Failure::Failed {
+                    action: Action::Volume | Action::Mute,
+                    ..
+                }
+            )
+            && !self.is_playing()
+            && let Some(renderer) = self.active_renderer()
+        {
+            let speaker = renderer.name.clone();
+            self.marks.volume_locked.insert(renderer.uuid.clone());
+            self.emit(Event::VolumeLocked { speaker });
+            return Vec::new();
+        }
+        self.emit(Event::Failed(failure));
+        Vec::new()
     }
 
     /// The renderers that a search found, or why it found none.

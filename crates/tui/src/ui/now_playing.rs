@@ -52,118 +52,143 @@ pub(super) fn header_height(app: &App, screen_width: u16) -> u16 {
 /// The lines of the top block. A stream URL that does not fit is cut into pieces under each
 /// other, with the label only on the first, so that it can be read in full.
 pub(super) fn now_playing_lines(app: &App, width: usize, with_output: bool) -> Vec<Line<'static>> {
-    let label = |name: &str| {
-        Span::styled(
-            format!("{name:<LABEL_WIDTH$}"),
-            Style::new().fg(Color::DarkGray),
-        )
-    };
-    let margin = || Span::raw(" ".repeat(usize::from(HEADER_PADDING)));
-    let dim = Style::new().fg(Color::DarkGray);
-    // the spinner sits in the middle one of the three columns: blank, spinner, blank
-    let frames = app.glyphs.spinner;
-    let frame = frames[app.spinner_frame % frames.len()];
-    let yellow = Style::new().fg(Color::Yellow);
-    let spinning = |word: &str| {
-        vec![
-            Span::raw(" "),
-            Span::styled(frame, yellow),
-            Span::raw(" "),
-            Span::styled(word_cell(word), yellow),
-        ]
-    };
-
     // The block always has the same three lines: what is going on, and the Quality and the Stream
     // with their labels. What is known about them is filled in; the rest stays empty.
-    let (first, quality, container, stream): (
-        Vec<Span<'static>>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    );
+    let (first, quality, container, stream) = state_parts(app);
+    let mut lines = vec![Line::from(first)];
+    lines.push(quality_line(app, quality, container, with_output));
+    lines.extend(stream_lines(stream, width));
+    lines.push(track_line(app));
+    lines
+}
+
+const DIM: Style = Style::new().fg(Color::DarkGray);
+const YELLOW: Style = Style::new().fg(Color::Yellow);
+
+fn label(name: &str) -> Span<'static> {
+    Span::styled(format!("{name:<LABEL_WIDTH$}"), DIM)
+}
+
+fn margin() -> Span<'static> {
+    Span::raw(" ".repeat(usize::from(HEADER_PADDING)))
+}
+
+/// The state word of the first line with the spinner in the middle one of the three columns:
+/// blank, spinner, blank.
+fn spinning(app: &App, word: &str) -> Vec<Span<'static>> {
+    let frames = app.glyphs.spinner;
+    vec![
+        Span::raw(" "),
+        Span::styled(frames[app.spinner_frame % frames.len()], YELLOW),
+        Span::raw(" "),
+        Span::styled(word_cell(word), YELLOW),
+    ]
+}
+
+/// The first line, and what is known about the quality, the container and the stream.
+#[allow(clippy::type_complexity)]
+fn state_parts(
+    app: &App,
+) -> (
+    Vec<Span<'static>>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+) {
     if let Some(name) = app.player.starting_name() {
         // a station was just asked for: the old state is not shown, but what the playlist says
         // about this station is
-        let mut line = spinning("Loading");
+        let mut line = spinning(app, "Loading");
         line.push(Span::styled(
             name.to_string(),
             Style::new().add_modifier(Modifier::BOLD),
         ));
-        first = line;
         let station = app.player.stations().iter().find(|s| s.name == name);
-        quality = station
+        let quality = station
             .map(|s| s.quality().to_string())
             .filter(|q| !q.is_empty());
-        container = station.and_then(|s| s.container.clone());
         // The address of the station is not shown: a stream that has to be converted is not
         // played from there, the renderer is given the relay's address instead, and showing one
         // and then the other is only a distraction. The stream shows when the renderer has it.
-        stream = None;
-    } else if let Some(p) = &app.player.playing() {
-        // the state is a coloured word, with no symbol
-        let state = state_word(&p.state).unwrap_or(p.state.as_str());
-        let color = match p.state {
-            TransportState::Playing => Color::Green,
-            TransportState::Paused | TransportState::Transitioning => Color::Yellow,
-            TransportState::Stopped => Color::Red,
-            TransportState::NoMediaPresent => Color::DarkGray,
-            _ => Color::Reset,
-        };
-        let playing = p.state.is_playing();
-        // a resume, or a load that the renderer reports, shows the spinner next to the state
-        // while the station and its details stay where they are
-        let mut line = if app.player.is_resuming() {
-            spinning("Resuming")
-        } else if p.state.is_transitioning() {
-            spinning("Loading")
-        } else {
-            vec![
-                margin(),
-                Span::styled(word_cell(state), Style::new().fg(color)),
-            ]
-        };
-        if let Some(title) = &p.title {
-            // the name of the stream that is playing is green too
-            let title_style = if playing {
-                Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)
-            } else {
-                Style::new().add_modifier(Modifier::BOLD)
-            };
-            line.push(Span::styled(title.clone(), title_style));
-        }
-        if let Some(position) = &p.position {
-            let time = match &p.duration {
-                Some(duration) => format!("  {position} / {duration}"),
-                None => format!("  {position}"),
-            };
-            line.push(Span::styled(time, dim));
-        }
-        first = line;
-        quality = p.quality.as_ref().map(|q| q.to_string());
-        container = p.container.clone();
-        // the address of the stream the renderer gets never changes and says nothing: the
-        // station's own address is what the Stream row shows
-        stream = if app.player.session().is_some() {
-            p.station_url.clone()
-        } else {
-            p.uri.clone()
-        };
-    } else if app.player.active_renderer().is_some() {
-        first = vec![margin(), Span::raw("Reading the state of the renderer...")];
-        (quality, container, stream) = (None, None, None);
-    } else {
-        first = vec![margin(), Span::raw("Press d to choose a renderer.")];
-        (quality, container, stream) = (None, None, None);
+        return (
+            line,
+            quality,
+            station.and_then(|s| s.container.clone()),
+            None,
+        );
     }
+    let Some(p) = &app.player.playing() else {
+        let text = if app.player.active_renderer().is_some() {
+            "Reading the state of the renderer..."
+        } else {
+            "Press d to choose a renderer."
+        };
+        return (vec![margin(), Span::raw(text)], None, None, None);
+    };
+    // the state is a coloured word, with no symbol
+    let state = state_word(&p.state).unwrap_or(p.state.as_str());
+    let color = match p.state {
+        TransportState::Playing => Color::Green,
+        TransportState::Paused | TransportState::Transitioning => Color::Yellow,
+        TransportState::Stopped => Color::Red,
+        TransportState::NoMediaPresent => Color::DarkGray,
+        _ => Color::Reset,
+    };
+    // a resume, or a load that the renderer reports, shows the spinner next to the state
+    // while the station and its details stay where they are
+    let mut line = if app.player.is_resuming() {
+        spinning(app, "Resuming")
+    } else if p.state.is_transitioning() {
+        spinning(app, "Loading")
+    } else {
+        vec![
+            margin(),
+            Span::styled(word_cell(state), Style::new().fg(color)),
+        ]
+    };
+    if let Some(title) = &p.title {
+        // the name of the stream that is playing is green too
+        let title_style = if p.state.is_playing() {
+            Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)
+        } else {
+            Style::new().add_modifier(Modifier::BOLD)
+        };
+        line.push(Span::styled(title.clone(), title_style));
+    }
+    if let Some(position) = &p.position {
+        let time = match &p.duration {
+            Some(duration) => format!("  {position} / {duration}"),
+            None => format!("  {position}"),
+        };
+        line.push(Span::styled(time, DIM));
+    }
+    // the address of the stream the renderer gets never changes and says nothing: the
+    // station's own address is what the Stream row shows
+    let stream = if app.player.session().is_some() {
+        p.station_url.clone()
+    } else {
+        p.uri.clone()
+    };
+    (
+        line,
+        p.quality.as_ref().map(|q| q.to_string()),
+        p.container.clone(),
+        stream,
+    )
+}
 
-    let mut lines = vec![Line::from(first)];
-
-    // Quality: the format, what the stream is, and whether it goes through this computer
+/// Quality: the format, what the stream is, and whether it goes through this computer.
+fn quality_line(
+    app: &App,
+    quality: Option<String>,
+    container: Option<String>,
+    with_output: bool,
+) -> Line<'static> {
     let mut spans = vec![margin(), label("Quality")];
     // what the station is, then what is sent: both start with the name of the format
     let has_container = container.is_some();
     if let Some(container) = container {
-        spans.push(Span::styled(container, dim));
+        spans.push(Span::styled(container, DIM));
     }
     if let Some(quality) = quality {
         let gap = if has_container { " " } else { "" };
@@ -181,33 +206,40 @@ pub(super) fn now_playing_lines(app: &App, width: usize, with_output: bool) -> V
                 format.pcm_label(),
                 format.kbps()
             ),
-            yellow,
+            YELLOW,
         ));
     }
-    lines.push(Line::from(spans));
+    Line::from(spans)
+}
 
-    // Stream: the address, cut into pieces under each other when it does not fit
+/// Stream: the address, cut into pieces under each other when it does not fit.
+fn stream_lines(stream: Option<String>, width: usize) -> Vec<Line<'static>> {
     let characters: Vec<char> = stream.unwrap_or_default().chars().collect();
     if characters.is_empty() {
-        lines.push(Line::from(vec![margin(), label("Stream")]));
-    } else {
-        let room = width.saturating_sub(LABEL_WIDTH).max(1);
-        for (n, piece) in characters.chunks(room).enumerate() {
+        return vec![Line::from(vec![margin(), label("Stream")])];
+    }
+    let room = width.saturating_sub(LABEL_WIDTH).max(1);
+    characters
+        .chunks(room)
+        .enumerate()
+        .map(|(n, piece)| {
             let start = if n == 0 {
                 label("Stream")
             } else {
                 Span::raw(" ".repeat(LABEL_WIDTH))
             };
-            lines.push(Line::from(vec![
+            Line::from(vec![
                 margin(),
                 start,
                 Span::raw(piece.iter().collect::<String>()),
-            ]));
-        }
-    }
+            ])
+        })
+        .collect()
+}
 
-    // Track: the song that is heard, and what else the station says about it. While a station
-    // starts, the song of the old one is not shown.
+/// Track: the song that is heard, and what else the station says about it. While a station
+/// starts, the song of the old one is not shown.
+fn track_line(app: &App) -> Line<'static> {
     let mut spans = vec![margin(), label("Track")];
     let track = app
         .player
@@ -221,11 +253,10 @@ pub(super) fn now_playing_lines(app: &App, width: usize, with_output: bool) -> V
             ));
         }
         if let Some(details) = track.details() {
-            spans.push(Span::styled(format!("  {details}"), dim));
+            spans.push(Span::styled(format!("  {details}"), DIM));
         }
     }
-    lines.push(Line::from(spans));
-    lines
+    Line::from(spans)
 }
 
 /// The rows of the top block that hold the Quality and the Stream lines.

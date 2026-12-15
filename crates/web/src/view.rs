@@ -366,17 +366,7 @@ fn now_of_renderer(player: &Player) -> Now {
         ..Now::default()
     };
     if let Some(name) = player.starting_name() {
-        // a station was just asked for: the old state is not shown, but what the playlist says
-        // about this station is
-        let station = player.stations().iter().find(|s| s.name == name);
-        now.phase = "loading";
-        now.title = Some(name.to_string());
-        now.logo = station.and_then(|s| s.logo.as_deref()).map(local_logo);
-        now.quality = station
-            .map(|s| s.quality().format().to_string())
-            .filter(|q| !q.is_empty());
-        now.container = station.and_then(|s| s.container.clone());
-        return now;
+        return now_starting(now, player, name);
     }
     let Some(playing) = player.playing() else {
         now.phase = if player.active_renderer().is_some() {
@@ -386,6 +376,25 @@ fn now_of_renderer(player: &Player) -> Now {
         };
         return now;
     };
+    now_playing(now, player, playing)
+}
+
+/// A station was just asked for: the old state is not shown, but what the playlist says about
+/// this station is.
+fn now_starting(mut now: Now, player: &Player, name: &str) -> Now {
+    let station = player.stations().iter().find(|s| s.name == name);
+    now.phase = "loading";
+    now.title = Some(name.to_string());
+    now.logo = station.and_then(|s| s.logo.as_deref()).map(local_logo);
+    now.quality = station
+        .map(|s| s.quality().format().to_string())
+        .filter(|q| !q.is_empty());
+    now.container = station.and_then(|s| s.container.clone());
+    now
+}
+
+/// What the speaker says it plays, and what is known about the station behind it.
+fn now_playing(mut now: Now, player: &Player, playing: &streamer_core::player::Playing) -> Now {
     now.phase = if player.is_resuming() {
         "resuming"
     } else if playing.state.is_transitioning() {
@@ -415,7 +424,40 @@ fn now_of_renderer(player: &Player) -> Now {
             }),
         }
     });
-    now.path = player.signal_path().map(|path| match path {
+    now.path = player.signal_path().map(path_of);
+    // the address of the stream the renderer gets never changes and says nothing: the station's
+    // own address is the one shown
+    now.logo = station.and_then(|s| s.logo.as_deref()).map(local_logo);
+    now.stream = if player.session().is_some() {
+        playing.station_url.clone()
+    } else {
+        playing.uri.clone()
+    };
+    now.track = player.current_track().map(|track| Track {
+        headline: track.headline(),
+        details: track.details(),
+    });
+    if playing.state.is_idle() {
+        // a speaker that is stopped (or has nothing loaded) plays no station, whatever it still
+        // holds: the page asks for one, the same for every speaker
+        now.title = None;
+        now.logo = None;
+        now.quality = None;
+        now.container = None;
+        now.stream = None;
+        now.sent = None;
+        now.path = None;
+        now.track = None;
+    } else if now.title.is_none() && player.session().is_none() {
+        // it plays or holds something that this program did not start, and that says nothing
+        // about itself
+        now.title = Some("Another source".to_string());
+    }
+    now
+}
+
+fn path_of(path: SignalPath) -> Path {
+    match path {
         SignalPath::Direct => Path {
             kind: "direct",
             detail: None,
@@ -432,40 +474,7 @@ fn now_of_renderer(player: &Player) -> Now {
                 _ => "depth",
             }),
         },
-    });
-    // the address of the stream the renderer gets never changes and says nothing: the station's
-    // own address is the one shown
-    now.logo = playing
-        .station_url
-        .as_deref()
-        .and_then(|url| streamer_core::playlist::find_by_url(player.stations(), url))
-        .and_then(|s| s.logo.as_deref())
-        .map(local_logo);
-    now.stream = if player.session().is_some() {
-        playing.station_url.clone()
-    } else {
-        playing.uri.clone()
-    };
-    now.track = player.current_track().map(|track| Track {
-        headline: track.headline(),
-        details: track.details(),
-    });
-    if playing.state.is_idle() {
-        // a speaker that is stopped (or has nothing loaded) plays no station, whatever it still holds: the page
-        // asks for one, the same for every speaker
-        now.title = None;
-        now.logo = None;
-        now.quality = None;
-        now.container = None;
-        now.stream = None;
-        now.sent = None;
-        now.path = None;
-        now.track = None;
-    } else if now.title.is_none() && player.session().is_none() {
-        // it plays or holds something that this program did not start, and that says nothing about itself
-        now.title = Some("Another source".to_string());
     }
-    now
 }
 
 fn next(player: &Player, incoming: &Incoming) -> Next {
