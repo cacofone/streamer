@@ -25,7 +25,7 @@ A test checks rules 1 and 3: no `module_`, `deck_` or `frame_` in `css/parts` or
 ## Done (2026-12-16)
 
 The code obeys rules 1 to 4, and `tests/component_rules.rs` checks rules 1 and 3. Since the baseline (commit b108f0d) the page is
-22 lines shorter: CSS 28 fewer, JS 6 more, the HTML the same.
+22 lines shorter at first: CSS 28 fewer, JS 6 more, the HTML the same.
 
 - **Settings a parent may set:** `--part_bar-fill`, `--part_art-initials`, `--part_art-shade`, `--part_button-bg`,
   `--part_button-icon`, `--speaker_row-pad`, `--speaker_row-min-h`, `--speaker_row-who-pad`, `--speaker_row-load-align`
@@ -40,10 +40,6 @@ The code obeys rules 1 to 4, and `tests/component_rules.rs` checks rules 1 and 3
   ids) is in the decks and the frame.
 - **Bugs found on the way:** the muted volume bar was never greyed, and the locked volume buttons were not greyed either.
 
-Still open, and allowed by the rules as they are written:
-
-- `part_count` and `part_badge` have no file of their own: the side bar and `deck_head` style them.
-- `part_ring` marks the element that holds the rings (`is_loading`, `is_finishing`, `is_fading`), and the station card's
-  CSS reads those classes.
-- The list row hides the artwork's shade with `.part_art::after { display: none }`, not with `--part_art-shade`, because
-  the computed style would otherwise change.
+Then (same day): `part_count` and `part_badge` got their own look, and the places that use them only place them;
+`part_ring` shows and hides its own rings (`is_shown`) and keeps only whether it waits, which dropped its fade state and
+timer; the list row turns the artwork's shade off with `--part_art-shade`. Since the baseline the page is 25 lines shorter.
