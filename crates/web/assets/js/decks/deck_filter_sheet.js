@@ -1,5 +1,13 @@
 // The filter and sort sheet.
 
+const SORTS = [
+  ["name", "Name"],
+  ["quality", "Quality"],
+  ["bitrate", "Bitrate"],
+  ["format", "Format"],
+  ["songs", "Song titles"],
+];
+
 function drawSheet() {
   byId("deck_filter_sheet__type_chips").replaceChildren(
     ...typeCounts.map((t) => chip(t.name, types.includes(t.name), () => toggleType(t.name), String(t.count))),
@@ -57,7 +65,7 @@ function clearFilters() {
   sort = null;
   localStorage.removeItem("types");
   localStorage.removeItem("sort");
-  markSort();
+  markSort(byId("deck_library__list_head"), sort);
   drawSheet();
   loadStations();
 }

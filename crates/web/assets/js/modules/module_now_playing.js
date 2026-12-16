@@ -2,13 +2,12 @@
 
 /** What the station sends, what is sent to the speaker, and what happens in between: the
  * resolution is said once when it is the same on both sides. */
-function drawMeta(now) {
+function drawMeta(meta, now) {
   const format = spaced(now.quality || "");
   const source = [format, now.container].filter(Boolean).join(" · ");
   const sent = now.sent ? (now.sent.same ? "PCM" : `${now.sent.resolution} PCM`) : "";
   const path = now.path ? pathLabel(now.path) : "";
   const key = `${source}\n${sent}\n${path}\n${now.path ? now.path.kind : ""}\n${window.innerWidth}`;
-  const meta = byId("deck_player__meta");
   const changed = now.path && now.path.detail ? `(${now.path.detail})` : "";
   meta.title = [source, sent && `→ ${sent}`, path, changed].filter(Boolean).join("  ");
   // only a change is drawn: the line is read on every update
@@ -57,8 +56,7 @@ function rollIfWider(box, place, roll, one, key) {
 /** The line under the title. It is drawn again only when it changes, so that a long one can move
  * without being restarted by every update. The way the audio is sent stays where it is; on a phone
  * a text that does not fit rolls from right to left and comes round again after a gap. */
-function drawSubtitle(text, path) {
-  const sub = byId("deck_player__subtitle");
+function drawSubtitle(sub, text, path) {
   const phone = isPhone();
   const key = `${phone}|${window.innerWidth}|${path ? path.kind : ""}|${text}`;
   if (sub.dataset.key === key) return;

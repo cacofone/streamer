@@ -243,7 +243,7 @@ item("modules", "module_station_card", "A station. In the grid it is a card with
   })()],
 ]);
 
-item("modules", "module_sort_header", "The header of the list's columns; a click sorts, the arrow says which way. Made by markSort().", `<div class="module_sort_header" style="width:100%;position:static">
+item("modules", "module_sort_header", "The header of the list's columns; a click sorts, the arrow says which way. Made by markSort(head, order).", `<div class="module_sort_header" style="width:100%;position:static">
   <span></span>
   <button type="button" class="module_sort_header__sort is_active" aria-pressed="true">Station<i class="module_sort_header__arrow" aria-hidden="true">▲</i></button>
   <button type="button" class="module_sort_header__sort" aria-pressed="false">Song titles<i class="module_sort_header__arrow" aria-hidden="true"></i></button>

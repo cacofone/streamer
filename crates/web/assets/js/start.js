@@ -25,7 +25,7 @@ const first = JSON.parse(byId("first_state").textContent);
 
 featured = first.featured;
 
-drawHero();
+drawFeatured();
 
 draw(first.state);
 

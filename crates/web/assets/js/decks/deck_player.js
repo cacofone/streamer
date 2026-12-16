@@ -92,7 +92,7 @@ function drawPlayer() {
   if (isPhone() && now.path && !now.next) {
     subPath = now.path;
   }
-  drawSubtitle(subText, subPath);
+  drawSubtitle(byId("deck_player__subtitle"), subText, subPath);
   byId("deck_player__pause").firstElementChild.firstElementChild.setAttribute(
     "href",
     now.pause_action === "pause" ? "#icon_pause" : "#icon_play",
@@ -106,7 +106,7 @@ function drawPlayer() {
   // the number is what the bar shows: the start-up fill, then how full the buffer is
   byId("deck_player__buffer_value").textContent = shown == null ? "" : `${shown}%`;
 
-  drawMeta(now);
+  drawMeta(byId("deck_player__meta"), now);
   drawVolume(byId("deck_player__volume"), now, now.volume_locked ? lockedVolume(false) : "");
   drawNext(byId("deck_player__next"), now.next);
 }

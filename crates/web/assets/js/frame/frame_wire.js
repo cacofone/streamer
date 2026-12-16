@@ -50,7 +50,7 @@ function wire() {
   for (const button of document.querySelectorAll("#deck_library__list_head .module_sort_header__sort")) {
     button.addEventListener("click", () => sortBy(button.dataset.sort));
   }
-  markSort();
+  markSort(byId("deck_library__list_head"), sort);
   setLayout(layout, false);
   for (const button of document.querySelectorAll("[data-theme-choice]")) {
     button.addEventListener("click", () => setTheme(button.dataset.themeChoice));
