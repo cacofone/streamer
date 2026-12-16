@@ -20,7 +20,8 @@ async function loadStations(show) {
     const kinds = types.length ? `&types=${encodeURIComponent(types.join(","))}` : "";
     const response = await fetch(`/api/stations?filter=${encodeURIComponent(filter)}${order}${kinds}`);
     stationsError = response.ok ? null : `the server answered ${response.status}`;
-    stations = response.ok ? await response.json() : [];
+    ({ featured, stations } = response.ok ? await response.json() : { featured, stations: [] });
+    drawFeatured();
   } catch (error) {
     stationsError = error.message || "no answer";
     stations = [];

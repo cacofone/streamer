@@ -182,11 +182,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/js/lib.js":
             return self.send_bytes(js(False), "text/javascript")
         if path == "/api/stations":
-            return self.send_bytes(json.dumps(stations()), "application/json")
+            return self.send_bytes(json.dumps({"featured": stations()[0], "stations": stations()}), "application/json")
         if path == "/api/types":
             return self.send_bytes(json.dumps([{"name": "Rock", "count": 8}, {"name": "Jazz", "count": 3}, {"name": "Classical", "count": 1}]), "application/json")
-        if path == "/api/featured":
-            return self.send_bytes(json.dumps(stations()[0]), "application/json")
         if path == "/api/events":
             return self.events()
         file = (ASSETS / path.lstrip("/")).resolve()

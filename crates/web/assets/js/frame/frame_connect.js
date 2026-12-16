@@ -2,17 +2,6 @@
 
 let eventSource;
 
-/** Fetches the station to feature. */
-async function loadFeatured() {
-  try {
-    const response = await fetch("/api/featured");
-    featured = await response.json();
-    drawFeatured();
-  } catch {
-    // the page is drawn again at the next change
-  }
-}
-
 /** The featured station in the head, and its colour in the glow behind the page. */
 function drawFeatured() {
   drawHero(byId("deck_head__hero"), featured);
@@ -52,7 +41,6 @@ function draw(next) {
   byId("deck_side__check_all").disabled = !!view.checking;
   if (view.stations_rev !== stationsRev) {
     stationsRev = view.stations_rev;
-    loadFeatured();
     loadStations();
   } else {
     markPlaying();

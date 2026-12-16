@@ -113,7 +113,6 @@ pub(crate) fn router(shared: Shared) -> Router {
         .route("/api/state", get(state))
         .route("/api/events", get(events))
         .route("/api/stations", get(stations))
-        .route("/api/featured", get(featured))
         .route("/api/types", get(types))
         .route("/api/play/{index}", post(play))
         .route("/api/pause", simple(Request::PauseOrResume))
@@ -248,7 +247,7 @@ struct Filter {
     types: String,
 }
 
-/// The stations whose name contains `filter`.
+/// The stations whose name contains `filter`, and the station to feature, if there is one: it does not depend on the filter.
 async fn stations(State(shared): State<Shared>, Query(query): Query<Filter>) -> Response {
     let stations = shared.stations.borrow();
     let mut indices = playlist::matching(&stations, &query.filter);
@@ -260,7 +259,8 @@ async fn stations(State(shared): State<Shared>, Query(query): Query<Filter>) -> 
         .into_iter()
         .map(|index| StationRow::of(index, &stations[index]))
         .collect();
-    axum::Json(rows).into_response()
+    axum::Json(serde_json::json!({ "featured": featured_row(&shared), "stations": rows }))
+        .into_response()
 }
 
 /// The types that stations have, and how many have each.
@@ -271,11 +271,6 @@ async fn types(State(shared): State<Shared>) -> Response {
         .map(|(name, count)| serde_json::json!({ "name": name, "count": count }))
         .collect();
     axum::Json(types).into_response()
-}
-
-/// The station to feature, if there is one.
-async fn featured(State(shared): State<Shared>) -> Response {
-    axum::Json(featured_row(&shared)).into_response()
 }
 
 fn featured_row(shared: &Shared) -> Option<StationRow> {
@@ -576,7 +571,9 @@ mod tests {
             )
             .await
             .unwrap();
-        let rows: serde_json::Value = serde_json::from_str(&body(response).await).unwrap();
+        let rows =
+            serde_json::from_str::<serde_json::Value>(&body(response).await).unwrap()["stations"]
+                .clone();
         let names: Vec<&str> = rows
             .as_array()
             .unwrap()
@@ -602,13 +599,15 @@ mod tests {
         });
         let response = app
             .oneshot(
-                HttpRequest::get("/api/featured")
+                HttpRequest::get("/api/stations")
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
-        let featured: serde_json::Value = serde_json::from_str(&body(response).await).unwrap();
+        let featured =
+            serde_json::from_str::<serde_json::Value>(&body(response).await).unwrap()["featured"]
+                .clone();
         assert_eq!(featured["name"], "Hi");
         assert_eq!(featured["hi_res"], true);
     }
@@ -635,7 +634,9 @@ mod tests {
                     .oneshot(HttpRequest::get(uri).body(Body::empty()).unwrap())
                     .await
                     .unwrap();
-                let rows: serde_json::Value = serde_json::from_str(&body(response).await).unwrap();
+                let rows = serde_json::from_str::<serde_json::Value>(&body(response).await)
+                    .unwrap()["stations"]
+                    .clone();
                 rows.as_array()
                     .unwrap()
                     .iter()
