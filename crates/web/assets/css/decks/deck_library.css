@@ -3,41 +3,7 @@
   .deck_library { padding: 0 var(--gutter) calc(var(--player) + var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
 }
 .deck_library__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr)); gap: var(--sp-4); }
-.deck_library__grid.as_list .module_station_card {
-  --cols: var(--logo-sm) minmax(0, 2fr) repeat(4, minmax(0, 1fr)) var(--ctl-lg);
-  display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--sp-4);
-  padding: var(--sp-2) var(--card-pad);
-}
 .deck_library__grid.as_list { grid-template-columns: 1fr; gap: var(--sp-1); }
-@media (min-width: 761px) {
-  /* list rows: logo left, play button right; the highlight hangs out by the content's space */
-  .deck_library__grid.as_list .module_station_card { margin-inline: calc(-1 * var(--inset)); }
-}
-.deck_library__grid.as_list .part_art { width: var(--logo-sm); }
-.deck_library__grid.as_list .part_art .part_art__initials { font-size: var(--fs-lg); }
-.deck_library__grid.as_list .part_art .module_station_card__play, .deck_library__grid.as_list .part_art .module_station_card__eq, .deck_library__grid.as_list .part_art::after { display: none; }
-.deck_library__grid.as_list .module_station_row__play { display: grid; }
-.deck_library__grid.as_list .module_station_card.is_playing .module_station_row__play { display: none; }
-.deck_library__grid.as_list .module_station_card.is_playing .module_station_row__eq { display: grid; color: var(--accent); }
-.deck_library__grid.as_list .module_station_card__meta { display: contents; }
-.deck_library__grid.as_list .module_station_card__name { -webkit-line-clamp: 1; }
-.deck_library__grid.as_list .module_station_card__sub { display: none; }
-.deck_library__grid.as_list .module_station_row__cell { display: block; min-width: 0; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.deck_library__grid.as_list .module_station_row__kbps { font-variant-numeric: tabular-nums; }
-.deck_library__grid.as_list .module_station_row__info { color: var(--text); }
-.deck_library__grid.as_list .module_station_row__cell.is_hi_res { color: var(--accent); }
-@media (max-width: 1000px) {
-  .deck_library__grid.as_list .module_station_card { --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); }
-  .deck_library__grid.as_list .module_station_row__info, .deck_library__grid.as_list .module_station_row__format, .deck_library__grid.as_list .module_station_row__kbps { display: none; }
-}
 @media (max-width: 760px) {
   .deck_library__grid { gap: var(--sp-3); }
-  /* phone: the row's border is --sp-1 from the screen edge, and the content stays on the page edge */
-  .deck_library__grid.as_list .module_station_card {
-    --cols: var(--logo-sm) minmax(0, 1fr) var(--quality-col) var(--ctl-lg); column-gap: var(--sp-3);
-    margin-inline: calc(var(--sp-1) - var(--gutter)); padding-inline: calc(var(--gutter) - var(--sp-1) - var(--hairline));  /* less the border */
-  }
-  .deck_library__grid.as_list .module_station_card__name { -webkit-line-clamp: 2; }
 }
-.deck_library__grid.as_list .part_art .part_ring { display: none; }
-.deck_library__grid.as_list .module_station_row__ring { display: block; }

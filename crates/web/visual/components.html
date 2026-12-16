@@ -219,7 +219,7 @@ item("modules", "module_hero", "The featured station: artwork, a line above, its
   return hero;
 })());
 
-item("modules", "module_station_card / module_station_row", "A station. In the grid it is a card with the artwork on top; in the list it is a row with columns. The same element, laid out by deck_library__grid (as_list for the list). Made by card().", [
+item("modules", "module_station_card", "A station. In the grid it is a card with the artwork on top; as_row it is a row of the list, with columns. Made by card(station, row).", [
   ["grid", (() => {
     const grid = el("div", { className: "deck_library__grid", style: "width:200px" });
     grid.append(card(STATION({ index: 0 })));
@@ -234,7 +234,7 @@ item("modules", "module_station_card / module_station_row", "A station. In the g
   })()],
   ["list rows", (() => {
     const grid = el("div", { className: "deck_library__grid as_list", style: "width:100%" });
-    const rows = [STATION({ index: 2, name: "Deep Space One" }), STATION({ index: 3, name: "Alpine Folk", format: "16-bit/48 kHz", container: "AAC", hi_res: false, kbps: 256, songs: "no" }), STATION({ index: 4, name: "Night Train FM", format: "24-bit/96 kHz", container: "FLAC", kbps: 2800 })].map(card);
+    const rows = [STATION({ index: 2, name: "Deep Space One" }), STATION({ index: 3, name: "Alpine Folk", format: "16-bit/48 kHz", container: "AAC", hi_res: false, kbps: 256, songs: "no" }), STATION({ index: 4, name: "Night Train FM", format: "24-bit/96 kHz", container: "FLAC", kbps: 2800 })].map((s) => card(s, true));
     rows[1].classList.add("is_playing");
     rows[2].classList.add("is_selected");
     grid.append(...rows);

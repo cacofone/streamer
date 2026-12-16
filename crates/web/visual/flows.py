@@ -95,7 +95,7 @@ flow("pick_a_card_then_play", layout="grid", steps=[
 flow("pick_is_let_go", layout="grid", steps=[
     ("click", f"{CARD}:nth-child(2)"), ("click", f"{CARD}:nth-child(4)"), ("wait", 5.4)])
 flow("play_from_the_row", steps=[
-    ("click", f"{CARD}:nth-child(2) .module_station_row__play"), ("click", f"{CARD}:nth-child(2)")])
+    ("click", f"{CARD}:nth-child(2) .module_station_card__row_play"), ("click", f"{CARD}:nth-child(2)")])
 flow("play_the_hero", steps=[("click", "#deck_head__hero_play")])
 
 flow("layout_grid_list_grid", steps=[

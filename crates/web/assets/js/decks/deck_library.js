@@ -7,6 +7,7 @@ function setLayout(next, remember = true) {
   byId("deck_library__view_grid").setAttribute("aria-pressed", String(layout === "grid"));
   byId("deck_library__view_list").setAttribute("aria-pressed", String(layout === "list"));
   byId("deck_library__grid").className = `deck_library__grid${layout === "list" ? " as_list" : ""}`;
+  for (const station of byId("deck_library__grid").children) station.classList.toggle("as_row", layout === "list");
   byId("deck_library__list_head").hidden = layout !== "list";
   byId("deck_library__list_sentinel").hidden = layout !== "list";
 }
@@ -43,7 +44,7 @@ let drawn = 0;
 function drawStations() {
   const grid = byId("deck_library__grid");
   const round = ++drawn;
-  grid.replaceChildren(...stations.slice(0, CARD_CHUNK).map(card));
+  grid.replaceChildren(...stations.slice(0, CARD_CHUNK).map((s) => card(s, layout === "list")));
   byId("deck_library__count").textContent = `${stations.length} station${stations.length === 1 ? "" : "s"}`;
   drawSheet();
   byId("deck_side__stations_count").textContent = String(stations.length);
@@ -57,7 +58,7 @@ function drawStations() {
       // a newer list has been drawn since: this one is dropped
       if (round !== drawn) return done();
       if (next >= stations.length) return done();
-      grid.append(...stations.slice(next, next + CARD_CHUNK).map(card));
+      grid.append(...stations.slice(next, next + CARD_CHUNK).map((s) => card(s, layout === "list")));
       next += CARD_CHUNK;
       markPlaying();
       requestAnimationFrame(more);
