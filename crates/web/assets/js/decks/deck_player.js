@@ -107,8 +107,25 @@ function drawPlayer() {
   byId("deck_player__buffer_value").textContent = shown == null ? "" : `${shown}%`;
 
   drawMeta(now);
-  drawVolume(now);
-  drawNext(now);
+  drawVolume(byId("deck_player__volume"), now, now.volume_locked ? lockedVolume(false) : "");
+  drawNext(byId("deck_player__next"), now.next);
+}
+
+/** Why the volume cannot change: the speaker does not allow it while it is stopped (V2); "" when no speaker is in use, unless `any`. */
+function lockedVolume(any) {
+  const speaker = view.renderers.find((r) => r.active);
+  return speaker || any ? `${speaker ? speaker.name : "The speaker"} does not allow volume changes while it is stopped` : "";
+}
+
+/** Sends a volume or mute change, unless the speaker does not allow it while it is stopped: then the notice N2 shows, every
+ * time, nothing is sent, and the answer is false. The notice belongs to this interface only. */
+function sendVolume(path) {
+  if (view && view.now.volume_locked) {
+    showNotice({ id: -1, text: lockedVolume(true) });
+    return false;
+  }
+  send(path);
+  return true;
 }
 
 function showNotice(notice) {
