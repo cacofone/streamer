@@ -13,14 +13,26 @@ function drawSpeakers() {
   const key = JSON.stringify([view.renderers, view.search]);
   if (key !== speakersKey) {
     speakersKey = key;
-    byId("deck_side__speakers").replaceChildren(...speakerRows(view.renderers));
+    const on = { selected: selectedSpeaker, select: selectSpeaker, load: loadSpeaker, settings: openSettings, formats: view.formats };
+    byId("deck_side__speakers").replaceChildren(...speakerRows(view.renderers, on));
     byId("deck_library__pick_list").replaceChildren(...sortedByName(view.renderers).map((r) => chip(r.name, false, () => loadSpeaker(r))));
     if (settingsFor !== null) drawSettings();
     if (speakersOpen()) drawSpeakerList();
   }
-  syncSpeakerSelection();
+  syncSpeakerSelection(byId("deck_side__speakers"), selectedSpeaker);
   // no speaker is in use: the page asks for one, as soon as there is one to pick
   byId("deck_library__pick").hidden = Boolean(active) || view.renderers.length === 0;
+}
+
+/** In the side list a click only selects the speaker: its details open, nothing is loaded (B1). */
+function selectSpeaker(renderer) {
+  selectedSpeaker = selectedSpeaker === renderer.name ? null : renderer.name;
+  drawSpeakers();
+}
+
+function loadSpeaker(renderer) {
+  closeSide();
+  send(`/api/renderers/${renderer.index}`);
 }
 
 function openSide() {

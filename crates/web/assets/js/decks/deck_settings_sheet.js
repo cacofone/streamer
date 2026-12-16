@@ -25,8 +25,8 @@ function drawSettings() {
   // a card of this computer is always played through Streamer: there is nothing to choose
   for (const id of ["title", "chips", "note"]) byId(`deck_settings_sheet__playback_${id}`).hidden = renderer.local;
   byId("deck_settings_sheet__playback_chips").replaceChildren(
-    chip("Relay", renderer.playback === "relay", () => choosePlayback(renderer, "relay"), "Via Streamer"),
-    chip("Direct", renderer.playback === "direct", () => choosePlayback(renderer, "direct"), "Speaker fetches"),
+    chip("Relay", renderer.playback === "relay", () => send(`/api/renderers/${renderer.index}/playback/relay`), "Via Streamer"),
+    chip("Direct", renderer.playback === "direct", () => send(`/api/renderers/${renderer.index}/playback/direct`), "Speaker fetches"),
   );
   byId("deck_settings_sheet__playback_note").textContent =
     renderer.playback === "direct"
@@ -37,7 +37,7 @@ function drawSettings() {
   const two = (f) => f.split(" / ");
   const options = [["auto", "Auto", "best"], ...view.formats.map((f, i) => [String(i), ...two(f)]).filter(([value]) => renderer.offered.includes(Number(value)))];
   const current = renderer.quality === null ? "auto" : String(renderer.quality);
-  byId("deck_settings_sheet__quality_chips").replaceChildren(...options.map(([value, label, extra]) => chip(label, value === current, () => chooseQuality(renderer, value), extra)));
+  byId("deck_settings_sheet__quality_chips").replaceChildren(...options.map(([value, label, extra]) => chip(label, value === current, () => send(`/api/renderers/${renderer.index}/quality/${value}`), extra)));
   byId("deck_settings_sheet__quality_note").textContent =
     renderer.quality === null
       ? "Auto sends the best format, and 16-bit/44.1 kHz to a speaker that does not play it. What works is remembered."

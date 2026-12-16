@@ -4,19 +4,20 @@
 // speaker that is given the station itself is sent no format. "Auto" is the best there is, and 16-bit/44.1 kHz for a
 // speaker that does not play it; what was found shows here too, because otherwise the page only shows that every
 // station is "Resampled" and not why.
-function settingsSummary(renderer) {
+function settingsSummary(renderer, formats) {
   if (renderer.playback === "direct") return "Direct";
-  if (renderer.quality !== null) return `Relay · ${view.formats[renderer.quality]}`;
+  if (renderer.quality !== null) return `Relay · ${formats[renderer.quality]}`;
   return renderer.learned ? `Relay · Auto (${renderer.learned})` : "Relay · Auto";
 }
 
-function settingsRow(renderer) {
+/** The summary of a speaker's settings, and its gear, which calls `onOpen` with the speaker's index. */
+function settingsRow(renderer, formats, onOpen) {
   const open = el("button", {
     type: "button",
     className: "part_button as_small",
     title: "Settings of this speaker",
     attrs: { "aria-haspopup": "dialog", "aria-label": `Settings for ${renderer.name}` },
-    on: { click: () => openSettings(renderer.index) },
+    on: { click: () => onOpen(renderer.index) },
   });
   open.innerHTML = '<svg><use href="#icon_gear"/></svg>';
   // a speaker that is not found: its settings can be read, not changed (B10)
@@ -25,15 +26,7 @@ function settingsRow(renderer) {
   return el(
     "div",
     { className: `module_playback_limit${set ? " is_set" : ""}` },
-    el("span", { className: "module_playback_limit__text" }, el("b", { textContent: settingsSummary(renderer), title: "How this speaker is played" })),
+    el("span", { className: "module_playback_limit__text" }, el("b", { textContent: settingsSummary(renderer, formats), title: "How this speaker is played" })),
     open,
   );
-}
-
-function choosePlayback(renderer, mode) {
-  send(`/api/renderers/${renderer.index}/playback/${mode}`);
-}
-
-function chooseQuality(renderer, value) {
-  send(`/api/renderers/${renderer.index}/quality/${value}`);
 }

@@ -252,7 +252,7 @@ item("modules", "module_sort_header", "The header of the list's columns; a click
   <button type="button" class="module_sort_header__sort" aria-pressed="false">Bitrate<i class="module_sort_header__arrow" aria-hidden="true"></i></button>
   <span></span></div>`);
 
-item("modules", "module_speaker_list / module_speaker_row", "The speakers, one row each: a dot, the name, and the load button |>. One component, two places: in the side bar a click opens the row (details and settings), in the player a tap loads the speaker. Made by speakerRows().", (() => {
+item("modules", "module_speaker_list / module_speaker_row", "The speakers, one row each: a dot, the name, and the load button |>. One component, two places: in the side bar a click opens the row (details and settings), in the player a tap loads the speaker. Made by speakerRows(renderers, on).", (() => {
   const renderers = [SPEAKER({ index: 0, name: "Kitchen Speaker", playback: "direct" }), SPEAKER({ index: 1, name: "Living Room", active: true, quality: 2 }), SPEAKER({ index: 2, name: "Garage", not_found: true })];
   view.renderers = renderers;
   const grid = (rows) => {
@@ -261,19 +261,17 @@ item("modules", "module_speaker_list / module_speaker_row", "The speakers, one r
     box.append(list);
     return box;
   };
-  selectedSpeaker = "Kitchen Speaker";
-  const side = grid(speakerRows(renderers));
-  selectedSpeaker = null;
+  const side = grid(speakerRows(renderers, { selected: "Kitchen Speaker", select() {}, load() {}, settings() {}, formats: view.formats }));
   const player = el("div", { className: "deck_player__speakers", style: "display:grid;grid-template-rows:1fr;visibility:visible;width:340px" });
-  const list = el("ul", { className: "module_speaker_list" }, ...speakerRows(renderers, () => {}));
+  const list = el("ul", { className: "module_speaker_list" }, ...speakerRows(renderers, { pick() {}, load() {} }));
   player.append(list);
   return [["in the side bar (one opened)", side], ["in the player (pick)", player]].map(([l, n]) => [l, n]);
 })());
 
-item("modules", "module_playback_limit", "How a speaker is set (Direct, or Relay with its quality), and the gear that opens its settings. Made by settingsRow().", [
-  ["default", settingsRow(SPEAKER({ index: 5, name: "x" }))],
-  ["set: relay, quality", settingsRow(SPEAKER({ index: 5, name: "x", quality: 1 }))],
-  ["set: direct", settingsRow(SPEAKER({ index: 5, name: "x", playback: "direct" }))],
+item("modules", "module_playback_limit", "How a speaker is set (Direct, or Relay with its quality), and the gear that opens its settings. Made by settingsRow(renderer, formats, onOpen).", [
+  ["default", settingsRow(SPEAKER({ index: 5, name: "x" }), view.formats, () => {})],
+  ["set: relay, quality", settingsRow(SPEAKER({ index: 5, name: "x", quality: 1 }), view.formats, () => {})],
+  ["set: direct", settingsRow(SPEAKER({ index: 5, name: "x", playback: "direct" }), view.formats, () => {})],
 ].map(([l, n]) => [l, el("div", { style: "width:280px" }, n)]));
 
 item("modules", "module_sheet", "A dialog: a head with a close button, a note, chips, and a foot. A phone shows it as a bottom sheet. It is fixed to the screen, so the stage here is the screen.", `

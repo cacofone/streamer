@@ -19,7 +19,7 @@ const toggleSpeakers = () => setSpeakers(!speakersOpen());
 
 function drawSpeakerList() {
   // the player stays open: the list shows the new speaker in use when the server says so
-  const rows = speakerRows(view.renderers, (renderer) => !renderer.active && send(`/api/renderers/${renderer.index}`));
+  const rows = speakerRows(view.renderers, { pick: (renderer) => !renderer.active && send(`/api/renderers/${renderer.index}`), load: loadSpeaker });
   byId("deck_player__speaker_list").replaceChildren(...(rows.length ? rows : [el("li", { className: "module_speaker_list__none", textContent: "No speakers found" })]));
 }
 
