@@ -3,4 +3,4 @@
 .module_nav_item .module_nav_item__label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .module_nav_item:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .module_nav_item.is_active { background: var(--surface-3); color: var(--text); }
-.module_nav_item .part_count { grid-column: 3; justify-self: end; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }
+.module_nav_item .part_count { grid-column: 3; justify-self: end; }

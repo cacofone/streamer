@@ -1,0 +1,1 @@
+.part_badge { min-width: var(--icon-md); height: var(--icon-md); padding: 0 var(--sp-1); border-radius: var(--pill-radius); display: grid; place-items: center; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--brand-ink); background: var(--brand); }

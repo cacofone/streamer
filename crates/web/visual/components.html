@@ -180,8 +180,8 @@ item("parts", "part_toast", "A message that shows for a while, over the player; 
 })());
 
 item("parts", "part_count / part_badge / part_mark / part_wordmark", "A small number beside a label, a badge on a button, the logo mark, and the name in the font of the logo.", [
-  ["part_count", `<span class="part_count" style="color:var(--muted)">120</span>`],
-  ["part_badge", `<span style="position:relative;display:inline-grid"><button class="part_button as_large" type="button" aria-label="Filter">${icon("filter")}</button><b class="part_badge deck_head__filter_button" style="position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:999px;display:grid;place-items:center;font-size:11px;color:var(--brand-ink);background:var(--brand)">2</b></span>`],
+  ["part_count", `<span class="part_count">120</span>`],
+  ["part_badge", `<span style="position:relative;display:inline-grid"><button class="part_button as_large" type="button" aria-label="Filter">${icon("filter")}</button><b class="part_badge" style="position:absolute;top:calc(-1 * var(--sp-1));right:calc(-1 * var(--sp-1))">2</b></span>`],
   ["part_mark", `<svg class="part_mark" viewBox="71.1 16.4 412.2 412.2"><use href="/logo.svg#mark"></use></svg>`],
   ["part_wordmark", `<span class="part_wordmark" style="font-size:var(--fs-xl)">Cacofone</span>`],
 ]);
