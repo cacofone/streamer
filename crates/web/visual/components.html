@@ -179,18 +179,19 @@ item("parts", "part_toast", "A message that shows for a while, over the player; 
   return wrap;
 })());
 
-item("parts", "part_count / part_badge / part_mark", "A small number beside a label, a badge on a button, and the logo mark.", [
+item("parts", "part_count / part_badge / part_mark / part_wordmark", "A small number beside a label, a badge on a button, the logo mark, and the name in the font of the logo.", [
   ["part_count", `<span class="part_count" style="color:var(--muted)">120</span>`],
   ["part_badge", `<span style="position:relative;display:inline-grid"><button class="part_button as_large" type="button" aria-label="Filter">${icon("filter")}</button><b class="part_badge deck_head__filter_button" style="position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:999px;display:grid;place-items:center;font-size:11px;color:var(--brand-ink);background:var(--brand)">2</b></span>`],
-  ["part_mark", `<svg class="part_mark" viewBox="71.1 16.4 412.2 412.2" style="width:44px;height:44px;color:var(--accent)"><use href="/logo.svg#mark"></use></svg>`],
+  ["part_mark", `<svg class="part_mark" viewBox="71.1 16.4 412.2 412.2"><use href="/logo.svg#mark"></use></svg>`],
+  ["part_wordmark", `<span class="part_wordmark" style="font-size:var(--fs-xl)">Cacofone</span>`],
 ]);
 
 item("parts", "util_muted / util_only_small / util_visually_hidden", "Helpers: muted text, a thing only a phone shows, a thing only a screen reader reads.", `<span class="util_muted">muted text</span> <span class="util_only_small">(only on a phone)</span> <span class="util_visually_hidden">(only a screen reader)</span>`);
 
 // ============================================================ MODULES
-item("modules", "module_brand", "The name and mark at the top of the side bar; a phone adds a close button.", `<div class="module_brand" style="width:260px"><span class="module_brand__id"><svg class="part_mark" viewBox="71.1 16.4 412.2 412.2"><use href="/logo.svg#mark"></use></svg><span class="module_brand__name">Cacofone</span></span></div>`);
+item("modules", "module_brand", "The name and mark at the top of the side bar; a phone adds a close button.", `<div class="module_brand" style="width:260px"><span class="module_brand__id"><svg class="part_mark" viewBox="71.1 16.4 412.2 412.2"><use href="/logo.svg#mark"></use></svg><span class="part_wordmark">Cacofone</span></span></div>`);
 
-item("modules", "module_topbar", "A phone's top line: menu, mark, name and what is connected. Only shown on a phone (here: forced on).", `<div class="module_topbar" style="display:flex;width:340px"><svg class="part_mark" viewBox="71.1 16.4 412.2 412.2" style="width:var(--ctl);height:var(--ctl);color:var(--accent)"><use href="/logo.svg#mark"></use></svg><div class="module_topbar__text"><span class="module_topbar__name">Cacofone Streamer</span><span class="module_topbar__sub">living-room-pi · Living Room</span></div></div>`);
+item("modules", "module_topbar", "A phone's top line: menu, mark, name and what is connected. Only shown on a phone (here: forced on).", `<div class="module_topbar" style="display:flex;width:340px"><svg class="part_mark" viewBox="71.1 16.4 412.2 412.2"><use href="/logo.svg#mark"></use></svg><div class="module_topbar__text"><span class="part_wordmark module_topbar__name">Cacofone Streamer</span><span class="module_topbar__sub">living-room-pi · Living Room</span></div></div>`);
 
 item("modules", "module_nav_group / module_nav_item", "A titled group of entries of the side bar. An item has an icon, a label and an optional count; is_active marks the one that is on.", `<nav class="module_nav_group" style="display:grid;grid-template-columns:12px 1fr 40px 12px;width:280px"><h2>Library</h2>
   <button class="module_nav_item is_active" type="button"><span class="module_nav_item__label">${icon("radio")}<span>Stations</span></span><span class="part_count">120</span></button>
