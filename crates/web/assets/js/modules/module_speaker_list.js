@@ -18,18 +18,23 @@ function syncSpeakerSelection() {
   }
 }
 
-function speakerPicker(renderers) {
+/** The folded part of a row: its details and its settings, there always so that they can unfold with an animation. */
+function speakerMore(renderer, selected) {
+  const more = el("div", { className: `module_speaker_more${selected ? " is_open" : ""}` }, el("div", { className: "module_speaker_more__inner" }, ...[speakerDetails(renderer), settingsRow(renderer)].filter(Boolean)));
+  more.inert = !selected;
+  return more;
+}
+
+/** The rows of the speakers. With `pick` (the player) they are plain rows; without (the side bar) a row opens, when it is clicked, to its details and settings. */
+function speakerRows(renderers, pick) {
   return sortedByName(renderers).map((renderer) => {
-    const selected = selectedSpeaker === renderer.name;
-    // a row opens only when it is clicked: loading a speaker does not open it
-    // the details and the settings are always there, folded: they unfold when the row is clicked, so the change can be animated
-    const more = el("div", { className: `module_speaker_more${selected ? " is_open" : ""}` }, el("div", { className: "module_speaker_more__inner" }, ...[speakerDetails(renderer), settingsRow(renderer)].filter(Boolean)));
-    more.inert = !selected;
-    return el(
+    const selected = !pick && selectedSpeaker === renderer.name;
+    const row = el(
       "li",
       { className: `${renderer.active ? "is_active" : ""}${selected ? " is_selected" : ""}`.trim(), dataset: { name: renderer.name } },
-      el("div", { className: "module_speaker_head" }, speakerButton(renderer), loadButton(renderer)),
-      more,
+      el("div", { className: "module_speaker_head" }, speakerButton(renderer, pick), loadButton(renderer)),
     );
+    if (!pick) row.append(speakerMore(renderer, selected));
+    return row;
   });
 }

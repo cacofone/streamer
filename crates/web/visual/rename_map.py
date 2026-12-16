@@ -66,8 +66,8 @@ cls("row-eq", "module_station_row__eq")
 cls("ring", "part_ring", "ring.js uses querySelectorAll('.ring') x3")
 cls("row-ring", "module_station_row__ring", "also carries part_ring")
 cls("spin", "is_spinning", "ring.js: classList.toggle('spin')")
-cls("dot", "part_dot OR module_now_playing__separator",
-    "TWO uses: status light in speaker row (speakers.js:121) -> part_dot; the '.' separator in the meta line (player.js:156) -> "
+cls("dot", "module_speaker_row__dot OR module_now_playing__separator",
+    "TWO uses: status light in speaker row (speakers.js:121) -> module_speaker_row__dot; the '.' separator in the meta line (player.js:156) -> "
     "module_now_playing__separator. Split when renaming.")
 cls("count", "part_count", "number at the right of a nav item")
 cls("chev", "part_chevron", "player.js:81")
@@ -313,7 +313,7 @@ def used_names():
 
 
 # classes that the renaming added to bare tags or made out of two meanings; they are not rows of the map
-ADDED = {"part_bar__fill", "part_eq__bar", "part_badge", "part_key_hint", "part_art__logo", "part_mark", "part_dot",
+ADDED = {"part_bar__fill", "part_eq__bar", "part_badge", "part_key_hint", "part_art__logo", "part_mark", "module_speaker_row__dot",
          "module_now_playing__separator", "util_visually_hidden"}
 
 

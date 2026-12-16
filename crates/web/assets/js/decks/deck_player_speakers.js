@@ -18,28 +18,9 @@ const closeSpeakers = () => setSpeakers(false);
 const toggleSpeakers = () => setSpeakers(!speakersOpen());
 
 function drawSpeakerList() {
-  const rows = sortedByName(view.renderers).map(speakerPick);
-  byId("deck_player__speaker_list").replaceChildren(...(rows.length ? rows : [el("li", { className: "module_speaker_pick__none", textContent: "No speakers found" })]));
-}
-
-/** One speaker as a row of the list, as a station is: its tile, its name and what a touch does (the speaker in use has the same button, in the accent colour). */
-function speakerPick(renderer) {
-  const row = el(
-    "button",
-    {
-      type: "button",
-      className: `module_speaker_pick__row${renderer.active ? " is_active" : ""}`,
-      disabled: renderer.not_found,
-      attrs: { "aria-current": String(renderer.active) },
-      // the player stays open: the list shows the new speaker in use when the server says so
-      on: { click: () => !renderer.active && send(`/api/renderers/${renderer.index}`) },
-    },
-    el("span", { className: "module_speaker_pick__dot" }),
-    el("span", { className: "module_speaker_pick__name", textContent: renderer.name }),
-    el("span", { className: "module_speaker_pick__tail", innerHTML: `<svg><use href="#icon_load"/></svg>` }),
-  );
-  if (renderer.not_found) row.querySelector(".module_speaker_pick__name").append(el("small", { textContent: "Not found" }));
-  return el("li", {}, row);
+  // the player stays open: the list shows the new speaker in use when the server says so
+  const rows = speakerRows(view.renderers, (renderer) => !renderer.active && send(`/api/renderers/${renderer.index}`));
+  byId("deck_player__speaker_list").replaceChildren(...(rows.length ? rows : [el("li", { className: "module_speaker_list__none", textContent: "No speakers found" })]));
 }
 
 /** A swipe up of the player opens the speakers, a swipe down closes them; the buttons, the volume and the list keep their own touches. */

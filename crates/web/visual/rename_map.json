@@ -213,8 +213,8 @@
   {
    "kind": "class",
    "old": ".dot",
-   "new": "part_dot OR module_now_playing__separator",
-   "note": "TWO uses: status light in speaker row (speakers.js:121) -> part_dot; the '.' separator in the meta line (player.js:156) -> module_now_playing__separator. Split when renaming.",
+   "new": "module_speaker_row__dot OR module_now_playing__separator",
+   "note": "TWO uses: status light in speaker row (speakers.js:121) -> module_speaker_row__dot; the '.' separator in the meta line (player.js:156) -> module_now_playing__separator. Split when renaming.",
    "status": "done"
   },
   {
