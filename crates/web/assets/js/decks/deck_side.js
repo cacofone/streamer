@@ -20,8 +20,7 @@ function drawSpeakers() {
   }
   syncSpeakerSelection();
   // no speaker is in use: the page asks for one, as soon as there is one to pick
-  const ask = !active && view.renderers.length > 0;
-  byId("deck_library__pick").hidden = !ask;
+  byId("deck_library__pick").hidden = Boolean(active) || view.renderers.length === 0;
 }
 
 function openSide() {
