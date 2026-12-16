@@ -2,10 +2,11 @@
 
 const PLAY_ICON = '<svg><use href="#icon_play"/></svg>';
 
-/** A station; `row` lays it out as a row of the list (as_row), with columns. */
-function card(station, row) {
+/** A station; `on.row` lays it out as a row of the list (as_row), with columns. A press of its play button calls `on.play`,
+ * a click elsewhere on it `on.select`. */
+function card(station, on = {}) {
   const hi = station.hi_res ? " is_hi_res" : "";
-  const article = el("article", { className: `module_station_card${row ? " as_row" : ""}`, dataset: { index: station.index, url: station.url, name: station.name } });
+  const article = el("article", { className: `module_station_card${on.row ? " as_row" : ""}`, dataset: { index: station.index, url: station.url, name: station.name } });
 
   const art = el("div", { className: "part_art" });
   setArt(art, station.name, station.logo);
@@ -38,19 +39,7 @@ function card(station, row) {
   const rowRing = el("span", { className: "part_ring module_station_card__row_ring", attrs: { "aria-hidden": "true" } });
 
   article.append(art, meta, rowPlay, rowEq, rowRing);
-  article.addEventListener("click", (event) => {
-    if (event.target.closest(".module_station_card__play, .module_station_card__row_play")) {
-      // a station that is played is selected and current (A3); with no active speaker nothing changes (A2a)
-      if (view && view.renderers.some((r) => r.active) && !(view.now.phase === "loading" || view.now.next)) {
-        selectedUrl = station.url;
-        markPlaying();
-      }
-      send(`/api/play/${station.index}`);
-    } else {
-      // a click on the card only selects the station, in this interface: the player does not change (A1)
-      selectedUrl = station.url;
-      markPlaying();
-    }
-  });
+  const play = (event) => event.target.closest(".module_station_card__play, .module_station_card__row_play");
+  article.addEventListener("click", (event) => (play(event) ? on.play : on.select)?.(station));
   return article;
 }

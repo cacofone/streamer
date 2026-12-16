@@ -44,7 +44,8 @@ let drawn = 0;
 function drawStations() {
   const grid = byId("deck_library__grid");
   const round = ++drawn;
-  grid.replaceChildren(...stations.slice(0, CARD_CHUNK).map((s) => card(s, layout === "list")));
+  const on = { row: layout === "list", play: playStation, select: selectStation };
+  grid.replaceChildren(...stations.slice(0, CARD_CHUNK).map((s) => card(s, on)));
   byId("deck_library__count").textContent = `${stations.length} station${stations.length === 1 ? "" : "s"}`;
   drawSheet();
   byId("deck_side__stations_count").textContent = String(stations.length);
@@ -58,13 +59,25 @@ function drawStations() {
       // a newer list has been drawn since: this one is dropped
       if (round !== drawn) return done();
       if (next >= stations.length) return done();
-      grid.append(...stations.slice(next, next + CARD_CHUNK).map((s) => card(s, layout === "list")));
+      grid.append(...stations.slice(next, next + CARD_CHUNK).map((s) => card(s, on)));
       next += CARD_CHUNK;
       markPlaying();
       requestAnimationFrame(more);
     };
     requestAnimationFrame(more);
   });
+}
+
+/** A press of a station's play button: it is selected and current (A3); with no active speaker nothing changes (A2a). */
+function playStation(station) {
+  if (view && view.renderers.some((r) => r.active) && !(view.now.phase === "loading" || view.now.next)) selectStation(station);
+  send(`/api/play/${station.index}`);
+}
+
+/** A click on a station only selects it, in this interface: the player does not change (A1). */
+function selectStation(station) {
+  selectedUrl = station.url;
+  markPlaying();
 }
 
 function markPlaying() {
