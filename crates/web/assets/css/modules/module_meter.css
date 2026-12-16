@@ -1,5 +1,32 @@
+/* a meter of the player: a label, a bar, and buttons; it lays its pieces into the grid of the place it is put in.
+   as_next is the station that loads behind the one that plays (row 1), as_volume the volume (row 2) */
+.module_meter { display: contents; }
 .module_meter__label { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); min-width: 0; white-space: nowrap; }
 .module_meter__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
 .module_meter__value { display: flex; justify-content: flex-end; color: var(--muted); font-variant-numeric: tabular-nums; }
 .module_meter__value .module_meter__unit { width: 1ch; }
 .module_meter__actions { display: contents; }
+
+/* the row keeps its place when there is no next station, so nothing around it moves; it ends at the bar and grows left so more of the name fits */
+.module_meter.as_next.is_idle { visibility: hidden; }
+.module_meter.as_next .module_meter__label { grid-row: 1; grid-column: 1 / 3; justify-self: end; justify-content: flex-end; gap: var(--sp-2); width: var(--next-label-w); }
+.module_meter.as_next .part_bar { grid-row: 1; grid-column: 3 / 5; --part_bar-fill: var(--accent); }
+.module_meter.as_next .module_meter__value { flex: none; }
+
+.module_meter.as_volume .module_meter__label .util_muted { display: none; }
+.module_meter.as_volume .module_meter__label .part_button svg { width: var(--icon-lg); height: var(--icon-lg); }
+.module_meter.as_volume :is(.module_meter__label, .part_bar, .module_meter__actions > *) { grid-row: 2; }
+.module_meter.as_volume .module_meter__label { grid-column: 1; justify-content: flex-start; }
+.module_meter.as_volume .module_meter__down { grid-column: 2; }
+.module_meter.as_volume .part_bar { grid-column: 3 / 5; --part_bar-fill: var(--text); }
+.module_meter.as_volume .module_meter__up { grid-column: 5; justify-self: end; }
+.module_meter.as_volume.is_muted .part_bar { --part_bar-fill: var(--muted); }
+/* locked: greyed, still pressable for the notice (V2) */
+.module_meter.as_volume.is_locked :is(.module_meter__label, .part_bar, .module_meter__actions > *) { opacity: var(--alpha-disabled); }
+@media (max-width: 760px) {
+  .module_meter.as_next { display: none; }
+  .module_meter.as_volume .module_meter__label { grid-column: 1; justify-self: center; }
+  .module_meter.as_volume .part_bar { grid-column: 2 / 4; }
+  .module_meter.as_volume .module_meter__down { grid-column: 4; justify-self: center; }
+  .module_meter.as_volume .module_meter__up { grid-column: 5; justify-self: center; }
+}

@@ -1,5 +1,5 @@
 .part_bar { position: relative; flex: 1; height: var(--bar-h); border-radius: var(--pill-radius); background: var(--surface-3); overflow: hidden; }
-.part_bar .part_bar__fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--muted); transition: width var(--t-quick), background var(--t-quick); }
+.part_bar .part_bar__fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--part_bar-fill, var(--muted)); transition: width var(--t-quick), background var(--t-quick); }
 .part_bar .part_bar__fill.is_good { background: var(--accent); }
 .part_bar .part_bar__fill.is_low { background: color-mix(in srgb, var(--accent) var(--tone-6), var(--surface-3)); }
 .part_bar .part_bar__fill.is_empty { background: color-mix(in srgb, var(--accent) var(--tone-5), var(--surface-3)); }

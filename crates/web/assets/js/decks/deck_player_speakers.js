@@ -29,7 +29,7 @@ function wireSpeakerSwipe() {
   let startY = null;
   let startX = 0;
   player.addEventListener("pointerdown", (event) => {
-    const own = event.target.closest("button, .module_volume_meter, .deck_player__speakers");
+    const own = event.target.closest("button, .module_meter.as_volume, .deck_player__speakers");
     startY = isPhone() && (!own || own.id === "deck_player__grab") ? event.clientY : null;
     startX = event.clientX;
   });

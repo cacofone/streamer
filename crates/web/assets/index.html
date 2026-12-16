@@ -187,16 +187,16 @@
 
       <div class="deck_player__right">
         <div class="deck_player__meters">
-          <div class="module_next_meter is_idle" id="deck_player__next">
+          <div class="module_meter as_next is_idle" id="deck_player__next">
             <span class="module_meter__label"><span class="util_muted">Next</span><strong class="module_meter__name" id="deck_player__next_name"></strong><span class="module_meter__value"><span class="module_meter__number" id="deck_player__next_number"></span><span class="module_meter__unit" id="deck_player__next_unit"></span></span></span>
             <div class="part_bar"><i class="part_bar__fill" id="deck_player__next_fill"></i></div>
           </div>
-          <div class="module_volume_meter" id="deck_player__volume">
+          <div class="module_meter as_volume" id="deck_player__volume">
             <span class="module_meter__label"><button class="part_button" id="deck_player__mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#icon_vol"/></svg></button><span class="util_muted">Volume</span></span>
             <div class="part_bar" id="deck_player__volume_hit" role="meter" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="part_bar__fill" id="deck_player__volume_fill"></i></div>
             <span class="module_meter__actions">
-              <button class="part_button" id="deck_player__volume_down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#icon_minus"/></svg></button>
-              <button class="part_button" id="deck_player__volume_up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#icon_plus"/></svg></button>
+              <button class="part_button module_meter__down" id="deck_player__volume_down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#icon_minus"/></svg></button>
+              <button class="part_button module_meter__up" id="deck_player__volume_up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#icon_plus"/></svg></button>
             </span>
           </div>
         </div>

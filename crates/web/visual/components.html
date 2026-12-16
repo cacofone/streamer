@@ -301,11 +301,11 @@ item("modules", "module_buffer_line", "The state, a bar for the buffer, and how 
   ["loading", `<div class="module_buffer_line"><span class="module_buffer_line__state is_loading">Buffering</span><div class="part_bar"><i class="part_bar__fill is_low" style="width:35%"></i></div><span class="module_buffer_line__value">35%</span></div>`],
 ]);
 
-item("modules", "module_meter / module_volume_meter / module_next_meter", "The meters of the player: the volume (mute, bar, − and +) and the next station that loads. They share module_meter parts: label, name, value. They sit in the player's grid, so they are shown in it.", (() => {
+item("modules", "module_meter", "The meters of the player: as_volume (mute, bar, − and +) and as_next, the next station that loads: a label, a name, a value, a bar. They sit in the player's grid, so they are shown in it.", (() => {
   const box = el("div", { className: "deck_player__right", style: "width:520px;display:block" });
   box.innerHTML = `<div class="deck_player__meters">
-    <div class="module_next_meter" id="demo_next"><span class="module_meter__label"><span class="util_muted">Next</span><strong class="module_meter__name">Radio Club 80</strong><span class="module_meter__value"><span class="module_meter__number">45</span><span class="module_meter__unit">%</span></span></span><div class="part_bar"><i class="part_bar__fill" style="width:45%"></i></div></div>
-    <div class="module_volume_meter"><span class="module_meter__label"><button class="part_button" type="button" aria-label="Mute">${icon("vol")}</button><span class="util_muted">Volume</span></span><div class="part_bar" role="meter"><i class="part_bar__fill" style="width:60%"></i></div><span class="module_meter__actions"><button class="part_button" type="button" aria-label="Volume down">${icon("minus")}</button><button class="part_button" type="button" aria-label="Volume up">${icon("plus")}</button></span></div></div>`;
+    <div class="module_meter as_next" id="demo_next"><span class="module_meter__label"><span class="util_muted">Next</span><strong class="module_meter__name">Radio Club 80</strong><span class="module_meter__value"><span class="module_meter__number">45</span><span class="module_meter__unit">%</span></span></span><div class="part_bar"><i class="part_bar__fill" style="width:45%"></i></div></div>
+    <div class="module_meter as_volume"><span class="module_meter__label"><button class="part_button" type="button" aria-label="Mute">${icon("vol")}</button><span class="util_muted">Volume</span></span><div class="part_bar" role="meter"><i class="part_bar__fill" style="width:60%"></i></div><span class="module_meter__actions"><button class="part_button module_meter__down" type="button" aria-label="Volume down">${icon("minus")}</button><button class="part_button module_meter__up" type="button" aria-label="Volume up">${icon("plus")}</button></span></div></div>`;
   return box;
 })());
 
