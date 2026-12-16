@@ -23,6 +23,8 @@ loadTypes();
 
 loadStations();
 
+draw(JSON.parse(byId("first_state").textContent));
+
 connect();
 
 // a phone drops the connection of a page in the background, and the player stays dimmed until the browser

@@ -11,6 +11,8 @@ use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, post};
 use futures_util::Stream;
+use minijinja::render;
+use minijinja::value::Serde;
 use serde::Deserialize;
 use streamer_core::formats::Playback;
 use streamer_core::playlist::{self, Station};
@@ -72,10 +74,7 @@ pub(crate) struct Shared {
 /// The routes.
 pub(crate) fn router(shared: Shared) -> Router {
     Router::new()
-        .route(
-            "/",
-            get(|| async { page(INDEX_HTML, "text/html; charset=utf-8") }),
-        )
+        .route("/", get(index))
         .route("/css/{name}", get(style))
         .route("/js/{name}", get(script))
         .route(
@@ -146,7 +145,7 @@ fn file(body: &'static [u8], kind: &'static str) -> Response {
         .into_response()
 }
 
-fn page(body: &'static str, kind: &'static str) -> Response {
+fn page(body: impl IntoResponse, kind: &'static str) -> Response {
     (
         [
             (header::CONTENT_TYPE, kind),
@@ -155,6 +154,16 @@ fn page(body: &'static str, kind: &'static str) -> Response {
         body,
     )
         .into_response()
+}
+
+/// The page with what it shows now and its script inside it, so the first paint is complete: the browser paints
+/// while it waits for a script it must download, and the rows and the player would appear after that.
+async fn index(State(shared): State<Shared>) -> Response {
+    let state = Serde(&*shared.view.borrow());
+    page(
+        render!(INDEX_HTML, state, script => ALL_JS),
+        "text/html; charset=utf-8",
+    )
 }
 
 /// The stylesheet, in one file: the browser makes one request instead of one for each sheet before it can paint. The
@@ -382,7 +391,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(links("href", "css", ".css"), ["all"]);
-        assert_eq!(links("src", "js", ".js"), ["all"]);
+        assert!(INDEX_HTML.contains("<script>{{ script }}</script>"));
         let mut sheets = Vec::new();
         let css = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/css");
         let mut folders = vec![css];

@@ -211,6 +211,7 @@
 </div>
 
 <!--suppress HtmlUnknownTarget: build.rs makes it, the server serves it-->
-<script src="js/all.js"></script>
+<script type="application/json" id="first_state">{{ state|tojson }}</script>
+<script>{{ script }}</script>
 </body>
 </html>
