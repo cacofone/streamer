@@ -140,7 +140,7 @@ def app_page(query):
     if q.get("open") in OPEN:
         # after the first state has been drawn
         tail = f'<script>const wait = setInterval(() => {{ if (typeof view !== "undefined" && view) {{ clearInterval(wait); setTimeout(() => {OPEN[q["open"]]}, 200); }} }}, 100);</script>'
-    html = html.replace("{{ state|tojson }}", json.dumps(state(q.get("state", "none")))).replace("<script>{{ script }}</script>", '<script src="/js/all.js"></script>')
+    html = html.replace("{{ first|tojson }}", json.dumps({"state": state(q.get("state", "none")), "featured": stations()[0]})).replace("<script>{{ script }}</script>", '<script src="/js/all.js"></script>')
     return html.replace("</head>", head + "</head>").replace("</body>", tail + "</body>")
 
 

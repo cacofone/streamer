@@ -157,10 +157,10 @@ fn page(body: impl IntoResponse, kind: &'static str) -> Response {
 }
 
 /// The page with what it shows now and its script inside it, so the first paint is complete: the browser paints
-/// while it waits for a script it must download, and the rows and the player would appear after that.
+/// while it waits for a script it must download, and the rows, the player and the featured station would appear after that.
 async fn index(State(shared): State<Shared>) -> Response {
-    let state = Serde(&*shared.view.borrow());
-    match Environment::new().render_str(INDEX_HTML, context! { state, script => ALL_JS }) {
+    let first = context! { state => Serde(&*shared.view.borrow()), featured => Serde(featured_row(&shared)) };
+    match Environment::new().render_str(INDEX_HTML, context! { first, script => ALL_JS }) {
         Ok(html) => page(html, "text/html; charset=utf-8"),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -275,9 +275,12 @@ async fn types(State(shared): State<Shared>) -> Response {
 
 /// The station to feature, if there is one.
 async fn featured(State(shared): State<Shared>) -> Response {
+    axum::Json(featured_row(&shared)).into_response()
+}
+
+fn featured_row(shared: &Shared) -> Option<StationRow> {
     let stations = shared.stations.borrow();
-    let featured = playlist::featured(&stations).map(|i| StationRow::of(i, &stations[i]));
-    axum::Json(featured).into_response()
+    playlist::featured(&stations).map(|i| StationRow::of(i, &stations[i]))
 }
 
 /// The route of a request that needs nothing from the URL.

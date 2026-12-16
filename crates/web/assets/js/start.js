@@ -17,13 +17,17 @@ window.addEventListener("resize", fitBars);
 
 wire();
 
-loadFeatured();
-
 loadTypes();
 
 loadStations();
 
-draw(JSON.parse(byId("first_state").textContent));
+const first = JSON.parse(byId("first_state").textContent);
+
+featured = first.featured;
+
+drawHero();
+
+draw(first.state);
 
 connect();
 
