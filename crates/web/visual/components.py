@@ -203,18 +203,19 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("content-type", "text/event-stream")
         self.send_header("cache-control", "no-store")
         self.end_headers()
-        try:
-            self.wfile.write(f"data: {json.dumps(state(key))}\n\n".encode())
-            self.wfile.flush()
-            while True:
-                time.sleep(15)
-                self.wfile.write(b": keep\n\n")
-                self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        # one state, and then the connection is closed: the catalog has many frames, and a browser keeps six connections
+        # to one address, so frames that hold theirs open starve the others. The long retry keeps the page from asking again.
+        self.wfile.write(f"retry: 3600000\ndata: {json.dumps(state(key))}\n\n".encode())
+
+
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # the browser drops a page it has already left (the catalog reloads its frames): nothing to report
+        if not isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            super().handle_error(request, client_address)
 
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 18090
     print(f"catalog on http://127.0.0.1:{port}/")
-    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    Server(("127.0.0.1", port), Handler).serve_forever()
