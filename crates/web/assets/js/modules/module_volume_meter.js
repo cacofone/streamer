@@ -23,8 +23,7 @@ function drawVolume(now) {
   }
   box.classList.toggle("is_muted", now.muted);
   bar(byId("deck_player__volume_fill"), now.volume, null);
-  if (now.volume == null) byId("deck_player__volume_hit").removeAttribute("aria-valuenow");
-  else byId("deck_player__volume_hit").setAttribute("aria-valuenow", String(now.volume));
+  byId("deck_player__volume_hit").setAttribute("aria-valuenow", String(now.volume ?? 0));
   byId("deck_player__mute").firstElementChild.firstElementChild.setAttribute("href", now.muted ? "#icon_mute" : "#icon_vol");
   byId("deck_player__mute").setAttribute("aria-label", now.muted ? "Unmute" : "Mute");
 }
