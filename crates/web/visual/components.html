@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cacofone Streamer: components</title>
+<link rel="stylesheet" href="/css/all.css">
+<style>
+/* the catalog's own look: it only frames the components, it never styles them */
+html, body { height: auto; overflow: auto; }
+body { display: grid; grid-template-columns: 220px minmax(0, 1fr); background: var(--bg); color: var(--text); }
+.demo_nav { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 20px 16px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.demo_nav h1 { font-size: 16px; margin-bottom: 4px; }
+.demo_nav h2 { margin: 14px 0 2px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.demo_nav a { color: var(--text); text-decoration: none; font-size: 13px; padding: 2px 0; }
+.demo_nav a:hover { color: var(--accent); }
+.demo_nav .demo_tools { display: flex; gap: 6px; margin-top: 8px; }
+.demo_main { padding: 24px 32px 80px; min-width: 0; }
+.demo_main > section > h2 { font-size: 28px; margin: 40px 0 4px; }
+.demo_main > section > p.demo_intro { color: var(--muted); max-width: 70ch; margin-bottom: 16px; }
+.demo_item { margin: 20px 0 28px; }
+.demo_item > header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.demo_item > header code { font-size: 14px; font-weight: 700; color: var(--accent); }
+.demo_item > header span { color: var(--muted); font-size: 13px; }
+.demo_stage { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+/* a stage that holds what is fixed in the page (a sheet, a scrim, a toast): the stage is its screen */
+.demo_stage.is_screen { display: block; position: relative; height: 440px; transform: translateZ(0); overflow: hidden; padding: 0; }
+.demo_stage.is_screen > .demo_backdrop { padding: 20px; color: var(--muted); }
+.demo_stage.is_col { flex-direction: column; align-items: stretch; }
+.demo_stage .demo_label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 4px; }
+.demo_stage .demo_cell { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.demo_frames { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.demo_frames figure { margin: 0; }
+.demo_frames figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; max-width: 60ch; }
+.demo_frames iframe { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); display: block; }
+.demo_legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; margin: 10px 0 18px; }
+.demo_legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.demo_note { color: var(--muted); font-size: 13px; margin-top: 6px; max-width: 80ch; }
+@media (max-width: 900px) { body { grid-template-columns: 1fr; } .demo_nav { position: static; height: auto; } }
+</style>
+</head>
+<body>
+<!--SPRITE-->
+<nav class="demo_nav" id="nav"><h1>Components</h1>
+  <div class="demo_tools">
+    <button class="part_button as_pill" type="button" id="theme">Light</button>
+  </div>
+</nav>
+<main class="demo_main" id="main">
+  <section id="parts"><h2>Parts</h2><p class="demo_intro">The smallest pieces: one job each, no other component inside. Everything else is made of these.</p></section>
+  <section id="modules"><h2>Modules</h2><p class="demo_intro">Parts put together into something that means one thing: a station card, a speaker row, a sheet.</p></section>
+  <section id="decks"><h2>Decks</h2><p class="demo_intro">The regions of the page. Each one below is the real page, fed a made-up state, with the deck outlined (nothing is sent to a speaker).</p></section>
+  <section id="frames"><h2>Frames</h2><p class="demo_intro">The skeleton the decks sit in: the shell with its grid, the main column, and the glow behind it.</p></section>
+</main>
+<script src="/js/lib.js"></script>
+<script>
+"use strict";
+// ---- made-up state: what the page's own functions read ----
+const SPEAKER = (over) => ({ index: 0, name: "Living Room", model: "Example Receiver", address: "192.0.2.11", active: false, playback: "relay", quality: null, learned: null, offered: [0, 1, 2], ...over });
+view = { formats: ["24-bit / 192 kHz", "24-bit / 96 kHz", "24-bit / 48 kHz"], renderers: [], now: {} };
+const STATION = (over) => ({ index: 0, name: "Munich Vinyl Radio", url: "u0", logo: null, format: "24-bit/192 kHz", container: "Ogg FLAC", songs: "yes", kbps: 5580, hi_res: true, ...over });
+
+// ---- helpers that put an item in the page ----
+const $ = (selector, root = document) => root.querySelector(selector);
+const sections = { parts: $("#parts"), modules: $("#modules"), decks: $("#decks"), frames: $("#frames") };
+const navGroups = {};
+
+function nav(kind, name) {
+  if (!navGroups[kind]) {
+    const title = document.createElement("h2");
+    title.textContent = kind;
+    $("#nav").insertBefore(title, $(".demo_tools"));
+    navGroups[kind] = title;
+  }
+  const link = el("a", { href: `#${name}`, textContent: name });
+  $("#nav").insertBefore(link, $(".demo_tools"));
+}
+
+/** One component: its name, what it is for, and a stage with it on. `content` is HTML, a node, or a list of [label, html|node]. */
+function item(kind, name, note, content, options = {}) {
+  const stage = el("div", { className: `demo_stage${options.screen ? " is_screen" : ""}${options.col ? " is_col" : ""}` });
+  for (const part of Array.isArray(content) ? content : [[null, content]]) {
+    const [label, body] = part;
+    const cell = el("div", { className: "demo_cell" });
+    if (label) cell.append(el("span", { className: "demo_label", textContent: label }));
+    if (typeof body === "string") cell.insertAdjacentHTML("beforeend", body);
+    else cell.append(body);
+    if (options.screen) stage.append(...cell.childNodes);
+    else stage.append(cell);
+  }
+  const box = el("div", { className: "demo_item", id: name }, el("header", {}, el("code", { textContent: name }), el("span", { textContent: note })), stage);
+  sections[kind].append(box);
+  nav(kind, name);
+  return stage;
+}
+
+const icon = (name) => `<svg><use href="#icon_${name}"/></svg>`;
+
+// ============================================================ PARTS
+item("parts", "part_button", "A round frosted button; as_brand fills it, as_pill makes a pill or (with aria-pressed) a chip; as_small and as_large size it.", [
+  ["default", `<button class="part_button" type="button" aria-label="Stop">${icon("stop")}</button>`],
+  ["as_brand", `<button class="part_button as_brand" type="button" aria-label="Play">${icon("play")}</button>`],
+  ["as_large", `<button class="part_button as_large" type="button" aria-label="Menu">${icon("menu")}</button>`],
+  ["as_large as_brand", `<button class="part_button as_brand as_large" type="button" aria-label="Pause">${icon("pause")}</button>`],
+  ["as_small", `<button class="part_button as_small" type="button" aria-label="Close">${icon("x")}</button>`],
+  ["disabled", `<button class="part_button" type="button" disabled aria-label="Stop">${icon("stop")}</button>`],
+  ["as_pill", `<button class="part_button as_pill" type="button">Clear</button>`],
+  ["as_pill as_brand", `<button class="part_button as_pill as_brand" type="button">${icon("play")}Play</button>`],
+  ["chip, off", chip("Relay", false, () => {}, "Via Streamer")],
+  ["chip, on", chip("Direct", true, () => {}, "Speaker fetches")],
+]);
+
+item("parts", "part_art", "A station's artwork: its logo, or its initials on a colour made from its name (the colour shows until a logo has arrived).", (() => {
+  const row = el("div", { style: "display:flex;gap:16px" });
+  for (const name of ["Munich Vinyl Radio", "Jazz Cellar", "Deep Space One", "Radio Club 80 | Classics"]) {
+    const art = el("div", { className: "part_art", style: "width:96px" });
+    setArt(art, name, null);
+    row.append(art);
+  }
+  const logo = el("div", { className: "part_art", style: "width:96px" });
+  setArt(logo, "With a logo", "/icon-192.png");
+  row.append(logo);
+  return row;
+})());
+
+item("parts", "part_bar", "A bar that fills to a percent; the level shades it (good, low, empty). Set by bar().", (() => {
+  const wrap = el("div", { style: "display:grid;gap:12px;width:360px" });
+  for (const [percent, level] of [[85, "good"], [45, "low"], [12, "empty"], [60, null]]) {
+    const fill = el("i", { className: "part_bar__fill" });
+    bar(fill, percent, level || bufferLevel(percent) && null);
+    if (level) bar(fill, percent, level);
+    wrap.append(el("div", { className: "part_bar" }, fill));
+  }
+  return wrap;
+})());
+
+item("parts", "part_chevron", "The small arrow between what a station sends and what the speaker gets.", (() => {
+  const line = el("span", { style: "display:inline-flex;align-items:center;font-size:var(--fs-md)" }, "24-bit / 192 kHz", chevron(), "16-bit / 44.1 kHz");
+  return line;
+})());
+
+item("parts", "part_eq", "The equaliser bars of the station that plays.", [
+  ["on a brand button", `<span class="part_button as_brand">${BARS}</span>`],
+  ["bare", BARS],
+]);
+
+item("parts", "part_key_hint", "A key shown in the page, as the “/” of the search.", `<kbd class="part_key_hint">/</kbd> <kbd class="part_key_hint">Esc</kbd>`);
+
+item("parts", "part_path_marker", "How the audio gets to the speaker: bit-perfect and direct are accent, resampled is quiet.", [
+  ["as_bit_perfect", `<span class="part_path_marker as_bit_perfect">${icon("check")}Bit-perfect</span>`],
+  ["as_direct", `<span class="part_path_marker as_direct">${icon("check")}Direct</span>`],
+  ["as_converted", `<span class="part_path_marker as_converted">Resampled</span>`],
+]);
+
+item("parts", "part_ring", "The ring round a loading station's play button: the buffer fills the first half, a countdown the second. Set by setRing().", (() => {
+  const row = el("div", { style: "display:flex;gap:40px;padding:12px" });
+  for (const [p, spin] of [[15, false], [50, false], [85, false], [25, true]]) {
+    const art = el("div", { className: "part_art", style: "width:112px;--hue:30" });
+    setArt(art, "Ring", null);
+    art.append(el("span", { className: "part_button as_brand", innerHTML: icon("play"), style: "position:absolute;right:var(--sp-2);bottom:var(--sp-2)" }));
+    const ring = el("span", { className: `part_ring${spin ? " is_spinning" : ""}` });
+    ring.style.opacity = 1;
+    ring.style.setProperty("--p", p);
+    art.append(ring);
+    row.append(el("div", { className: "demo_cell" }, el("span", { className: "demo_label", textContent: spin ? "unknown buffer: turns" : `${p}%` }), art));
+  }
+  return row;
+})());
+
+item("parts", "part_scrim", "The dim layer behind a sheet or the side drawer; as_over lies above a drawer.", `<div class="demo_backdrop">The page behind</div><div class="part_scrim"></div>`, { screen: true });
+
+item("parts", "part_spinner", "A small ring that turns while something loads.", `<span class="part_spinner"></span>`);
+
+item("parts", "part_toast", "A message that shows for a while, over the player; is_error warns. Set by showNotice().", (() => {
+  const wrap = el("div", { style: "position:relative;height:150px;width:100%" });
+  const a = el("div", { className: "part_toast is_shown", textContent: "Volume 60", style: "position:absolute;left:0;right:auto;bottom:80px;width:max-content" });
+  const b = el("div", { className: "part_toast is_shown is_error", textContent: "The speaker did not answer: connection timed out", style: "position:absolute;left:0;right:auto;bottom:20px;width:max-content" });
+  wrap.append(a, b);
+  return wrap;
+})());
+
+item("parts", "part_count / part_badge / part_mark", "A small number beside a label, a badge on a button, and the logo mark.", [
+  ["part_count", `<span class="part_count" style="color:var(--muted)">120</span>`],
+  ["part_badge", `<span style="position:relative;display:inline-grid"><button class="part_button as_large" type="button" aria-label="Filter">${icon("filter")}</button><b class="part_badge deck_head__filter_button" style="position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:999px;display:grid;place-items:center;font-size:11px;color:var(--brand-ink);background:var(--brand)">2</b></span>`],
+  ["part_mark", `<svg class="part_mark" viewBox="71.1 16.4 412.2 412.2" style="width:44px;height:44px;color:var(--accent)"><use href="/logo.svg#mark"></use></svg>`],
+]);
+
+item("parts", "util_muted / util_only_small / util_visually_hidden", "Helpers: muted text, a thing only a phone shows, a thing only a screen reader reads.", `<span class="util_muted">muted text</span> <span class="util_only_small">(only on a phone)</span> <span class="util_visually_hidden">(only a screen reader)</span>`);
+
+// ============================================================ MODULES
+item("modules", "module_brand", "The name and mark at the top of the side bar; a phone adds a close button.", `<div class="module_brand" style="width:260px"><span class="module_brand__id"><svg class="part_mark" viewBox="71.1 16.4 412.2 412.2"><use href="/logo.svg#mark"></use></svg><span class="module_brand__name">Cacofone</span></span></div>`);
+
+item("modules", "module_topbar", "A phone's top line: menu, mark, name and what is connected. Only shown on a phone (here: forced on).", `<div class="module_topbar" style="display:flex;width:340px"><svg class="part_mark" viewBox="71.1 16.4 412.2 412.2" style="width:var(--ctl);height:var(--ctl);color:var(--accent)"><use href="/logo.svg#mark"></use></svg><div class="module_topbar__text"><span class="module_topbar__name">Cacofone Streamer</span><span class="module_topbar__sub">living-room-pi · Living Room</span></div></div>`);
+
+item("modules", "module_nav_group / module_nav_item", "A titled group of entries of the side bar. An item has an icon, a label and an optional count; is_active marks the one that is on.", `<nav class="module_nav_group" style="display:grid;grid-template-columns:12px 1fr 40px 12px;width:280px"><h2>Library</h2>
+  <button class="module_nav_item is_active" type="button"><span class="module_nav_item__label">${icon("radio")}<span>Stations</span></span><span class="part_count">120</span></button>
+  <button class="module_nav_item" type="button"><span class="module_nav_item__label">${icon("refresh")}<span>Refresh streams</span></span><span class="part_count">12/120</span></button>
+  <button class="module_nav_item" type="button" disabled><span class="module_nav_item__label">${icon("refresh")}<span>Disabled</span></span></button></nav>`);
+
+item("modules", "module_segmented_switch", "A row of exclusive choices; aria-pressed marks the one on. as_theme shows a label under each icon.", [
+  ["icons", `<div class="module_segmented_switch"><button type="button" aria-pressed="true">${icon("grid")}</button><button type="button" aria-pressed="false">${icon("list")}</button></div>`],
+  ["as_theme", `<div class="module_segmented_switch as_theme" style="width:260px"><button type="button" aria-pressed="false">${icon("monitor")}<span>System</span></button><button type="button" aria-pressed="false">${icon("sun")}<span>Light</span></button><button type="button" aria-pressed="true">${icon("moon")}<span>Dark</span></button></div>`],
+]);
+
+item("modules", "module_search_field", "A pill with an icon, an input and a key hint.", `<label class="module_search_field" style="flex:none;width:320px">${icon("search")}<input type="search" placeholder="Search stations" autocomplete="off" aria-label="Search stations"><kbd class="part_key_hint">/</kbd></label>`);
+
+item("modules", "module_callout", "A highlighted box that asks for something, here to choose a speaker.", `<section class="module_callout" style="width:100%"><div><strong>Choose a speaker</strong><p>Pick the speaker or receiver to play on.</p></div><div class="module_callout__list" id="demo_pick"></div></section>`);
+$("#demo_pick").replaceChildren(...["Kitchen Speaker", "Living Room", "Garage"].map((n) => chip(n, false, () => {})));
+
+item("modules", "module_empty_notice", "What the list says when it has nothing to show, with a retry when it could not load.", `<p class="module_empty_notice" style="width:100%">No station matches your search. <button class="part_button" type="button" hidden>Retry</button></p>`);
+
+item("modules", "module_stations_heading", "The title of the list, how many it holds, and the layout switch.", `<div class="module_stations_heading" style="width:100%"><h2>Stations</h2><span class="util_muted">12 stations</span><div class="module_segmented_switch"><button type="button" aria-pressed="true">${icon("grid")}</button><button type="button" aria-pressed="false">${icon("list")}</button></div></div>`);
+
+item("modules", "module_hero", "The featured station: artwork, a line above, its name and format, and a Play button.", (() => {
+  const hero = el("section", { className: "module_hero" }, el("div", { className: "part_art module_hero__art" }), el("div", { className: "module_hero__text" },
+    el("p", { className: "module_hero__eyebrow", textContent: "Featured Hi-Res Stream" }), el("h2", { textContent: "Munich Vinyl Radio" }),
+    el("p", { className: "module_hero__sub", textContent: "24-bit / 192 kHz · Ogg FLAC" }), el("button", { className: "part_button as_pill as_brand", type: "button", innerHTML: `${icon("play")}Play` })));
+  setArt($(".part_art", hero), "Munich Vinyl Radio", null);
+  return hero;
+})());
+
+item("modules", "module_station_card / module_station_row", "A station. In the grid it is a card with the artwork on top; in the list it is a row with columns. The same element, laid out by deck_library__grid (as_list for the list). Made by card().", [
+  ["grid", (() => {
+    const grid = el("div", { className: "deck_library__grid", style: "width:200px" });
+    grid.append(card(STATION({ index: 0 })));
+    return grid;
+  })()],
+  ["grid, playing", (() => {
+    const grid = el("div", { className: "deck_library__grid", style: "width:200px" });
+    const c = card(STATION({ index: 1, name: "Jazz Cellar", format: "16-bit/44.1 kHz", container: "MP3", hi_res: false, kbps: 320 }));
+    c.classList.add("is_playing");
+    grid.append(c);
+    return grid;
+  })()],
+  ["list rows", (() => {
+    const grid = el("div", { className: "deck_library__grid as_list", style: "width:100%" });
+    const rows = [STATION({ index: 2, name: "Deep Space One" }), STATION({ index: 3, name: "Alpine Folk", format: "16-bit/48 kHz", container: "AAC", hi_res: false, kbps: 256, songs: "no" }), STATION({ index: 4, name: "Night Train FM", format: "24-bit/96 kHz", container: "FLAC", kbps: 2800 })].map(card);
+    rows[1].classList.add("is_playing");
+    rows[2].classList.add("is_selected");
+    grid.append(...rows);
+    return grid;
+  })()],
+]);
+
+item("modules", "module_sort_header", "The header of the list's columns; a click sorts, the arrow says which way. Made by markSort().", `<div class="module_sort_header" style="width:100%;position:static">
+  <span></span>
+  <button type="button" class="module_sort_header__sort is_active" aria-pressed="true">Station<i class="module_sort_header__arrow" aria-hidden="true">▲</i></button>
+  <button type="button" class="module_sort_header__sort" aria-pressed="false">Song titles<i class="module_sort_header__arrow" aria-hidden="true"></i></button>
+  <button type="button" class="module_sort_header__sort" aria-pressed="false">Format<i class="module_sort_header__arrow" aria-hidden="true"></i></button>
+  <button type="button" class="module_sort_header__sort" aria-pressed="false">Quality<i class="module_sort_header__arrow" aria-hidden="true"></i></button>
+  <button type="button" class="module_sort_header__sort" aria-pressed="false">Bitrate<i class="module_sort_header__arrow" aria-hidden="true"></i></button>
+  <span></span></div>`);
+
+item("modules", "module_speaker_list / module_speaker_row", "The speakers, one row each: a dot, the name, and the load button |>. One component, two places: in the side bar a click opens the row (details and settings), in the player a tap loads the speaker. Made by speakerRows().", (() => {
+  const renderers = [SPEAKER({ index: 0, name: "Kitchen Speaker", playback: "direct" }), SPEAKER({ index: 1, name: "Living Room", active: true, quality: 2 }), SPEAKER({ index: 2, name: "Garage", not_found: true })];
+  view.renderers = renderers;
+  const grid = (rows) => {
+    const box = el("div", { style: "display:grid;grid-template-columns:12px minmax(0,1fr) var(--ctl-sm) 12px;width:280px" });
+    const list = el("ul", { className: "module_speaker_list" }, ...rows);
+    box.append(list);
+    return box;
+  };
+  selectedSpeaker = "Kitchen Speaker";
+  const side = grid(speakerRows(renderers));
+  selectedSpeaker = null;
+  const player = el("div", { className: "deck_player__speakers", style: "display:grid;grid-template-rows:1fr;visibility:visible;width:340px" });
+  const list = el("ul", { className: "module_speaker_list" }, ...speakerRows(renderers, () => {}));
+  player.append(list);
+  return [["in the side bar (one opened)", side], ["in the player (pick)", player]].map(([l, n]) => [l, n]);
+})());
+
+item("modules", "module_playback_limit", "How a speaker is set (Direct, or Relay with its quality), and the gear that opens its settings. Made by settingsRow().", [
+  ["default", settingsRow(SPEAKER({ index: 5, name: "x" }))],
+  ["set: relay, quality", settingsRow(SPEAKER({ index: 5, name: "x", quality: 1 }))],
+  ["set: direct", settingsRow(SPEAKER({ index: 5, name: "x", playback: "direct" }))],
+].map(([l, n]) => [l, el("div", { style: "width:280px" }, n)]));
+
+item("modules", "module_sheet", "A dialog: a head with a close button, a note, chips, and a foot. A phone shows it as a bottom sheet. It is fixed to the screen, so the stage here is the screen.", `
+  <div class="demo_backdrop">The page behind the sheet</div><div class="part_scrim"></div>
+  <div class="module_sheet" role="dialog" aria-label="Filter and sort">
+    <div class="module_sheet__head"><h2>Filter and sort</h2><button type="button" class="part_button as_small" aria-label="Close">${icon("x")}</button></div>
+    <p class="module_sheet__note">A note under the title, in a quiet colour.</p>
+    <h3>Type</h3><div class="module_sheet__chips" id="demo_chips_a"></div>
+    <h3>Sort by</h3><div class="module_sheet__chips" id="demo_chips_b"></div>
+    <div class="module_sheet__foot"><button type="button" class="part_button as_pill">Clear</button><button type="button" class="part_button as_pill as_brand module_sheet__done">Show all stations</button></div>
+  </div>`, { screen: true });
+$("#demo_chips_a").replaceChildren(chip("Rock", true, () => {}, "8"), chip("Jazz", false, () => {}, "3"), chip("Classical", false, () => {}, "1"));
+$("#demo_chips_b").replaceChildren(chip("Name", false, () => {}), chip("Quality", true, () => {}, "▼"), chip("Bitrate", false, () => {}));
+
+item("modules", "module_now_playing", "What plays: artwork, the station, the speaker and song, and the line with the format and the path.", (() => {
+  const box = el("div", { className: "deck_player", style: "position:static;display:block;width:560px;padding:0;background:none;box-shadow:none;border:0;height:auto" });
+  box.innerHTML = `<div class="module_now_playing"><div class="part_art module_now_playing__art"></div><div class="module_now_playing__text"><div class="module_now_playing__title"><span class="part_spinner" hidden></span><span>Munich Vinyl Radio</span></div><div class="module_now_playing__sub"><span class="part_path_marker as_bit_perfect">Bit-perfect</span><span class="module_now_playing__separator">·</span><span class="module_now_playing__tx"><span class="module_now_playing__roll"><span>Living Room · Pink Floyd - Wish You Were Here</span></span></span></div><div class="module_now_playing__meta"><span class="module_now_playing__meta_text"><span class="module_now_playing__roll"><span>24-bit / 192 kHz · Ogg FLAC</span></span></span><span class="part_path_marker as_bit_perfect">${icon("check")}Bit-perfect</span></div></div></div>`;
+  setArt($(".part_art", box), "Munich Vinyl Radio", null);
+  return box;
+})());
+
+item("modules", "module_transport", "Stop and Play/Pause.", `<div class="module_transport"><button class="part_button" type="button" aria-label="Stop">${icon("stop")}</button><button class="part_button as_brand as_large" type="button" aria-label="Pause">${icon("pause")}</button></div>`);
+
+item("modules", "module_buffer_line", "The state, a bar for the buffer, and how full it is. is_direct hides it (a speaker that fetches by itself has no buffer here).", [
+  ["playing", `<div class="module_buffer_line"><span class="module_buffer_line__state">Buffer</span><div class="part_bar"><i class="part_bar__fill" style="width:82%"></i></div><span class="module_buffer_line__value">82%</span></div>`],
+  ["loading", `<div class="module_buffer_line"><span class="module_buffer_line__state is_loading">Buffering</span><div class="part_bar"><i class="part_bar__fill is_low" style="width:35%"></i></div><span class="module_buffer_line__value">35%</span></div>`],
+]);
+
+item("modules", "module_meter / module_volume_meter / module_next_meter", "The meters of the player: the volume (mute, bar, − and +) and the next station that loads. They share module_meter parts: label, name, value. They sit in the player's grid, so they are shown in it.", (() => {
+  const box = el("div", { className: "deck_player__right", style: "width:520px;display:block" });
+  box.innerHTML = `<div class="deck_player__meters">
+    <div class="module_next_meter" id="demo_next"><span class="module_meter__label"><span class="util_muted">Next</span><strong class="module_meter__name">Radio Club 80</strong><span class="module_meter__value"><span class="module_meter__number">45</span><span class="module_meter__unit">%</span></span></span><div class="part_bar"><i class="part_bar__fill" style="width:45%"></i></div></div>
+    <div class="module_volume_meter"><span class="module_meter__label"><button class="part_button" type="button" aria-label="Mute">${icon("vol")}</button><span class="util_muted">Volume</span></span><div class="part_bar" role="meter"><i class="part_bar__fill" style="width:60%"></i></div><span class="module_meter__actions"><button class="part_button" type="button" aria-label="Volume down">${icon("minus")}</button><button class="part_button" type="button" aria-label="Volume up">${icon("plus")}</button></span></div></div>`;
+  return box;
+})());
+
+// ============================================================ DECKS AND FRAMES: the real page, made-up state
+const FRAME = (query, width, height, caption) => {
+  const frame = el("iframe", { src: `/app?${query}`, width, height, loading: "lazy", title: caption });
+  frame.style.transformOrigin = "top left";
+  const box = el("div", { style: "overflow:hidden" }, frame);
+  const figure = el("figure", {}, box, el("figcaption", { textContent: caption }));
+  // the page inside keeps its own width (that is what picks its layout); a screen that is narrower shows it smaller
+  figure.fit = () => {
+    const room = $("#main").clientWidth - 64;
+    const scale = Math.min(1, room / width);
+    frame.style.transform = `scale(${scale})`;
+    box.style.width = `${width * scale}px`;
+    box.style.height = `${height * scale}px`;
+  };
+  fitters.push(figure.fit);
+  return figure;
+};
+const fitters = [];
+window.addEventListener("resize", () => fitters.forEach((fit) => fit()));
+
+function legend(entries) {
+  return el("div", { className: "demo_legend" }, ...entries.map(([color, name]) => el("span", {}, el("i", { style: `background:${color}` }), name)));
+}
+
+function region(kind, name, note, legendEntries, frames) {
+  const box = el("div", { className: "demo_item", id: name }, el("header", {}, el("code", { textContent: name }), el("span", { textContent: note })), legend(legendEntries), el("div", { className: "demo_frames" }, ...frames));
+  sections[kind].append(box);
+  nav(kind, name);
+}
+
+const C = { shell: "#4da3ff", main: "#35d19a", glow: "#b784ff", side: "#ff9b3d", head: "#ffd93d", library: "#ff6fb1", player: "#ff5a5a", sheet: "#3de0e0" };
+
+region("decks", "deck_side", "The library, the speakers (module_speaker_list) and the theme switch. A drawer on a phone.", [[C.side, "deck_side"]], [
+  FRAME("state=pick&outline=1", 900, 560, "Wide screen: always there, on the left."),
+  FRAME("state=pick&outline=1&open=side", 390, 640, "Phone: a drawer that opens over the page."),
+]);
+region("decks", "deck_head", "The top of the page: the featured station (module_hero) and the tools (module_search_field, the filter button).", [[C.head, "deck_head"]], [
+  FRAME("state=playing&outline=1", 900, 560, "Hero, search and the filter button."),
+]);
+region("decks", "deck_library", "The stations (module_stations_heading, module_station_card, module_sort_header, module_empty_notice) as a grid or a list.", [[C.library, "deck_library"]], [
+  FRAME("state=playing&outline=1&layout=grid", 900, 560, "Grid."),
+  FRAME("state=playing&outline=1&layout=list", 900, 560, "List, with its sort header."),
+]);
+region("decks", "deck_player", "The bar at the bottom: what plays, the transport, the buffer, the meters. On a phone a swipe up opens the speakers.", [[C.player, "deck_player"]], [
+  FRAME("state=playing&outline=1", 900, 560, "Playing."),
+  FRAME("state=loading&outline=1", 900, 560, "Loading the next station: the Next meter shows."),
+  FRAME("state=playing&outline=1&open=speakers", 390, 640, "Phone: the speakers under the controls, after a swipe up."),
+  FRAME("state=error&outline=1", 900, 560, "A notice (part_toast) over the player."),
+]);
+region("decks", "deck_filter_sheet / deck_settings_sheet", "Two sheets (module_sheet): filter and sort, and the settings of one speaker.", [[C.sheet, "the sheets"]], [
+  FRAME("state=playing&outline=1&open=filter", 900, 560, "Filter and sort."),
+  FRAME("state=playing&outline=1&open=settings", 900, 560, "Settings of a speaker."),
+]);
+region("frames", "frame_shell / frame_main / frame_glow", "The shell is the grid that holds the side bar, the main column and the player; the main column scrolls; the glow is a soft colour behind it, from the featured station.", [[C.shell, "frame_shell"], [C.main, "frame_main"], [C.glow, "frame_glow"]], [
+  FRAME("state=playing&outline=1", 900, 560, "Wide screen."),
+  FRAME("state=playing&outline=1", 390, 640, "Phone: one column; the side bar is a drawer."),
+]);
+
+// ---- the theme ----
+$("#theme").addEventListener("click", () => {
+  const root = document.documentElement;
+  const next = root.dataset.theme === "dark" ? "light" : "dark";
+  root.dataset.theme = next;
+  $("#theme").textContent = next === "dark" ? "Light" : "Dark";
+  for (const frame of document.querySelectorAll("iframe")) frame.contentDocument.documentElement.dataset.theme = next;
+});
+fitBars();
+fitters.forEach((fit) => fit());
+</script>
+</body>
+</html>
