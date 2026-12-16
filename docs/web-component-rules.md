@@ -22,52 +22,28 @@ A test checks rules 1 and 3: no `module_`, `deck_` or `frame_` in `css/parts` or
 `deck_` or `frame_` (and no `#id`) in `css/modules` or `js/modules`; no `byId(`, `view`, `send(` or
 `fetch(` in `js/parts` or `js/modules`.
 
-## Where the code breaks them today (2026-12-16)
+## Done (2026-12-16)
 
-Line counts are estimates: `−` is shorter. The page today: 1222 lines of deck, module and part JS and deck CSS.
+The code obeys rules 1 to 4, and `tests/component_rules.rs` checks rules 1 and 3. Since the baseline (commit b108f0d) the page is
+22 lines shorter: CSS 28 fewer, JS 6 more, the HTML the same.
 
-### CSS
+- **Settings a parent may set:** `--part_bar-fill`, `--part_art-initials`, `--part_art-shade`, `--part_button-bg`,
+  `--part_button-icon`, `--speaker_row-pad`, `--speaker_row-min-h`, `--speaker_row-who-pad`, `--speaker_row-load-align`
+  (and the older `--dot-slot`, `--dot-gap`).
+- **Variants:** `module_meter.as_next` / `.as_volume` (was `module_next_meter` and `module_volume_meter`),
+  `module_station_card.as_row` (was `module_station_row` and the library deck's rules).
+- **New parts:** `part_mark` and `part_wordmark`, used by `module_brand` and `module_topbar`.
+- **Scripts:** a part or module gets its element, its data and its callbacks: `toast(element, text, error)`,
+  `drawHero(root, station)`, `drawNext(root, next)`, `drawVolume(root, now, hint)`, `holdToRepeat(button, press)`,
+  `drawMeta(meta, now)`, `drawSubtitle(sub, text, path)`, `markSort(head, order)`, `card(station, on)`,
+  `speakerRows(renderers, on)`, `settingsRow(renderer, formats, onOpen)`. What the page knows (the state, the API, the
+  ids) is in the decks and the frame.
+- **Bugs found on the way:** the muted volume bar was never greyed, and the locked volume buttons were not greyed either.
 
-| File | Breaks | Fix | Lines |
-|---|---|---|---|
-| `module_volume_meter.css` | R1, R4: `.deck_player__meters`, 6 × `#deck_player__…` | piece classes (`__down`, `__up`); line 3 joins line 9 | −1 |
-| `module_volume_meter.css:11` | **dead rule**: `.is_muted .module_volume_meter` never matches | `.module_volume_meter.is_muted .part_bar` | 0 |
-| `module_meter`, `module_next_meter`, `module_volume_meter` (.css) | R4: two modules style a third one's pieces | one module `module_meter` with `as_next` / `as_volume` | −4 |
-| `module_next_meter.css`, `module_volume_meter.css` | R4: colour `.part_bar__fill` | `part_bar` takes `--part_bar-fill` | 0 |
-| `module_transport.css` | R1: `#deck_player__stop`, `#deck_player__pause` | `.part_button:not(.as_brand)` / `.as_brand` (line 2 already does) | 0 |
-| `module_now_playing.css` | R1: 2 × `#deck_player__title` | a `__name` piece class | 0 |
-| `module_brand.css` | R4: styles `module_topbar__name` and `.module_topbar .part_mark` | the topbar holds a `module_brand` (R2 allows it) | 0 |
-| `deck_library.css` | R4: 20 rules on `module_station_card__…` / `module_station_row__…` / `part_art__initials` | the list look becomes the card's own `as_row`; `module_station_row.css` merges into it | −3 to −5 |
-| `deck_player.css` | R4: `module_now_playing__art/__text`, `part_art__initials` (wide screen) | the player is its only home: the wide look becomes the module's default, the phone look the variant; `part_art` takes `--part_art-initials` | −2 to −3 |
-| `deck_player_speakers.css` | R4: `module_speaker_row__who/__load`; `module_speaker_list__none` is in the deck file | settings on `module_speaker_list` (it already has `--dot-slot`, `--dot-gap`); move `__none` | 0 to +1 |
-| `frame_shell.css` | R4: `.frame_shell .deck_player { padding }` | into the wide-screen block that `deck_player.css` already has | −3 |
+Still open, and allowed by the rules as they are written:
 
-CSS total: about **−13 to −16**.
-
-### JS
-
-| File | Breaks | Fix | Lines |
-|---|---|---|---|
-| `part_toast.js` | R1, R3: `#deck_player__notice`, the global `noticeTimer`, the app's echo policy | `toast(element, text, error)` keeps its timer on the element; the policy moves to `deck_player.js`; `noticeTimer` leaves `state.js` | −2 |
-| `part_ring.js` | R1, R3: reads `view`, loops `#deck_library__grid`, sets the card's state classes | `loadingNow` + `markLoading` move to `deck_library.js`; the part drives only its rings | 0 |
-| `module_hero.js` | R1, R3: `fetch("/api/featured")`, global `featured`, 5 ids, `#frame_glow` | `drawHero(root, station)`; fetch and glow to `deck_head` | −1 |
-| `module_next_meter.js` | R1: 5 ids | `drawNext(root, next)`, pieces by class | 0 |
-| `module_volume_meter.js` | R1, R3: 6 ids, `view`, `send`, `showNotice` | `sendVolume` to `deck_player`; `holdToRepeat(button, action)` repeats while `action()` returns true (drops the second `volume_locked` check) | −2 |
-| `module_sort_header.js` | R1, R3: `#deck_library__list_head`, global `sort`, `localStorage`, `loadStations`; `SORTS` belongs to the filter sheet | `markSort(root, sort)`; `sortBy` and `SORTS` to the decks | 0 |
-| `module_speaker_list.js` | R1, R3: `#deck_side__speakers`, global `selectedSpeaker` | root and selected name passed in | 0 |
-| `module_speaker_row.js` | R3: sets `selectedSpeaker`, `send`, `closeSide` | `onSelect` / `onLoad` callbacks next to the existing `pick` | +2 |
-| `module_playback_limit.js` | R3: `view.formats`, 2 × `send`, `openSettings` | `choosePlayback` / `chooseQuality` (6 lines) become the chips' own `() => send(…)` in `deck_settings_sheet`; formats and `onOpen` passed in | −5 |
-| `module_station_card.js` | R3: `view`, `selectedUrl`, `send` in its click | `onPlay` / `onSelect` from `deck_library` | +1 |
-
-JS total: about **−7**. The gallery (`visual/components.html`) calls `card`, `settingsRow`,
-`speakerRows`, `showNotice`, `markSort` and `setRing` (13 places) and must follow the new arguments.
-It gets simpler, because it no longer has to fake the globals.
-
-### All together
-
-- About **−20 lines** of CSS and JS, across about 25 files.
-- One real bug fixed: the muted volume bar was never greyed.
-- The check of rules 1 and 3 adds about 25 lines of test to `tests/css_tokens.rs`. It is test code, not page code.
-- Work: about half a day. The CSS rows go file by file, each on its own. The JS rows each change one
-  function's arguments and its callers.
-- Order: CSS first (one file at a time, each checked in the gallery), then JS part by part, then the test.
+- `part_count` and `part_badge` have no file of their own: the side bar and `deck_head` style them.
+- `part_ring` marks the element that holds the rings (`is_loading`, `is_finishing`, `is_fading`), and the station card's
+  CSS reads those classes.
+- The list row hides the artwork's shade with `.part_art::after { display: none }`, not with `--part_art-shade`, because
+  the computed style would otherwise change.
