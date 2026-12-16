@@ -10,7 +10,7 @@ function syncSpeakerSelection() {
   for (const li of byId("deck_side__speakers").children) {
     const selected = li.dataset.name === selectedSpeaker;
     li.classList.toggle("is_selected", selected);
-    const more = li.querySelector(".module_speaker_more");
+    const more = li.querySelector(".module_speaker_list__more");
     if (more) {
       more.classList.toggle("is_open", selected);
       more.inert = !selected;
@@ -20,7 +20,7 @@ function syncSpeakerSelection() {
 
 /** The folded part of a row: its details and its settings, there always so that they can unfold with an animation. */
 function speakerMore(renderer, selected) {
-  const more = el("div", { className: `module_speaker_more${selected ? " is_open" : ""}` }, el("div", { className: "module_speaker_more__inner" }, ...[speakerDetails(renderer), settingsRow(renderer)].filter(Boolean)));
+  const more = el("div", { className: `module_speaker_list__more${selected ? " is_open" : ""}` }, el("div", { className: "module_speaker_list__more_inner" }, ...[speakerDetails(renderer), settingsRow(renderer)].filter(Boolean)));
   more.inert = !selected;
   return more;
 }
@@ -32,7 +32,7 @@ function speakerRows(renderers, pick) {
     const row = el(
       "li",
       { className: `${renderer.active ? "is_active" : ""}${selected ? " is_selected" : ""}`.trim(), dataset: { name: renderer.name } },
-      el("div", { className: "module_speaker_head" }, speakerButton(renderer, pick), loadButton(renderer)),
+      el("div", { className: "module_speaker_list__head" }, speakerButton(renderer, pick), loadButton(renderer)),
     );
     if (!pick) row.append(speakerMore(renderer, selected));
     return row;

@@ -41,5 +41,5 @@ function loadButton(renderer) {
 function speakerDetails(renderer) {
   // the model and the address are not shown: the name and the settings are enough; only a missing speaker says so
   if (!renderer.not_found) return null;
-  return el("div", { className: "module_speaker_details" }, el("span", { textContent: "Not found" }));
+  return el("div", { className: "module_speaker_row__details" }, el("span", { textContent: "Not found" }));
 }

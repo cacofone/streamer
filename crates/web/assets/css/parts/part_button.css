@@ -1,12 +1,12 @@
 /* round frosted button; .as_brand fills it; .as_pill is a pill, and a chip with aria-pressed; sizes .as_small, .as_large */
 .part_button {
   display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl);
-  color: var(--text); background: color-mix(in srgb, var(--text) var(--tone-1), transparent); border: 0;
+  color: var(--text); background: var(--part_button-bg, color-mix(in srgb, var(--text) var(--tone-1), transparent)); border: 0;
   -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); transition: background-color var(--fade) ease, opacity var(--fade) ease;
 }
 .part_button.as_small { width: var(--ctl-sm); height: var(--ctl-sm); }
 .part_button.as_large { width: var(--ctl-lg); height: var(--ctl-lg); }
-.part_button.as_small svg { width: var(--icon); height: var(--icon); }
+.part_button.as_small svg { width: var(--part_button-icon, var(--icon)); height: var(--part_button-icon, var(--icon)); }
 .part_button.as_large svg { width: var(--icon-lg); height: var(--icon-lg); }
 .part_button:hover:not(:disabled) { background: color-mix(in srgb, var(--text) var(--tone-3), transparent); }
 /* pressed: flashes the accent */

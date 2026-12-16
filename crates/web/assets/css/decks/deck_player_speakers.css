@@ -15,9 +15,7 @@
 /* the speakers are the rows of the side bar, in the columns of the player above: the dot is centred under the logo and the volume
    button, the name starts where the title does, and the load button is centred under the stop and play buttons. The row itself
    spans the player's content, from the left side of the volume button to the right side of the play button */
-.deck_player__speakers .module_speaker_list { --dot-slot: var(--ctl-lg); --dot-gap: var(--sp-4); grid-template-columns: 0 minmax(0, 1fr) var(--ctl-lg) 0; }
-.deck_player__speakers .module_speaker_row { padding: var(--sp-2) 0; min-height: var(--ctl-lg); }
-.deck_player__speakers .module_speaker_row__who { padding-right: var(--sp-4); }
-.deck_player__speakers .module_speaker_row__load { justify-self: center; background: color-mix(in srgb, var(--text) var(--tone-3), transparent); }
-.deck_player__speakers .module_speaker_row__load svg { width: var(--icon-md); height: var(--icon-md); }
-.module_speaker_list__none { padding: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+.deck_player__speakers .module_speaker_list {
+  --dot-slot: var(--ctl-lg); --dot-gap: var(--sp-4); --speaker_row-pad: var(--sp-2) 0; --speaker_row-min-h: var(--ctl-lg); --speaker_row-who-pad: var(--sp-4); --speaker_row-load-align: center;
+  --part_button-bg: color-mix(in srgb, var(--text) var(--tone-3), transparent); --part_button-icon: var(--icon-md); grid-template-columns: 0 minmax(0, 1fr) var(--ctl-lg) 0;
+}
