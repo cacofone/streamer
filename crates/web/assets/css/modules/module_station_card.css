@@ -54,8 +54,8 @@
   display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--sp-4);
   padding: var(--sp-2) var(--card-pad); margin-inline: calc(-1 * var(--inset));  /* the highlight hangs out by the content's space */
 }
-.module_station_card.as_row .part_art { width: var(--logo-sm); --part_art-initials: var(--fs-lg); }
-.module_station_card.as_row .part_art :is(.module_station_card__play, .module_station_card__eq, .part_ring), .module_station_card.as_row .part_art::after { display: none; }
+.module_station_card.as_row .part_art { width: var(--logo-sm); --part_art-initials: var(--fs-lg); --part_art-shade: 0; }
+.module_station_card.as_row .part_art :is(.module_station_card__play, .module_station_card__eq, .part_ring) { display: none; }
 .module_station_card__row_cell { display: none; }
 .module_station_card__row_play, .module_station_card__row_eq { display: none; grid-column: -2; grid-row: 1; justify-self: end; place-items: center; width: var(--ctl); height: var(--ctl); }
 .module_station_card .module_station_card__row_play svg { width: var(--icon-md); height: var(--icon-md); }
