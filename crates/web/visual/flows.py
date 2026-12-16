@@ -106,24 +106,25 @@ flow("sort_every_column_three_times", steps=[
 flow("sort_by_name_in_the_grid", layout="grid", steps=[("click", '#deck_library__list_head [data-sort="name"]')])
 
 flow("filter_sheet_open_choose_clear_close", steps=[
-    ("click", "#deck_head__open_filter"), ("click", "#deck_filter_sheet__type_chips .part_chip:nth-child(1)"),
-    ("click", "#deck_filter_sheet__type_chips .part_chip:nth-child(3)"), ("click", "#deck_filter_sheet__type_chips .part_chip:nth-child(1)"),
+    ("click", "#deck_head__open_filter"), ("click", "#deck_filter_sheet__type_chips .part_button:nth-child(1)"),
+    ("click", "#deck_filter_sheet__type_chips .part_button:nth-child(3)"), ("click", "#deck_filter_sheet__type_chips .part_button:nth-child(1)"),
     ("click", "#deck_filter_sheet__clear"), ("click", "#deck_filter_sheet__done")])
 flow("filter_sheet_close_by_x_scrim_escape", steps=[
     ("click", "#deck_head__open_filter"), ("click", "#deck_filter_sheet__close"),
     ("click", "#deck_head__open_filter"), ("js", "closeSheet()"),
     ("click", "#deck_head__open_filter"), ("key", "Escape")])
 flow("filter_sheet_on_the_phone", size=PHONE, steps=[
-    ("click", "#deck_head__open_filter"), ("click", "#deck_filter_sheet__sort_chips .part_chip:nth-child(2)"),
+    ("click", "#deck_head__open_filter"), ("click", "#deck_filter_sheet__sort_chips .part_button:nth-child(2)"),
     ("click", "#frame_shell__filter_scrim")])
 flow("filter_sheet_with_a_saved_choice", storage={"types": '["Jazz","Classical"]', "sort": '{"column":"bitrate","dir":"desc"}'},
      steps=[("click", "#deck_head__open_filter"), ("click", "#deck_filter_sheet__clear")])
 
 flow("settings_sheet_choose_every_button", steps=[
+    ("click", "#deck_side__speakers > li:nth-child(2) .module_speaker_row"),
     ("click", "#deck_side__speakers > li:nth-child(2) [aria-label^='Settings for']"),
-    ("click", "#deck_settings_sheet__playback_chips .part_chip:nth-child(2)"),
-    ("click", "#deck_settings_sheet__playback_chips .part_chip:nth-child(1)"),
-    ("click", "#deck_settings_sheet__quality_chips .part_chip:nth-child(2)"),
+    ("click", "#deck_settings_sheet__playback_chips .part_button:nth-child(2)"),
+    ("click", "#deck_settings_sheet__playback_chips .part_button:nth-child(1)"),
+    ("click", "#deck_settings_sheet__quality_chips .part_button:nth-child(2)"),
     ("click", "#deck_settings_sheet__close")])
 flow("settings_sheet_close_by_scrim_and_escape", steps=[
     ("js", "openSettings(0)"), ("click", "#frame_shell__settings_scrim"), ("js", "openSettings(1)"), ("key", "Escape")])
@@ -134,12 +135,11 @@ flow("side_drawer_on_the_phone", state="pick", size=PHONE, steps=[
     ("click", "#deck_head__open_side"), ("key", "Escape")])
 flow("side_buttons", steps=[("click", "#deck_side__check_all"), ("click", "#deck_side__refresh_speakers")])
 flow("speaker_rows_are_clicked", steps=[
-    ("click", "#deck_side__speakers > li:nth-child(1) > button:first-child"), ("click", "#deck_side__speakers > li:nth-child(2) > button:first-child")])
+    ("click", "#deck_side__speakers > li:nth-child(1) .module_speaker_row"), ("click", "#deck_side__speakers > li:nth-child(2) .module_speaker_row")])
 
 flow("player_buttons", steps=[
-    ("click", "#deck_player__pause"), ("click", "#deck_player__stop"), ("click", "#deck_player__mute"),
-    ("click", "#deck_player__cancel")])
-flow("player_buttons_while_loading", state="loading", steps=[("click", "#deck_player__cancel"), ("key", "Escape")])
+    ("click", "#deck_player__pause"), ("click", "#deck_player__stop"), ("click", "#deck_player__mute")])
+flow("player_buttons_while_loading", state="loading", steps=[("click", "#deck_player__stop"), ("key", "Escape")])
 flow("volume_buttons_tap_and_hold", steps=[
     ("click", "#deck_player__volume_up"), ("click", "#deck_player__volume_down"),
     ("hold", "#deck_player__volume_up", 0.7), ("hold", "#deck_player__volume_down", 0.7)])

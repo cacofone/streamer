@@ -9,7 +9,7 @@ the pictures before and after must be **bit-identical**.
 | `visual.py` | `capture`, `compare`, `selftest` (see the top of the file for how it keeps the pictures the same). |
 | `components.py` + `components.html` | A catalog of every part, module, deck and frame, drawn by the page's own CSS and scripts. `python3 components.py` then open http://127.0.0.1:18090/. Needs only Python; it joins the files the way build.rs does, so a new file shows up by itself. |
 | `flows.py` | Click flows: what clicks, keys, typing, holds and drags do (the requests the page sends, the whole page after every step, what it keeps). `capture`, `compare`. |
-| `baseline/` | The 32 pictures of the page **before** any renaming (taken from commit 4f7fdb6; the pictures have not changed since), each with `<scene>.styles.json.gz` (the computed style of every element), `manifest.json` (hashes) and `all.css.txt` (the style sheet as served, a copy for reading: it ends in .txt so the IDE does not look for its fonts); and `flows.json`, the hashes of the 34 click flows. The styles, `manifest.json`, `all.css.txt` and `flows.json` were taken again after the accessibility fixes (a hidden page title in a header, the headings, the sort buttons: the pictures are the same, the page has a new element and other tags); before that they matched the renamed page of commit f471931. |
+| `baseline/` | The 32 pictures of the page as it was on 2026-12-16 (commit d34d542), each with `<scene>.styles.json.gz` (the computed style of every element), `manifest.json` (hashes) and `all.css.txt` (the style sheet as served, a copy for reading: it ends in .txt so the IDE does not look for its fonts); and `flows.json` with `dom/`, the 34 click flows of the same page. |
 
 ## Needs
 
@@ -32,6 +32,9 @@ The computed styles catch what a picture cannot show: a value that renders the s
 The baseline was taken before the renaming, with the old class and id names. The scenes are written with the old names too;
 `capture` translates them with `rename_map.json` (`--names new`, the default now that the page has the new names; use
 `--names old` to take pictures of a checkout from before the renaming).
+
+A station logo is resampled when it is decoded, and now and then a few hundred pixels inside one logo differ from one run to
+the next: a difference that lies only inside a logo is that, not the page.
 
 `python3 visual.py selftest` takes everything twice from the same code and compares: it must say STABLE. If it ever does
 not (a new Chrome, another machine), the baseline has to be taken again on that machine first.

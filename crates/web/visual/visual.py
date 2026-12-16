@@ -45,9 +45,9 @@ CHROME = "google-chrome"
 # ------------------------------------------------------------------------------------------------------ the fixed states
 SPEAKERS = [
     {"index": 0, "name": "Kitchen Speaker", "model": "Example Mini Receiver", "address": "192.0.2.10", "active": False,
-     "playback": "direct", "quality": None, "learned": None},
+     "playback": "direct", "quality": None, "learned": None, "local": False, "offered": [0, 1, 2, 3, 4], "not_found": False},
     {"index": 1, "name": "Living Room", "model": "Example Stereo Receiver", "address": "192.0.2.11", "active": False,
-     "playback": "relay", "quality": 2, "learned": "24-bit / 48 kHz"},
+     "playback": "relay", "quality": 2, "learned": "24-bit / 48 kHz", "local": False, "offered": [0, 1, 2, 3, 4], "not_found": False},
 ]
 FORMATS = ["24-bit / 192 kHz", "24-bit / 96 kHz", "24-bit / 48 kHz", "16-bit / 48 kHz", "16-bit / 44.1 kHz"]
 
@@ -59,14 +59,15 @@ def active(index):
 def now(**over):
     base = {"phase": "none", "state": None, "title": None, "quality": None,
             "container": None, "sent": None, "path": None, "stream": None, "logo": None, "track": None, "volume": None,
-            "muted": False, "buffer": None, "fullness": None, "next": None, "pause_action": "pause", "can_cancel": False}
+            "muted": False, "buffer": None, "fullness": None, "next": None, "pause_action": "pause", "can_cancel": False,
+            "volume_locked": False, "starved": False, "reconnecting": False, "paused_because": None}
     base.update(over)
     return base
 
 
 def state(**over):
     base = {"renderers": [], "formats": FORMATS, "search": "idle", "connecting_to": None, "now": now(),
-            "playing_url": None, "checking": None, "stations_rev": 0, "host": "living-room-pi", "notice": None,
+            "playing_url": None, "picked_url": None, "down_urls": [], "removed": None, "checking": None, "stations_rev": 0, "host": "living-room-pi", "notice": None,
             "selected": None}
     base.update(over)
     return base
@@ -263,7 +264,7 @@ def settled(page, names):
             stable = 0
         last = value
         time.sleep(0.15)
-    raise SystemExit(f"the page did not settle: last={last!r} state={page.js('[document.readyState, document.fonts.status, document.querySelectorAll(\"#grid > *\").length, document.querySelector(\"#count\").textContent, [...document.images].filter(i=>!i.complete).length]')}")
+    raise SystemExit(f"the page did not settle: last={last!r} state={page.js(f'[document.readyState, document.fonts.status, document.querySelectorAll({json.dumps(grid + " > *")}).length, document.querySelector({json.dumps(count)}).textContent, [...document.images].filter(i=>!i.complete).length]')}")
 
 
 # Every element's computed style (and that of its ::before and ::after), by its place in the page, so that a change that
