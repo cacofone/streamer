@@ -3,5 +3,4 @@
   /* the gutter is there from the first frame, so the list does not change its width when its scrollbar appears; the player is the last
      thing in the column (deck_player), which is why it ends where the list ends */
   .frame_main { scrollbar-gutter: stable; display: flex; flex-direction: column; }
-  .frame_main .deck_library { padding-bottom: var(--sp-8); }
 }

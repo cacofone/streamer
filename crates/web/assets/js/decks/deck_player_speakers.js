@@ -9,7 +9,7 @@ function setSpeakers(open) {
   if (open) drawSpeakerList();
   byId("deck_player__speakers").classList.toggle("is_open", open);
   byId("deck_player__speakers").inert = !open;
-  byId("deck_player").classList.toggle("has_speakers", open);
+  byId("deck_player").classList.toggle("is_with_speakers", open);
   byId("deck_player__grab").setAttribute("aria-expanded", String(open));
 }
 

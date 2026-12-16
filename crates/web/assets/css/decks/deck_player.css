@@ -1,21 +1,9 @@
-@media (min-width: 761px) {
-  /* the last thing of the scrolling column, held at its bottom edge: it floats over the list, and ends where the list ends, scrollbar and all.
-     (.frame_main in front, to win over the position below) */
-  .frame_main .deck_player { position: sticky; bottom: 0; margin: auto 0 0; border: 0; border-radius: 0; z-index: var(--z-player); }
-  .deck_player .module_now_playing { align-self: stretch; align-items: flex-start; }
-  .deck_player .module_now_playing__text { align-self: flex-end; }
-  .deck_player .deck_player__center { align-self: stretch; justify-content: space-between; }
-  .deck_player .module_now_playing__art { align-self: stretch; width: auto; height: auto; aspect-ratio: 1 / 1; }
-  .deck_player .module_now_playing__art .part_art__initials { font-size: var(--fs-2xl); }
-}
-/* three columns: what plays, controls, volume; the outer two are equal so the controls centre */
-/* kept separate: must come after the wide-screen border */
-/* stylelint-disable-next-line no-duplicate-selectors */
+/* three columns: what plays, controls, volume; the outer two are equal so the controls centre. The outline (a phone's top edge) is a
+   veil of the text colour. Frosted glass: ::before is the glass, ::after the shadow */
 .deck_player {
   position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), var(--player-mid-max)) minmax(0, 1fr); align-items: end; gap: var(--sp-6);
-  padding: var(--sp-2) var(--gutter); border-top: var(--hairline) solid var(--line);
-  /* frosted glass: ::before is the glass, ::after the shadow */
+  padding: var(--card-pad) var(--gutter); border: 0 color-mix(in srgb, var(--text) var(--tone-2), transparent);
 }
 /* the glass is its own layer: a backdrop filter would hide the page from the notice's own filter */
 /* the shadow falls only above the bar, not over the sidebar */
@@ -24,7 +12,14 @@
   box-shadow: var(--shadow-float); clip-path: inset(calc(var(--sp-6) * -1) 0 0 0);
 }
 @media (min-width: 761px) {
+  /* the last thing of the scrolling column, held at its bottom edge: it floats over the list, and ends where the list ends, scrollbar and all */
+  .deck_player { position: sticky; bottom: 0; margin: auto 0 0; border: 0; z-index: var(--z-player); }
   .deck_player::after { display: none; }
+  .deck_player .module_now_playing { align-self: stretch; align-items: flex-start; }
+  .deck_player .module_now_playing__text { align-self: flex-end; }
+  .deck_player .deck_player__center { align-self: stretch; justify-content: space-between; }
+  .deck_player .module_now_playing__art { align-self: stretch; width: auto; height: auto; aspect-ratio: 1 / 1; }
+  .deck_player .module_now_playing__art .part_art__initials { font-size: var(--fs-2xl); }
 }
 .deck_player::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -47,19 +42,17 @@
 /* the handle of the speaker sheet: a phone swipes up instead, this is for a tap */
 .deck_player__grab { display: none; }
 @media (max-width: 760px) {
-  .deck_player { touch-action: none; }
   .deck_player__grab { display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: var(--sp-8); height: var(--sp-4); padding: 0; z-index: 1; }
   .deck_player__grab::before { content: ""; position: absolute; top: var(--sp-1); left: 50%; transform: translateX(-50%); width: var(--sp-8); height: var(--sp-1); border-radius: var(--radius-sm); background: var(--line); }
   /* phone: a card over the page; the list scrolls behind it and ends above it */
   /* docked; bottom padding clears the system bar */
   .deck_player {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-player);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-player); touch-action: none;
     /* both rows share the columns so the buttons line up */
     --cols: var(--ctl-lg) minmax(0, 1fr) var(--ctl) var(--ctl-lg) var(--ctl-lg);
     /* 16px everywhere; --slack is taken off the padding and gap because the playing row is taller than its buttons */
       grid-template-columns: var(--cols); gap: var(--sp-4) var(--sp-3); align-items: center;
-    margin: 0; padding: calc(var(--sp-4) - var(--slack)) var(--gutter) env(safe-area-inset-bottom, 0px);
-    border: 0; border-top: var(--hairline) solid var(--line); border-radius: 0;
+    padding: calc(var(--sp-4) - var(--slack)) var(--gutter) env(safe-area-inset-bottom, 0px); border-top-style: solid; border-top-width: var(--hairline);
   }
   .deck_player__center { display: contents; }
   .deck_player__right { grid-row: 2; grid-column: 1 / -1; margin-top: calc(-1 * var(--slack)); }
@@ -69,6 +62,3 @@
 @media (pointer: coarse) {
   .deck_player__meters { --btn: var(--ctl-lg); }
 }
-/* the outline is a veil of the text colour; last so it wins over the borders above */
-/* stylelint-disable-next-line no-duplicate-selectors */
-.deck_player { border-color: color-mix(in srgb, var(--text) var(--tone-2), transparent); }

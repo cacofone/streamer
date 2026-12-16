@@ -4,9 +4,6 @@
   grid-template-rows: 1fr;
   grid-template-areas: "side main";
 }
-@media (min-width: 761px) {
-  .frame_shell .deck_player { padding: var(--card-pad) var(--gutter); }
-}
 @media (max-width: 760px) {
   html { background: var(--bg); }
   /* dvh: the page follows the visible height as the address bar hides */

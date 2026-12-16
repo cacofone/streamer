@@ -8,7 +8,7 @@
   }
   .deck_player__speakers.is_open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--fade) ease, visibility var(--fade) step-start; }
   .deck_player { transition: padding-bottom var(--fade) ease; }
-  .deck_player.has_speakers { padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
+  .deck_player.is_with_speakers { padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
   .deck_player__speakers .module_speaker_list { min-height: 0; max-height: var(--speakers-h); overflow-y: auto; overscroll-behavior: contain; }
 }
 @media (prefers-reduced-motion: reduce) { .deck_player, .deck_player__speakers, .deck_player__speakers.is_open { transition: none; } }
