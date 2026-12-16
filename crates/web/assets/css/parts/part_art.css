@@ -8,7 +8,7 @@
   background: linear-gradient(135deg, hsl(var(--hue) 62% 42%), hsl(calc(var(--hue) + 40) 66% 28%));
 }
 .part_art.is_with_logo::before { display: none; }
-.part_art .part_art__initials { position: relative; font-size: var(--fs-2xl); font-weight: var(--fw-bold); color: var(--art-ink); letter-spacing: var(--ls-tight); }
+.part_art .part_art__initials { position: relative; font-size: var(--part_art-initials, var(--fs-2xl)); font-weight: var(--fw-bold); color: var(--art-ink); letter-spacing: var(--ls-tight); }
 .part_art img { position: absolute; inset: var(--art-inset); width: calc(100% - 2 * var(--art-inset)); height: calc(100% - 2 * var(--art-inset)); border-radius: var(--radius-sm); object-fit: cover; opacity: 0; transition: opacity var(--fade); }
 .part_art img.is_loaded { opacity: 1; }
 .part_art.is_with_logo .part_art__initials { visibility: hidden; }
