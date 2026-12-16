@@ -13,7 +13,6 @@
 .part_art img.is_loaded { opacity: 1; }
 .part_art.is_with_logo .part_art__initials { visibility: hidden; }
 .part_art::after {
-  content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity var(--fade) ease; pointer-events: none;
+  content: ""; position: absolute; inset: 0; opacity: var(--part_art-shade, 0); transition: opacity var(--fade) ease; pointer-events: none;
   background: radial-gradient(circle at calc(100% - var(--sp-2) - var(--ctl) / 2) calc(100% - var(--sp-2) - var(--ctl) / 2), var(--shade-strong) 0, var(--shade-strong) var(--sp-6), transparent 80px), var(--shade-soft);
 }
-.part_art .part_ring { right: calc(var(--sp-2) - var(--ring-out)); bottom: calc(var(--sp-2) - var(--ring-out)); }
