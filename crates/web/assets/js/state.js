@@ -35,8 +35,6 @@ let lastNotice = 0;
 
 let lastCue = 0;
 
-let noticeTimer = null;
-
 let speakersKey = "";
 
 /** The name of the speaker that is selected in this interface: its details are open; nothing is loaded (B1). */

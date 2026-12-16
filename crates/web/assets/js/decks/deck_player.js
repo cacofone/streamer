@@ -110,3 +110,12 @@ function drawPlayer() {
   drawVolume(now);
   drawNext(now);
 }
+
+function showNotice(notice) {
+  // On a phone the player card says it too (Switching to ..., Starts in ..., the state), so the pills for a
+  // switch (Loading, Playing, Paused, Stopped) would only repeat it, one after the other. The volume is the
+  // exception: the phone card has no number for it, so its pill is the only feedback.
+  const feedback = /^(Volume \d+|Muted|Unmuted)$/.test(notice.text);
+  if (notice.echo && !feedback) return;
+  toast(byId("deck_player__notice"), notice.text, notice.error);
+}

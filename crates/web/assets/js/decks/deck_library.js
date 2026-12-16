@@ -108,3 +108,33 @@ function showCurrentStation() {
   };
   scroll();
 }
+
+/** The station that loads, and how full its buffer is (in percent; none when it is not known). */
+function loadingNow() {
+  if (!view) return null;
+  const now = view.now;
+  // a station that loads behind the one that plays
+  if (now.next) return { name: now.next.name, percent: now.next.buffer, playsIn: now.next.plays_in };
+  // a station that was just asked for, with nothing playing yet: the renderer has no state to show
+  if (now.phase === "loading" && !now.state && now.title) return { name: now.title, percent: now.buffer };
+  return null;
+}
+
+/** Marks the card of the station that loads, and lets the ring of the one that has stopped loading finish. */
+function markLoading() {
+  const loading = loadingNow();
+  for (const card of byId("deck_library__grid").children) {
+    if (loading && card.dataset.name === loading.name) {
+      const waiting = card.classList.contains("is_finishing") && !card.classList.contains("is_fading");
+      if (!card.classList.contains("is_loading") && !waiting) restartRing(card);
+      clearTimeout(card.ringTimer);
+      card.classList.remove("is_finishing", "is_fading");
+      card.classList.add("is_loading");
+      setRing(card, loading);
+    } else if (card.classList.contains("is_loading")) {
+      endLoading(card);
+    } else if (card.classList.contains("is_finishing") && !card.classList.contains("is_fading") && card.classList.contains("is_playing")) {
+      completeRing(card);
+    }
+  }
+}
