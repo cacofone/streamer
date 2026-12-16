@@ -1,0 +1,12 @@
+{
+  "name": "cacofone-streamer-web-perf",
+  "private": true,
+  "type": "module",
+  "description": "Measures the web page with Lighthouse (mise run lighthouse). Nothing of this is shipped, and CI's lint job does not install it.",
+  "scripts": {
+    "lighthouse": "node lighthouse.mjs"
+  },
+  "devDependencies": {
+    "lighthouse": "^13.8.0"
+  }
+}

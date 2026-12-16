@@ -51,6 +51,11 @@ description = "Lint the style sheets of the web page (needs node; installs the l
 dir = "crates/web"
 run = "npm install --no-audit --no-fund && npm run lint:css"
 
+[tasks.lighthouse]
+description = "Measure the web page with Lighthouse on a phone (needs node and Chrome; builds and starts streamer-web itself). Not part of check. Options: -- --release --runs 5 --url URL"
+dir = "crates/web/perf"
+run = "npm install --no-audit --no-fund && node lighthouse.mjs"
+
 [tasks.web]
 description = "Run the web interface (http://127.0.0.1:8080/)"
 run = "cargo run -p cacofone-streamer-web --"

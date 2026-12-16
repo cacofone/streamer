@@ -3,6 +3,7 @@
 
 # Lint tools of the web page
 crates/web/node_modules/
+crates/web/perf/node_modules/
 
 # Native app build output
 apps/android/.gradle/

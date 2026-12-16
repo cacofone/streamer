@@ -42,6 +42,19 @@ The default install location is `~/.local/bin` on macOS and Linux and `%LOCALAPP
 
 The shared implementation is in `scripts/`; the folders `crates/*/bin/` hold thin wrappers per crate. Keep each `.sh` and its `.bat` twin behaving the same. `.bat` files must keep CRLF line endings (`.gitattributes` takes care of this).
 
+## Measuring the web page
+
+```
+mise run lighthouse                          # Lighthouse on a phone, 5 runs, against a debug build
+mise run lighthouse -- --release             # the same against a release build (minified style sheet): use this before a release
+mise run lighthouse -- --runs 9              # more runs: the median of each category is checked, so more runs mean less noise
+mise run lighthouse -- --url http://localhost:8080/   # measure a server that already runs, with your own speakers and station list
+```
+
+The task builds `streamer-web`, starts it on a free port with an empty configuration (so it sees the page as a first start does: no speaker is chosen) and runs Lighthouse with Chrome (it needs node and Chrome). It checks the median of each category: Performance at least 95, and Accessibility, Best Practices and SEO 100. It prints first and largest paint, total blocking time and layout shift as well, and stops the server at the end. It is not part of `mise run check` and not in CI: it needs a browser, and the speed of a run varies by a point or so.
+
+Measure the address `localhost`. Lighthouse calls a plain `http://` page on another address, such as `http://192.168.0.121:8080/`, insecure and takes about 20 points off Best Practices. That is the address, not the page, and it is expected on a home network. Its tools are in `crates/web/perf/` and are installed on first use; CI's lint job does not install them.
+
 ## Fake devices for testing
 
 `fake-upnp` simulates UPnP/DLNA devices on your network, so you can test without the hardware. Every identity is synthetic.
