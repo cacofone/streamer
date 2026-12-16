@@ -43,7 +43,6 @@ let drawn = 0;
 function drawStations() {
   const grid = byId("deck_library__grid");
   const round = ++drawn;
-  grid.className = `deck_library__grid${layout === "list" ? " as_list" : ""}`;
   grid.replaceChildren(...stations.slice(0, CARD_CHUNK).map(card));
   byId("deck_library__count").textContent = `${stations.length} station${stations.length === 1 ? "" : "s"}`;
   drawSheet();
