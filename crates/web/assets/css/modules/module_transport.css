@@ -2,6 +2,6 @@
 .module_transport .part_button:not(.as_brand) { justify-self: end; margin-right: var(--sp-4); }
 @media (max-width: 760px) {
   .module_transport { display: contents; }
-  .module_transport #deck_player__stop { grid-row: 1; grid-column: 4; justify-self: center; width: var(--ctl-lg); height: var(--ctl-lg); margin-right: 0; }
-  .module_transport #deck_player__pause { grid-row: 1; grid-column: 5; }
+  .module_transport .part_button:not(.as_brand) { grid-row: 1; grid-column: 4; justify-self: center; width: var(--ctl-lg); height: var(--ctl-lg); margin-right: 0; }
+  .module_transport .as_brand { grid-row: 1; grid-column: 5; }
 }
