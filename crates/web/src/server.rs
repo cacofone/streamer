@@ -11,8 +11,8 @@ use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, post};
 use futures_util::Stream;
-use minijinja::render;
 use minijinja::value::Serde;
+use minijinja::{Environment, context};
 use serde::Deserialize;
 use streamer_core::formats::Playback;
 use streamer_core::playlist::{self, Station};
@@ -160,10 +160,10 @@ fn page(body: impl IntoResponse, kind: &'static str) -> Response {
 /// while it waits for a script it must download, and the rows and the player would appear after that.
 async fn index(State(shared): State<Shared>) -> Response {
     let state = Serde(&*shared.view.borrow());
-    page(
-        render!(INDEX_HTML, state, script => ALL_JS),
-        "text/html; charset=utf-8",
-    )
+    match Environment::new().render_str(INDEX_HTML, context! { state, script => ALL_JS }) {
+        Ok(html) => page(html, "text/html; charset=utf-8"),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 /// The stylesheet, in one file: the browser makes one request instead of one for each sheet before it can paint. The
