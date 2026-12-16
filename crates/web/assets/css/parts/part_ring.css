@@ -8,6 +8,7 @@
   -webkit-mask: var(--ring-mask);
   mask: var(--ring-mask);
 }
+.part_ring.is_shown { opacity: 1; }
 /* unknown buffer: a quarter turns */
 .part_ring.is_spinning { animation: spin var(--dur-ring-turn) linear infinite; }
 @media (prefers-reduced-motion: reduce) {

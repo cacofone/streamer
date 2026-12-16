@@ -158,8 +158,7 @@ item("parts", "part_ring", "The ring round a loading station's play button: the 
     const art = el("div", { className: "part_art", style: "width:112px;--hue:30" });
     setArt(art, "Ring", null);
     art.append(el("span", { className: "part_button as_brand", innerHTML: icon("play"), style: "position:absolute;right:var(--sp-2);bottom:var(--sp-2)" }));
-    const ring = el("span", { className: `part_ring${spin ? " is_spinning" : ""}` });
-    ring.style.opacity = 1;
+    const ring = el("span", { className: `part_ring is_shown${spin ? " is_spinning" : ""}` });
     ring.style.setProperty("--p", p);
     art.append(ring);
     row.append(el("div", { className: "demo_cell" }, el("span", { className: "demo_label", textContent: spin ? "unknown buffer: turns" : `${p}%` }), art));

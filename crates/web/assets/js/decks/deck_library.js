@@ -138,15 +138,13 @@ function markLoading() {
   const loading = loadingNow();
   for (const card of byId("deck_library__grid").children) {
     if (loading && card.dataset.name === loading.name) {
-      const waiting = card.classList.contains("is_finishing") && !card.classList.contains("is_fading");
-      if (!card.classList.contains("is_loading") && !waiting) restartRing(card);
-      clearTimeout(card.ringTimer);
-      card.classList.remove("is_finishing", "is_fading");
+      if (!card.classList.contains("is_loading") && !card.ringWaits) restartRing(card);
       card.classList.add("is_loading");
       setRing(card, loading);
     } else if (card.classList.contains("is_loading")) {
-      endLoading(card);
-    } else if (card.classList.contains("is_finishing") && !card.classList.contains("is_fading") && card.classList.contains("is_playing")) {
+      card.classList.remove("is_loading");
+      endLoading(card, card.classList.contains("is_playing"));
+    } else if (card.ringWaits && card.classList.contains("is_playing")) {
       completeRing(card);
     }
   }

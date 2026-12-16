@@ -41,8 +41,6 @@
   .module_station_card__eq { width: var(--ctl-lg); height: var(--ctl-lg); }
 }
 .module_station_card .part_art .part_ring { right: calc(var(--sp-2) - var(--ring-out)); bottom: calc(var(--sp-2) - var(--ring-out)); }
-.module_station_card.is_loading .part_ring, .module_station_card.is_finishing .part_ring { opacity: 1; }
-.module_station_card.is_finishing.is_fading .part_ring { opacity: 0; }
 .module_station_card.is_loading .module_station_card__play { opacity: 1; }
 .module_station_card.is_loading .part_art { --part_art-shade: 1; }
 
