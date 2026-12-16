@@ -19,8 +19,6 @@ wire();
 
 loadTypes();
 
-loadStations();
-
 const first = JSON.parse(byId("first_state").textContent);
 
 featured = first.featured;
