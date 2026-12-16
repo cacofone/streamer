@@ -21,8 +21,6 @@
 </script>
 <!--suppress HtmlUnknownTarget: build.rs makes it, the server serves it-->
 <link rel="stylesheet" href="css/all.css">
-<!--suppress HtmlUnknownTarget: build.rs makes it, the server serves it-->
-<script src="js/all.js" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -163,53 +161,56 @@
       <div class="deck_library__grid" id="deck_library__grid"></div>
       <p class="module_empty_notice" id="deck_library__empty" hidden><span id="deck_library__empty_text">No station matches your search.</span> <button class="part_button" id="deck_library__retry" type="button" hidden>Retry</button></p>
     </div>
+
+    <section class="deck_player" id="deck_player" aria-label="Now playing">
+      <button type="button" class="deck_player__grab" id="deck_player__grab" aria-label="Show the speakers" aria-expanded="false" title="Speakers (swipe up)"></button>
+      <div class="module_now_playing">
+        <div class="part_art module_now_playing__art" id="deck_player__art"></div>
+        <div class="module_now_playing__text">
+          <div class="module_now_playing__title"><span class="part_spinner" id="deck_player__spinner" hidden></span><span id="deck_player__title"></span></div>
+          <div class="module_now_playing__sub" id="deck_player__subtitle"></div>
+          <div class="module_now_playing__meta" id="deck_player__meta"></div>
+        </div>
+      </div>
+
+      <div class="deck_player__center">
+        <div class="module_transport">
+          <button class="part_button" id="deck_player__stop" type="button" aria-label="Stop" title="Stop (s)"><svg><use href="#icon_stop"/></svg></button>
+          <button class="part_button as_brand as_large" id="deck_player__pause" type="button" aria-label="Pause" title="Pause / resume (p)"><svg><use href="#icon_play"/></svg></button>
+        </div>
+        <div class="module_buffer_line">
+          <span class="module_buffer_line__state" id="deck_player__state"></span>
+          <div class="part_bar" title="How full the buffer is"><i class="part_bar__fill" id="deck_player__buffer_fill"></i></div>
+          <span class="module_buffer_line__value" id="deck_player__buffer_value"></span>
+        </div>
+      </div>
+
+      <div class="deck_player__right">
+        <div class="deck_player__meters">
+          <div class="module_next_meter is_idle" id="deck_player__next">
+            <span class="module_meter__label"><span class="util_muted">Next</span><strong class="module_meter__name" id="deck_player__next_name"></strong><span class="module_meter__value"><span class="module_meter__number" id="deck_player__next_number"></span><span class="module_meter__unit" id="deck_player__next_unit"></span></span></span>
+            <div class="part_bar"><i class="part_bar__fill" id="deck_player__next_fill"></i></div>
+          </div>
+          <div class="module_volume_meter" id="deck_player__volume">
+            <span class="module_meter__label"><button class="part_button" id="deck_player__mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#icon_vol"/></svg></button><span class="util_muted">Volume</span></span>
+            <div class="part_bar" id="deck_player__volume_hit" role="meter" aria-label="Volume" aria-valuemin="0" aria-valuemax="100"><i class="part_bar__fill" id="deck_player__volume_fill"></i></div>
+            <span class="module_meter__actions">
+              <button class="part_button" id="deck_player__volume_down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#icon_minus"/></svg></button>
+              <button class="part_button" id="deck_player__volume_up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#icon_plus"/></svg></button>
+            </span>
+          </div>
+        </div>
+      </div>
+      <!-- a phone swipes up to open it: the speakers, under the controls -->
+      <div class="deck_player__speakers" id="deck_player__speakers" inert><ul class="module_speaker_list" id="deck_player__speaker_list"></ul></div>
+      <!-- inside the player: it stands on the player's top edge, whatever its height -->
+      <div class="part_toast" id="deck_player__notice" role="status" aria-live="polite"></div>
+    </section>
   </main>
 
-  <footer class="deck_player" id="deck_player" aria-label="Now playing">
-    <button type="button" class="deck_player__grab" id="deck_player__grab" aria-label="Show the speakers" aria-expanded="false" title="Speakers (swipe up)"></button>
-    <div class="module_now_playing">
-      <div class="part_art module_now_playing__art" id="deck_player__art"></div>
-      <div class="module_now_playing__text">
-        <div class="module_now_playing__title"><span class="part_spinner" id="deck_player__spinner" hidden></span><span id="deck_player__title"></span></div>
-        <div class="module_now_playing__sub" id="deck_player__subtitle"></div>
-        <div class="module_now_playing__meta" id="deck_player__meta"></div>
-      </div>
-    </div>
-
-    <div class="deck_player__center">
-      <div class="module_transport">
-        <button class="part_button" id="deck_player__stop" type="button" aria-label="Stop" title="Stop (s)"><svg><use href="#icon_stop"/></svg></button>
-        <button class="part_button as_brand as_large" id="deck_player__pause" type="button" aria-label="Pause" title="Pause / resume (p)"><svg><use href="#icon_play"/></svg></button>
-      </div>
-      <div class="module_buffer_line">
-        <span class="module_buffer_line__state" id="deck_player__state"></span>
-        <div class="part_bar" title="How full the buffer is"><i class="part_bar__fill" id="deck_player__buffer_fill"></i></div>
-        <span class="module_buffer_line__value" id="deck_player__buffer_value"></span>
-      </div>
-    </div>
-
-    <div class="deck_player__right">
-      <div class="deck_player__meters">
-        <div class="module_next_meter is_idle" id="deck_player__next">
-          <span class="module_meter__label"><span class="util_muted">Next</span><strong class="module_meter__name" id="deck_player__next_name"></strong><span class="module_meter__value"><span class="module_meter__number" id="deck_player__next_number"></span><span class="module_meter__unit" id="deck_player__next_unit"></span></span></span>
-          <div class="part_bar"><i class="part_bar__fill" id="deck_player__next_fill"></i></div>
-        </div>
-        <div class="module_volume_meter" id="deck_player__volume">
-          <span class="module_meter__label"><button class="part_button" id="deck_player__mute" type="button" aria-label="Mute" title="Mute (m)"><svg><use href="#icon_vol"/></svg></button><span class="util_muted">Volume</span></span>
-          <div class="part_bar" id="deck_player__volume_hit" role="meter" aria-label="Volume" aria-valuemin="0" aria-valuemax="100"><i class="part_bar__fill" id="deck_player__volume_fill"></i></div>
-          <span class="module_meter__actions">
-            <button class="part_button" id="deck_player__volume_down" type="button" aria-label="Volume down" title="Volume down (-)"><svg><use href="#icon_minus"/></svg></button>
-            <button class="part_button" id="deck_player__volume_up" type="button" aria-label="Volume up" title="Volume up (+)"><svg><use href="#icon_plus"/></svg></button>
-          </span>
-        </div>
-      </div>
-    </div>
-    <!-- a phone swipes up to open it: the speakers, under the controls -->
-    <div class="deck_player__speakers" id="deck_player__speakers" inert><ul class="module_speaker_list" id="deck_player__speaker_list"></ul></div>
-    <!-- inside the player: it stands on the player's top edge, whatever its height -->
-    <div class="part_toast" id="deck_player__notice" role="status" aria-live="polite"></div>
-  </footer>
 </div>
 
+<!--suppress HtmlUnknownTarget: build.rs makes it, the server serves it-->
+<script src="js/all.js"></script>
 </body>
 </html>

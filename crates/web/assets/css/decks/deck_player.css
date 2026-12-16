@@ -1,8 +1,7 @@
-.deck_player { grid-area: player; }
 @media (min-width: 761px) {
-  /* docked beside the sidebar, bottom edge, stops short of the list's scrollbar */
-  /* floats over the list; the list ends with room to scroll clear */
-  .deck_player { grid-column: 2; margin: 0 var(--sbw, 0px) 0 0; border: 0; border-radius: 0; z-index: var(--z-player); }
+  /* the last thing of the scrolling column, held at its bottom edge: it floats over the list, and ends where the list ends, scrollbar and all.
+     (.frame_main in front, to win over the position below) */
+  .frame_main .deck_player { position: sticky; bottom: 0; margin: auto 0 0; border: 0; border-radius: 0; z-index: var(--z-player); }
   .deck_player .module_now_playing { align-self: stretch; align-items: flex-start; }
   .deck_player .module_now_playing__text { align-self: flex-end; }
   .deck_player .deck_player__center { align-self: stretch; justify-content: space-between; }

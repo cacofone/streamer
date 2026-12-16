@@ -1,6 +1,6 @@
 .deck_side { grid-area: side; }
 @media (min-width: 761px) {
-  .deck_side { grid-row: 1 / -1; margin: 0; border: 0; border-right: var(--hairline) solid var(--line); border-radius: 0; }
+  .deck_side { margin: 0; border: 0; border-right: var(--hairline) solid var(--line); border-radius: 0; }
 }
 /* one grid of four columns (gutter, text, button slot, gutter); rows are subgrids so columns line up */
 /* kept separate: must come after the wide-screen border */

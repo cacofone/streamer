@@ -1,11 +1,10 @@
 .frame_shell {
   display: grid; height: 100%;
   grid-template-columns: var(--side) 1fr;
-  grid-template-rows: 1fr var(--player);
-  grid-template-areas: "side main" "player player";
+  grid-template-rows: 1fr;
+  grid-template-areas: "side main";
 }
 @media (min-width: 761px) {
-  .frame_shell { grid-template-rows: 1fr auto; }
   .frame_shell .deck_player { padding: var(--card-pad) var(--gutter); }
 }
 @media (max-width: 760px) {

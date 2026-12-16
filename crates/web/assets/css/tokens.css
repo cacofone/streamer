@@ -35,7 +35,6 @@
   --quality-col: 108px;
   --controls-w: 460px;
   --roll-gap: 48px;
-  --player-room: 130px;
   --hairline: 1px; --stroke: 2px;
   --tone-1: 8%; --tone-2: 12%; --tone-3: 16%; --tone-4: 24%; --tone-5: 40%; --tone-6: 60%; --tone-7: 80%;
   --alpha-strong: .85; --art-ink: rgb(255 255 255 / var(--alpha-strong)); --alpha-disabled: .4; --alpha-scrim: .6;
@@ -52,7 +51,6 @@
   --card-min: 176px;         /* the narrowest a card of the grid is */
   --list-head-h: 64px;
   --toast-w: 560px; --sheet-w: 440px; --drawer-w: 300px;
-  --sbw: 0px;
   --glass: 70%;
   --toast-gap: var(--sp-3);
   --sheet-top: 14vh; --sheet-h: 80vh; --speakers-h: 40vh; --edge-vw: 86vw;

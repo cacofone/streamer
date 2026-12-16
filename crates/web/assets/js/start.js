@@ -10,10 +10,6 @@ new IntersectionObserver(
   { root: document.querySelector(".frame_main") },
 ).observe(byId("deck_library__list_sentinel"));
 
-new ResizeObserver(fitScrollbar).observe(document.querySelector(".deck_library"));
-
-window.addEventListener("resize", fitScrollbar);
-
 // a change of zoom or of screen changes the scale of the equaliser bars
 fitBars();
 

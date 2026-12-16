@@ -1,5 +1,7 @@
 .frame_main { grid-area: main; min-width: 0; overflow-y: auto; scroll-padding-top: calc(var(--list-head-h) + var(--sp-4)); position: relative; }
 @media (min-width: 761px) {
-  .frame_main { grid-row: 1 / -1; }
-  .frame_main .deck_library { padding-bottom: calc(var(--sp-8) + var(--player-room)); }
+  /* the gutter is there from the first frame, so the list does not change its width when its scrollbar appears; the player is the last
+     thing in the column (deck_player), which is why it ends where the list ends */
+  .frame_main { scrollbar-gutter: stable; display: flex; flex-direction: column; }
+  .frame_main .deck_library { padding-bottom: var(--sp-8); }
 }
