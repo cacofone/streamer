@@ -1,9 +1,9 @@
-/* three columns: what plays, controls, volume; the outer two are equal so the controls centre. The outline (a phone's top edge) is a
+/* three columns: what plays, controls, volume; the outer two are equal so the controls centre. The outline (its top edge) is a
    veil of the text colour. Frosted glass: ::before is the glass, ::after the shadow */
 .deck_player {
   position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), var(--player-mid-max)) minmax(0, 1fr); align-items: end; gap: var(--sp-6);
-  padding: var(--card-pad) var(--gutter); border: 0 color-mix(in srgb, var(--text) var(--tone-2), transparent);
+  padding: var(--card-pad) var(--gutter); border-top: var(--hairline) solid color-mix(in srgb, var(--text) var(--tone-2), transparent);
 }
 /* the glass is its own layer: a backdrop filter would hide the page from the notice's own filter */
 /* the shadow falls only above the bar, not over the sidebar */
@@ -13,7 +13,7 @@
 }
 @media (min-width: 761px) {
   /* the last thing of the scrolling column, held at its bottom edge: it floats over the list, and ends where the list ends, scrollbar and all */
-  .deck_player { position: sticky; bottom: 0; margin: auto 0 0; border: 0; z-index: var(--z-player); }
+  .deck_player { position: sticky; bottom: 0; margin: auto 0 0; z-index: var(--z-player); }
   .deck_player::after { display: none; }
   .deck_player .deck_player__center { align-self: stretch; justify-content: space-between; }
 }
@@ -48,7 +48,7 @@
     --cols: var(--ctl-lg) minmax(0, 1fr) var(--ctl) var(--ctl-lg) var(--ctl-lg);
     /* 16px everywhere; --slack is taken off the padding and gap because the playing row is taller than its buttons */
       grid-template-columns: var(--cols); gap: var(--sp-4) var(--sp-3); align-items: center;
-    padding: calc(var(--sp-4) - var(--slack)) var(--gutter) env(safe-area-inset-bottom, 0px); border-top-style: solid; border-top-width: var(--hairline);
+    padding: calc(var(--sp-4) - var(--slack)) var(--gutter) env(safe-area-inset-bottom, 0px);
   }
   .deck_player__center { display: contents; }
   .deck_player__right { grid-row: 2; grid-column: 1 / -1; margin-top: calc(-1 * var(--slack)); }
