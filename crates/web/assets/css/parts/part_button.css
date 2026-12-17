@@ -2,13 +2,12 @@
 .part_button {
   display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl);
   color: var(--text); background: var(--part_button-bg, color-mix(in srgb, var(--text) var(--tone-1), transparent)); border: 0;
-  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); transition: background-color var(--fade) ease, opacity var(--fade) ease;
+  -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
 }
 .part_button.as_small { width: var(--ctl-sm); height: var(--ctl-sm); }
 .part_button.as_large { width: var(--ctl-lg); height: var(--ctl-lg); }
 .part_button.as_small svg { width: var(--part_button-icon, var(--icon)); height: var(--part_button-icon, var(--icon)); }
 .part_button.as_large svg { width: var(--icon-lg); height: var(--icon-lg); }
-.part_button:hover:not(:disabled) { background: color-mix(in srgb, var(--text) var(--tone-3), transparent); }
 /* pressed: flashes the accent */
 .part_button:active:not(:disabled) { background: var(--accent); transition-duration: var(--dur-press); }
 /* brand does not flash when pressed */
@@ -19,11 +18,9 @@
   background: var(--pill-bg); border: var(--hairline) solid var(--line); white-space: nowrap; font-weight: var(--fw-semibold);
 }
 .part_button.as_pill svg { width: var(--icon); height: var(--icon); }
-.part_button.as_pill:hover:not(:disabled, [aria-pressed="true"], .as_brand) { background: var(--pill-bg); border-color: var(--muted); }
 .part_button.as_pill:active:not(:disabled, [aria-pressed="true"], .as_brand) { background: var(--pill-bg); }
 .part_button.as_pill.as_brand { background: var(--brand); border-color: transparent; align-self: flex-start; }
 /* chip: aria-pressed; grows when its words wrap */
 .part_button.as_pill[aria-pressed] { height: auto; min-height: var(--ctl); font-size: var(--fs-md); }
-.part_button.as_pill[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) var(--tone-2), transparent); }
 .part_button.as_pill small { color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-sm); }
 .part_button.as_pill[aria-pressed="true"] small { color: inherit; }

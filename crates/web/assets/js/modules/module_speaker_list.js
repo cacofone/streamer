@@ -32,7 +32,7 @@ function speakerRows(renderers, on) {
     const selected = !on.pick && on.selected === renderer.name;
     const row = el(
       "li",
-      { className: `${renderer.active ? "is_active" : ""}${selected ? " is_selected" : ""}`.trim(), dataset: { name: renderer.name } },
+      { className: `util_interactive${renderer.active ? " is_active" : ""}${selected ? " is_selected" : ""}`, dataset: { name: renderer.name } },
       el("div", { className: "module_speaker_list__head" }, speakerButton(renderer, on.pick, on.select), loadButton(renderer, on.load)),
     );
     if (!on.pick) row.append(speakerMore(renderer, selected, on));

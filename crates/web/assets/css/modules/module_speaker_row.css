@@ -8,7 +8,6 @@
 .module_speaker_row .module_speaker_row__names b { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .module_speaker_row__load { grid-row: 1; grid-column: 3; justify-self: var(--speaker_row-load-align, end); z-index: 1; }
-/* loaded: brightens, in the accent colour, but there is nothing to press */
-.module_speaker_row__load.is_active { opacity: 1; cursor: default; color: var(--accent); }
-.module_speaker_row__load.is_active:hover { background: color-mix(in srgb, var(--text) var(--tone-3), transparent); }
+/* loaded: brightens, but there is nothing to press */
+.module_speaker_row__load.is_active { opacity: 1; cursor: default; }
 .module_speaker_row__details { grid-column: 2 / -2; color: var(--muted); font-size: var(--fs-sm); padding-left: calc(var(--icon-lg) + var(--sp-3)); }

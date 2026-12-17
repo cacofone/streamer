@@ -1,0 +1,12 @@
+/* The states of everything that can be pressed, the same everywhere, and they change with the same animation and the same time. Hover: a fill, and a muted border where the thing has one. Selected: a stronger
+   fill, and an accent border where it has one. A thing with no border shows no border: border-color draws nothing on it. It is last, so it wins over
+   the resting look; a thing with its own look for a state (the brand button) is more specific and keeps it. The row of a speaker opts out (util_no_state): its list item has the states. */
+@media (hover: hover) {
+  :is(button, .util_interactive):hover:where(:not(:disabled, .util_no_state)) { background: var(--hover); border-color: var(--outline); color: var(--text); }
+}
+:is(button:not(.util_no_state), .util_interactive):is([aria-pressed="true"], .is_active, .is_selected, .is_playing, .is_picked) {
+  background: var(--selected); border-color: var(--accent); color: var(--text);
+  /* pointed at while selected: the selected look, brightened by the hover fill; the border stays the selected one */
+  @media (hover: hover) { &:hover { background: linear-gradient(var(--hover), var(--hover)), var(--selected); } }
+}
+:is(button, .util_interactive) { transition: background-color var(--fade) ease, border-color var(--fade) ease, color var(--fade) ease, opacity var(--fade) ease; }

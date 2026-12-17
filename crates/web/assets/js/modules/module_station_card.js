@@ -6,7 +6,7 @@ const PLAY_ICON = '<svg><use href="#icon_play"/></svg>';
  * a click elsewhere on it `on.select`. */
 function card(station, on = {}) {
   const hi = station.hi_res ? " is_hi_res" : "";
-  const article = el("article", { className: `module_station_card${on.row ? " as_row" : ""}`, dataset: { index: station.index, url: station.url, name: station.name } });
+  const article = el("article", { className: `module_station_card util_interactive${on.row ? " as_row" : ""}`, dataset: { index: station.index, url: station.url, name: station.name } });
 
   const art = el("div", { className: "part_art" });
   setArt(art, station.name, station.logo);

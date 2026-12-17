@@ -1,18 +1,12 @@
 .module_station_card {
   position: relative; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius);
   background: transparent; border: var(--hairline) solid transparent; cursor: pointer;
-  transition: border-color var(--fade) ease, background-color var(--fade) ease;
 }
-@media (hover: hover) {
-  /* hover only where a screen can hover */
-  .module_station_card:hover, .module_station_card:focus-within { background: var(--surface); }
-}
-.module_station_card.is_playing, .module_station_card.is_picked, .module_station_card.is_selected { background: var(--surface); border-color: var(--outline-strong); }
 /* the play button sits on the logo, shown on hover */
 .module_station_card .module_station_card__play {
   position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: var(--z-raised);
   box-shadow: var(--shadow-float);
-  opacity: 0; transition: opacity var(--fade) ease, background-color var(--fade) ease;
+  opacity: 0;
 }
 .module_station_card.is_picked .module_station_card__play, .module_station_card.is_selected .module_station_card__play { opacity: 1; }
 @media (hover: hover) {
@@ -37,7 +31,7 @@
   .module_station_card .module_station_card__play { opacity: 1; }
 }
 @media (pointer: coarse) {
-  .module_station_card .module_station_card__play { width: var(--ctl-lg); height: var(--ctl-lg); transition: background-color var(--fade) ease, opacity var(--fade) ease; }
+  .module_station_card .module_station_card__play { width: var(--ctl-lg); height: var(--ctl-lg); }
   .module_station_card__eq { width: var(--ctl-lg); height: var(--ctl-lg); }
 }
 .module_station_card .part_art .part_ring { right: calc(var(--sp-2) - var(--ring-out)); bottom: calc(var(--sp-2) - var(--ring-out)); }
@@ -62,7 +56,6 @@
 .module_station_card__row_eq .part_eq { color: var(--accent); }
 @media (pointer: coarse) {
   .module_station_card__row_play, .module_station_card__row_eq { width: var(--ctl-lg); height: var(--ctl-lg); }
-  .module_station_card__row_play { transition: background-color var(--fade) ease, opacity var(--fade) ease; }
 }
 .module_station_card__row_ring { display: none; grid-column: -2; grid-row: 1; justify-self: end; align-self: center; position: static; margin-right: calc(-1 * var(--ring-out)); }
 .module_station_card.as_row .module_station_card__row_play { display: grid; }

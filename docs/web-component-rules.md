@@ -22,6 +22,23 @@ A test checks rules 1 and 3: no `module_`, `deck_` or `frame_` in `css/parts` or
 `deck_` or `frame_` (and no `#id`) in `css/modules` or `js/modules`; no `byId(`, `view`, `send(` or
 `fetch(` in `js/parts` or `js/modules`.
 
+## States: hover and selected
+
+Everything that can be pressed (every `button`, and what carries `util_interactive`) has the same states, set in one
+sheet (`css/frame/frame_states.css`) and nowhere else:
+
+1. **Hover** is a fill (`--hover`), and a muted border (`--outline`) where the thing has a border (a transparent one counts).
+   A thing with no border shows no border: `border-color` draws nothing on it. Hover applies only where a screen can hover
+   (`@media (hover: hover)`), and never to a disabled thing.
+2. **Selected** (`aria-pressed`, `is_active`, `is_selected`, `is_playing`, `is_picked`) is a stronger fill (`--selected`) and an
+   accent border where there is a border (the accent has 3 : 1 against the surface; the old neutral outline had 1.7 : 1).
+3. **Both at once** shows the selected look with the hover fill over it, and the selected border: the selected state is never hidden.
+4. **Same animation, same time.** Every hover and selected change fades with `--fade` and `ease`, whatever it changes (fill, border, text
+   colour, opacity). A component sets no transition of its own for its states; the one in the sheet is the only one. A press
+   keeps its own short flash (`--dur-press`), and what is not a state (the drawer, a fold, the bars) keeps its own.
+5. A thing that wants a look of its own for a state (the brand button) writes a more specific rule for it; the rest never
+   names a colour of a state.
+
 ## Done (2026-12-16)
 
 The code obeys rules 1 to 4, and `tests/component_rules.rs` checks rules 1 and 3. Since the baseline (commit b108f0d) the page is

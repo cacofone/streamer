@@ -4,7 +4,7 @@
 function speakerButton(renderer, pick, select) {
   const names = el("span", { className: "module_speaker_row__names", title: renderer.model || "" }, el("b", { textContent: renderer.name }));
   if (pick && renderer.not_found) names.append(el("small", { textContent: "Not found" }));
-  const button = el("button", { type: "button", className: `module_speaker_row${renderer.active ? " is_active" : ""}` });
+  const button = el("button", { type: "button", className: `module_speaker_row util_no_state${renderer.active ? " is_active" : ""}` });
   button.disabled = Boolean(pick) && renderer.not_found;
   button.append(el("span", { className: "module_speaker_row__who" }, el("span", { className: "module_speaker_row__dot" }), names));
 
