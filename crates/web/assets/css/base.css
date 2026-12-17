@@ -3,7 +3,7 @@
   font-family: "Plus Jakarta Sans";
   font-weight: 600;
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   src: url("../plus-jakarta-sans-600.woff2") format("woff2");
 }
 
