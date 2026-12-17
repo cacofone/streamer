@@ -10,6 +10,6 @@ function markSort(head, order) {
     const name = button.firstChild.textContent;
     if (active) button.setAttribute("aria-label", `${name}, ${order.dir === "asc" ? "ascending" : "descending"}`);
     else button.removeAttribute("aria-label");
-    button.querySelector(".module_sort_header__arrow").textContent = active ? (order.dir === "asc" ? "▲" : "▼") : "";
+    button.querySelector(".module_sort_header__arrow").dataset.dir = active ? order.dir : "";
   }
 }

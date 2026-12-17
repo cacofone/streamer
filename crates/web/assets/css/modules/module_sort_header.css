@@ -8,7 +8,12 @@
 }
 .module_sort_header__sentinel { height: var(--hairline); margin-bottom: calc(-1 * var(--hairline)); }
 .module_sort_header .module_sort_header__sort { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-1); justify-self: start; padding: var(--sp-2) var(--sp-3); margin-inline: calc(-1 * var(--sp-3)); border-radius: var(--pill-radius); font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
-.module_sort_header .module_sort_header__arrow { font-style: normal; font-size: var(--fs-xs); }
+/* two filled triangles, one above the other with a hairline between: sortable; the one that is not the order is hidden, so the other stays where it was */
+.module_sort_header__arrow { display: inline-grid; gap: var(--hairline); }
+.module_sort_header__arrow::before, .module_sort_header__arrow::after { content: ""; width: var(--sp-2); height: var(--sp-1); background: currentColor; }
+.module_sort_header__arrow::before { clip-path: polygon(50% 0, 0 100%, 100% 100%); }
+.module_sort_header__arrow::after { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.module_sort_header__arrow[data-dir="asc"]::after, .module_sort_header__arrow[data-dir="desc"]::before { visibility: hidden; }
 .module_sort_header.is_stuck { border-radius: 0; border-top: 0; border-left: 0; border-right: 0; }
 @media (min-width: 761px) {
   .module_sort_header { margin-inline: calc(-1 * var(--inset)); }
