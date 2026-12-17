@@ -26,7 +26,7 @@
   --card-pad: calc(var(--inset) - 1px);
   --pill-bg: color-mix(in srgb, var(--surface) var(--tone-7), transparent);
   /* the borders and fills of every state are veils of the text (or accent) colour, mixed in Oklab, so one percentage looks the same on every parent and in both themes */
-  --line: color-mix(in oklab, var(--text) var(--tone-2), transparent); --outline: color-mix(in oklab, var(--text) var(--tone-8), transparent); --outline-strong: color-mix(in oklab, var(--text) var(--tone-9), transparent);
+  --line: color-mix(in oklab, var(--text) var(--tone-2), transparent); --outline: color-mix(in oklab, var(--text) var(--tone-3), transparent); --outline-strong: color-mix(in oklab, var(--text) var(--tone-4), transparent);
   --hover: color-mix(in oklab, var(--text) var(--tone-3), transparent); --selected: color-mix(in oklab, var(--accent) var(--tone-2), transparent);
   --side: 280px;
   --player: 100px;
@@ -38,7 +38,7 @@
   --controls-w: 460px;
   --roll-gap: 48px;
   --hairline: 1px; --stroke: 2px;
-  --tone-1: 8%; --tone-2: 12%; --tone-3: 16%; --tone-4: 24%; --tone-5: 40%; --tone-6: 60%; --tone-7: 80%; --tone-8: 20%; --tone-9: 30%;
+  --tone-1: 8%; --tone-2: 12%; --tone-3: 16%; --tone-4: 24%; --tone-5: 40%; --tone-6: 60%; --tone-7: 80%;
   --alpha-strong: .85; --art-ink: rgb(255 255 255 / var(--alpha-strong)); --alpha-disabled: .4; --alpha-scrim: .6;
   --scrim: rgb(0 0 0 / var(--alpha-scrim)); --shade-strong: rgb(0 0 0 / .45); --shade-soft: rgb(0 0 0 / .2);
   --lh-tight: 1.2; --lh-snug: 1.3; --lh-body: 1.45;
