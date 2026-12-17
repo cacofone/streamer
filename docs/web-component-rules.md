@@ -32,10 +32,24 @@ sheet (`css/frame/frame_states.css`) and nowhere else:
    their border; the few things that have none (the load button row of a speaker, whose list item has it) opt out. Hover applies only where a screen can hover
    (`@media (hover: hover)`), and never to a disabled thing.
 2. **Selected** (`aria-pressed`, `is_active`, `is_selected`, `is_playing`, `is_picked`) is a stronger fill (`--selected`, a light accent tint)
-   and a soft neutral border (`--outline-strong`) where there is a border: text at 24%, the same in both themes (hover is 16%, the ground border 12%;
-   all three are veils mixed in Oklab), chosen to be quiet next to the fill. That is about 1.6 to 1.9 : 1 against its own fill, below the
-   3 : 1 that WCAG 1.4.11 asks of a state indicator on its own; the state is also in `aria-pressed` and the class, and a selected card shows its
-   play button and the shaded art. The search field's focus is its selected look.
+   and a soft neutral border (`--outline-strong`) where there is a border, chosen to be quiet next to the fill. That is about 1.6 to 2.0 : 1
+   against its own fill, below the 3 : 1 that WCAG 1.4.11 asks of a state indicator on its own; the state is also in `aria-pressed` and the
+   class, and a selected card shows its play button and the shaded art. The search field's focus is its selected look.
+
+   **One veil.** Every border and fill of a state is a multiple of `--veil` (12% of the text colour, in Oklab, the same in both themes):
+
+   > The resting border and the selected tint are 1 × the veil, hover is 1.25 × as fill and border, and the selected border is 2 × the veil.
+
+   | State | Fill | Border |
+   |---|---|---|
+   | Rest | none (or the control fill `--pill-bg`; a round button's 8% veil; a surface) | `--line`, 1 × |
+   | Hover | `--hover`, 1.25 × | `--outline`, 1.25 × |
+   | Selected | `--selected`, 1 × in the accent | `--outline-strong`, 2 × |
+
+   A border must stand out of its own fill by at least **1.2** at rest, **1.3** on hover and **1.55** when selected, on every parent (page, surface,
+   surface-2, surface-3, glass) in both themes, and the three must rise in that order. `crates/web/tests/state_contrast.rs` reads the tokens and
+   fails under a floor. To make the whole page quieter or louder, change `--veil` (and the floors below some point). Nothing else may name a
+   colour for a border: the toast and the callout use `--line` too (the callout's accent is in its fill).
 3. **Both at once** shows the selected look with the hover fill over it, and the selected border: the selected state is never hidden.
 4. **Same animation, same time.** Every hover and selected change fades with `--fade` and `ease`, whatever it changes (fill, border, text
    colour, opacity). A component sets no transition of its own for its states; the one in the sheet is the only one. A press

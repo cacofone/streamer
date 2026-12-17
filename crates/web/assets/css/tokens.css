@@ -26,8 +26,9 @@
   --card-pad: calc(var(--inset) - 1px);
   --pill-bg: color-mix(in srgb, var(--surface) var(--tone-7), transparent);
   /* the borders and fills of every state are veils of the text (or accent) colour, mixed in Oklab, so one percentage looks the same on every parent and in both themes */
-  --line: color-mix(in oklab, var(--text) var(--tone-2), transparent); --outline: color-mix(in oklab, var(--text) var(--tone-3), transparent); --outline-strong: color-mix(in oklab, var(--text) var(--tone-4), transparent);
-  --hover: color-mix(in oklab, var(--text) var(--tone-3), transparent); --selected: color-mix(in oklab, var(--accent) var(--tone-2), transparent);
+  --veil: 12%; /* the one strength every state is a multiple of: the resting border and the selected tint 1x, hover 1.25x, the selected border 2x */
+  --line: color-mix(in oklab, var(--text) var(--veil), transparent); --outline: color-mix(in oklab, var(--text) calc(var(--veil) * 1.25), transparent); --outline-strong: color-mix(in oklab, var(--text) calc(var(--veil) * 2), transparent);
+  --hover: var(--outline); --selected: color-mix(in oklab, var(--accent) var(--veil), transparent);
   --side: 280px;
   --player: 100px;
   --fs-xs: 11px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 28px; --fs-3xl: 40px;
