@@ -30,8 +30,11 @@ sheet (`css/frame/frame_states.css`) and nowhere else:
 1. **Hover** is a fill (`--hover`), and a muted border (`--outline`) where the thing has a border (a transparent one counts).
    A thing with no border shows no border: `border-color` draws nothing on it. Hover applies only where a screen can hover
    (`@media (hover: hover)`), and never to a disabled thing.
-2. **Selected** (`aria-pressed`, `is_active`, `is_selected`, `is_playing`, `is_picked`) is a stronger fill (`--selected`) and an
-   accent border where there is a border (the accent has 3 : 1 against the surface; the old neutral outline had 1.7 : 1).
+2. **Selected** (`aria-pressed`, `is_active`, `is_selected`, `is_playing`, `is_picked`) is a stronger fill (`--selected`, a light accent tint)
+   and a soft neutral border (`--outline-strong`) where there is a border: text at 24% in the dark theme and 40% in the light one,
+   chosen to be quiet next to the fill. That is about 2 : 1 and 2.4 : 1 against the page, below the 3 : 1 that WCAG 1.4.11 asks of a
+   state indicator on its own; the state is also in `aria-pressed` and the class, and a selected card shows its play button and
+   the shaded art. The search field's focus is its selected look.
 3. **Both at once** shows the selected look with the hover fill over it, and the selected border: the selected state is never hidden.
 4. **Same animation, same time.** Every hover and selected change fades with `--fade` and `ease`, whatever it changes (fill, border, text
    colour, opacity). A component sets no transition of its own for its states; the one in the sheet is the only one. A press
