@@ -9,7 +9,9 @@
   .deck_player__speakers.is_open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--fade) ease, visibility var(--fade) step-start; }
   .deck_player { transition: padding-bottom var(--fade) ease; }
   .deck_player.is_with_speakers { padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
-  .deck_player__speakers .module_speaker_list { min-height: 0; max-height: var(--speakers-h); overflow-y: auto; overscroll-behavior: contain; }
+  /* it scrolls only once the room is open: while the room grows, the list is shorter than its rows and would show a scrollbar */
+  .deck_player__speakers .module_speaker_list { min-height: 0; max-height: var(--speakers-h); overflow-y: hidden; overscroll-behavior: contain; transition: overflow-y var(--fade) step-start allow-discrete; }
+  .deck_player__speakers.is_open .module_speaker_list { overflow-y: auto; transition-timing-function: step-end; }
 }
 @media (prefers-reduced-motion: reduce) { .deck_player, .deck_player__speakers, .deck_player__speakers.is_open { transition: none; } }
 /* the speakers are the rows of the side bar, in the columns of the player above: the dot is centred under the logo and the volume
