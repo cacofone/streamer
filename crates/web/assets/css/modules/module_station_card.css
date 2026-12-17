@@ -1,6 +1,6 @@
 .module_station_card {
   position: relative; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius);
-  background: transparent; border: var(--hairline) solid transparent; cursor: pointer;
+  background: transparent; cursor: pointer;
 }
 /* the play button sits on the logo, shown on hover */
 .module_station_card .module_station_card__play {

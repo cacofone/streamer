@@ -1,7 +1,7 @@
 /* round frosted button; .as_brand fills it; .as_pill is a pill, and a chip with aria-pressed; sizes .as_small, .as_large */
 .part_button {
   display: grid; place-items: center; border-radius: 50%; width: var(--ctl); height: var(--ctl);
-  color: var(--text); background: var(--part_button-bg, color-mix(in srgb, var(--text) var(--tone-1), transparent)); border: 0;
+  color: var(--text); background: var(--part_button-bg, color-mix(in srgb, var(--text) var(--tone-1), transparent));
   -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
 }
 .part_button.as_small { width: var(--ctl-sm); height: var(--ctl-sm); }
@@ -15,11 +15,11 @@
 .part_button.as_brand:hover:not(:disabled), .part_button.as_brand:active:not(:disabled) { background: color-mix(in srgb, var(--brand), var(--text) var(--tone-2)); }
 .part_button.as_pill {
   display: inline-flex; align-items: center; gap: var(--sp-2); width: auto; height: var(--pill-h); padding: 0 var(--sp-4); border-radius: var(--pill-radius);
-  background: var(--pill-bg); border: var(--hairline) solid var(--line); white-space: nowrap; font-weight: var(--fw-semibold);
+  background: var(--pill-bg); white-space: nowrap; font-weight: var(--fw-semibold);
 }
 .part_button.as_pill svg { width: var(--icon); height: var(--icon); }
 .part_button.as_pill:active:not(:disabled, [aria-pressed="true"], .as_brand) { background: var(--pill-bg); }
-.part_button.as_pill.as_brand { background: var(--brand); border-color: transparent; align-self: flex-start; }
+.part_button.as_pill.as_brand { background: var(--brand); align-self: flex-start; }
 /* chip: aria-pressed; grows when its words wrap */
 .part_button.as_pill[aria-pressed] { height: auto; min-height: var(--ctl); font-size: var(--fs-md); }
 .part_button.as_pill small { color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-sm); }

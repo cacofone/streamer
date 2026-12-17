@@ -1,6 +1,10 @@
 /* The states of everything that can be pressed, the same everywhere, and they change with the same animation and the same time. Hover: a fill, and a muted border where the thing has one. Selected: a stronger
-   fill, and a strong neutral border where it has one. A thing with no border shows no border: border-color draws nothing on it. It is last, so it wins over
+   fill, and a strong neutral border where it has one. Everything pressable has a border (transparent at rest), so every state can show its border. It is last, so it wins over
    the resting look; a thing with its own look for a state (the brand button) is more specific and keeps it. The row of a speaker opts out (util_no_state): its list item has the states. */
+/* everything that can be pressed has a border, transparent until a state colours it (the zero specificity leaves the ones with a border of their own as they are) */
+:where(button, .util_interactive) { border: var(--hairline) solid transparent; }
+/* what has an outline at rest has it from here, the same everywhere */
+:where(.module_search_field, .module_segmented_switch, .module_sort_header, .module_sheet, .module_callout, .part_toast, .part_key_hint, .part_button.as_pill:not(.as_brand)) { border: var(--hairline) solid var(--line); }
 @media (hover: hover) {
   :is(button, .util_interactive):hover:where(:not(:disabled, .util_no_state)) { background: var(--hover); border-color: var(--outline); color: var(--text); }
 }

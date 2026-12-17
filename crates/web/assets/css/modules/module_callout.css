@@ -2,7 +2,6 @@
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4);
   margin: var(--sp-2) 0 var(--sp-4); padding: var(--card-pad); border-radius: var(--radius);
   background: linear-gradient(120deg, color-mix(in srgb, var(--accent) var(--tone-4), var(--surface)), var(--surface));
-  border: var(--hairline) solid color-mix(in srgb, var(--accent) var(--tone-5), var(--line));
 }
 .module_callout p { color: var(--muted); margin-top: var(--sp-0); }
 .module_callout__list { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

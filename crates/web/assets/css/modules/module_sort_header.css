@@ -3,11 +3,11 @@
   display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: var(--sp-4);
   /* sticks to the top, a row tall */
   position: sticky; top: 0; z-index: var(--z-sticky); min-height: var(--list-head-h); margin-bottom: var(--sp-2); padding: 0 var(--card-pad);
-  background: var(--surface-2); border: var(--hairline) solid var(--line); border-radius: var(--radius);
+  background: var(--surface-2); border-radius: var(--radius);
   color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--ls-caps); text-transform: uppercase;
 }
 .module_sort_header__sentinel { height: var(--hairline); margin-bottom: calc(-1 * var(--hairline)); }
-.module_sort_header .module_sort_header__sort { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-1); justify-self: start; padding: var(--sp-2) var(--sp-3); margin-inline: calc(-1 * var(--sp-3)); border-radius: var(--pill-radius); font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+.module_sort_header .module_sort_header__sort { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-1); justify-self: start; padding: var(--sp-2) var(--sp-3); margin: calc(-1 * var(--hairline)) calc(-1 * var(--sp-3) - var(--hairline)); border-radius: var(--pill-radius); font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 /* two filled triangles, one above the other with a hairline between: sortable; the one that is not the order is hidden, so the other stays where it was */
 .module_sort_header__arrow { display: inline-grid; gap: var(--hairline); }
 .module_sort_header__arrow::before, .module_sort_header__arrow::after { content: ""; width: var(--sp-2); height: var(--sp-1); background: currentColor; }

@@ -1,13 +1,13 @@
 .part_toast {
   position: absolute; right: var(--gutter); bottom: calc(100% + var(--sp-4)); z-index: var(--z-toast); max-width: min(var(--toast-w), var(--edge-vw));
-  padding: var(--sp-3) var(--card-pad); border-radius: var(--radius-md); border: var(--hairline) solid var(--outline);
+  padding: var(--sp-3) var(--card-pad); border-radius: var(--radius-md);
   /* frosted glass, as the player bar and the sidebar */
   background: color-mix(in srgb, var(--surface) var(--glass), transparent);
   -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));
   box-shadow: var(--shadow-float); opacity: 0; transform: translateY(var(--sp-2)); pointer-events: none; transition: opacity var(--fade), transform var(--fade);
 }
 .part_toast.is_shown { opacity: 1; transform: none; }
-.part_toast.is_error { border-color: color-mix(in srgb, var(--warn) var(--tone-6), var(--outline)); }
+.part_toast.is_error { border-color: color-mix(in srgb, var(--warn) var(--tone-6), var(--line)); }
 .part_toast.is_error::before { content: "⚠"; color: var(--warn); margin-right: var(--sp-3); }
 @media (max-width: 760px) {
   .part_toast { left: var(--toast-gap); right: var(--toast-gap); bottom: calc(100% + var(--sp-3)); max-width: none; }
