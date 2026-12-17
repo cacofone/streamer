@@ -3,7 +3,7 @@
 .deck_player {
   position: relative;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--player-mid-min), var(--player-mid-max)) minmax(0, 1fr); align-items: end; gap: var(--sp-6);
-  padding: var(--card-pad) var(--gutter); border-top: var(--hairline) solid color-mix(in srgb, var(--text) var(--tone-2), transparent);
+  padding: var(--card-pad) var(--gutter); border-top: var(--hairline) solid var(--outline);
 }
 /* the glass is its own layer: a backdrop filter would hide the page from the notice's own filter */
 /* the shadow falls only above the bar, not over the sidebar */

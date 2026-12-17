@@ -3,7 +3,7 @@
   --gutter: var(--sp-3); grid-area: side;
   display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr) var(--ctl-sm) var(--gutter); grid-template-rows: auto auto 1fr auto;
   align-content: start; row-gap: var(--sp-6); overflow-y: auto;
-  padding: var(--sp-4) var(--sp-2); border-right: var(--hairline) solid color-mix(in srgb, var(--text) var(--tone-2), transparent);
+  padding: var(--sp-4) var(--sp-2); border-right: var(--hairline) solid var(--outline);
   /* frosted glass, as the player bar */
   background: color-mix(in srgb, var(--surface) var(--glass), transparent);
   -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur));

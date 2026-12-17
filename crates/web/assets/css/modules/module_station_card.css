@@ -7,7 +7,7 @@
   /* hover only where a screen can hover */
   .module_station_card:hover, .module_station_card:focus-within { background: var(--surface); }
 }
-.module_station_card.is_playing, .module_station_card.is_picked, .module_station_card.is_selected { background: var(--surface); border-color: color-mix(in srgb, var(--surface) var(--tone-7), var(--text)); }
+.module_station_card.is_playing, .module_station_card.is_picked, .module_station_card.is_selected { background: var(--surface); border-color: var(--outline-strong); }
 /* the play button sits on the logo, shown on hover */
 .module_station_card .module_station_card__play {
   position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: var(--z-raised);
