@@ -1,12 +1,6 @@
-.deck_side { grid-area: side; }
-@media (min-width: 761px) {
-  .deck_side { margin: 0; border: 0; border-right: var(--hairline) solid var(--line); border-radius: 0; }
-}
 /* one grid of four columns (gutter, text, button slot, gutter); rows are subgrids so columns line up */
-/* kept separate: must come after the wide-screen border */
-/* stylelint-disable-next-line no-duplicate-selectors */
 .deck_side {
-  --gutter: var(--sp-3);
+  --gutter: var(--sp-3); grid-area: side;
   display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr) var(--ctl-sm) var(--gutter); grid-template-rows: auto auto 1fr auto;
   align-content: start; row-gap: var(--sp-6); overflow-y: auto;
   padding: var(--sp-4) var(--sp-2); border-right: var(--hairline) solid color-mix(in srgb, var(--text) var(--tone-2), transparent);
