@@ -1,7 +1,7 @@
 .module_speaker_list, .module_speaker_list > li { display: grid; grid-template-columns: subgrid; }
-.module_speaker_list { grid-column: 1 / -1; row-gap: var(--sp-1); list-style: none; margin: 0; padding: var(--hairline); }  /* room for the border of an item, which its negative margin gives back */
+.module_speaker_list { grid-column: 1 / -1; row-gap: var(--sp-1); list-style: none; margin: 0; padding-inline: var(--hairline); }  /* room for the border of an item, which its negative margin gives back */
 /* a bare name; its states are the shared ones */
-.module_speaker_list > li { grid-column: 1 / -1; align-content: start; border-radius: var(--radius-md); margin: calc(-1 * var(--hairline)); }
+.module_speaker_list > li { grid-column: 1 / -1; align-content: start; border-radius: var(--radius-md); margin-inline: calc(-1 * var(--hairline)); }
 .module_speaker_list__head { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
 .module_speaker_list__head > .module_speaker_row { grid-row: 1; }
 .module_speaker_list__more { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--fade) ease, visibility var(--fade) step-end; }
