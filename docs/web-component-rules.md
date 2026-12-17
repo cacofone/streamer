@@ -54,6 +54,8 @@ sheet (`css/frame/frame_states.css`) and nowhere else:
 4. **Same animation, same time.** Every hover and selected change fades with `--fade` and `ease`, whatever it changes (fill, border, text
    colour, opacity). A component sets no transition of its own for its states; the one in the sheet is the only one. A press
    keeps its own short flash (`--dur-press`), and what is not a state (the drawer, a fold, the bars) keeps its own.
+   **Two times.** A fade or a state change takes `--fade` (0.6 s); a thing that moves or follows a value (the drawer, a bar) takes `--move`
+   (0.25 s). The press flash (`--dur-press`), the loading ring and the loops (spinner, equaliser, marquee) keep their own.
 5. A thing that wants a look of its own for a state (the brand button) writes a more specific rule for it; the rest never
    names a colour of a state.
 

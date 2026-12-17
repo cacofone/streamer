@@ -15,7 +15,7 @@
   .deck_side {
     /* dvh excludes the phone's address bar; the first height is the fallback */
     position: fixed; z-index: var(--z-overlay); top: 0; left: 0; bottom: auto; height: 100vh; height: 100dvh;
-    width: min(var(--drawer-w), var(--edge-vw)); transform: translateX(-100%); transition: transform var(--t-quick);
+    width: min(var(--drawer-w), var(--edge-vw)); transform: translateX(-100%); transition: transform var(--move);
     overscroll-behavior: contain; padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
   }
   .deck_side.is_open { transform: none; box-shadow: var(--shadow-float); }
