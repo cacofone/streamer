@@ -1,4 +1,6 @@
 // What plays: the title and the subtitle, which roll when they are wider than their box.
+let width = window.innerWidth;
+window.addEventListener("resize", () => (width = window.innerWidth));
 
 /** What the station sends, what is sent to the speaker, and what happens in between: the
  * resolution is said once when it is the same on both sides. */
@@ -7,7 +9,7 @@ function drawMeta(meta, now) {
   const source = [format, now.container].filter(Boolean).join(" · ");
   const sent = now.sent ? (now.sent.same ? "PCM" : `${now.sent.resolution} PCM`) : "";
   const path = now.path ? pathLabel(now.path) : "";
-  const key = `${source}\n${sent}\n${path}\n${now.path ? now.path.kind : ""}\n${window.innerWidth}`;
+  const key = `${source}\n${sent}\n${path}\n${now.path ? now.path.kind : ""}\n${width}`;
   const changed = now.path && now.path.detail ? `(${now.path.detail})` : "";
   meta.title = [source, sent && `→ ${sent}`, path, changed].filter(Boolean).join("  ");
   // only a change is drawn: the line is read on every update
@@ -58,7 +60,7 @@ function rollIfWider(box, place, roll, one, key) {
  * a text that does not fit rolls from right to left and comes round again after a gap. */
 function drawSubtitle(sub, text, path) {
   const phone = isPhone();
-  const key = `${phone}|${window.innerWidth}|${path ? path.kind : ""}|${text}`;
+  const key = `${phone}|${width}|${path ? path.kind : ""}|${text}`;
   if (sub.dataset.key === key) return;
   sub.dataset.key = key;
   sub.classList.remove("is_scrolling");
