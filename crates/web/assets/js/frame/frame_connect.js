@@ -22,8 +22,12 @@ function connect() {
   };
 }
 
+// a page nobody sees is not drawn: the latest state is drawn once when it is seen again, and a notice meanwhile is old news (E8)
+document.addEventListener("visibilitychange", () => view && draw(view));
+
 function draw(next) {
   view = next;
+  if (document.hidden) return void (skipNotice = true);
   document.body.classList.toggle("is_playing", view.now.state === "playing" && view.now.phase === "state");
   drawSpeakers();
   if (skipNotice) {
