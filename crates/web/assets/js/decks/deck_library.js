@@ -88,12 +88,12 @@ function markPlaying() {
   const chosen = view ? restingSelection() : null;
   const selected = chosen ? chosen.url : null;
   const picked = view && !chosen ? view.picked_url : null;
-  const down = view ? view.down_urls : [];
+  const down = new Set(view ? view.down_urls : []);
   for (const element of byId("deck_library__grid").children) {
     element.classList.toggle("is_playing", !!url && element.dataset.url === url);
     element.classList.toggle("is_picked", !!picked && element.dataset.url === picked);
     element.classList.toggle("is_selected", !!selected && element.dataset.url === selected);
-    element.classList.toggle("is_down", down.includes(element.dataset.url));
+    element.classList.toggle("is_down", down.has(element.dataset.url));
   }
   markLoading();
   // while nothing plays the player shows the selected station (A1)

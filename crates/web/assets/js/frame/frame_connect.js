@@ -26,7 +26,6 @@ function draw(next) {
   view = next;
   document.body.classList.toggle("is_playing", view.now.state === "playing" && view.now.phase === "state");
   drawSpeakers();
-  drawPlayer();
   if (skipNotice) {
     // the first state after the page opened or the connection returned: its notice is old news (E8)
     skipNotice = false;
@@ -42,9 +41,9 @@ function draw(next) {
   if (view.stations_rev !== stationsRev) {
     stationsRev = view.stations_rev;
     loadStations();
-  } else {
-    markPlaying();
   }
+  // the cards and the player, once
+  markPlaying();
   // a station that was removed from the list for good is no longer selected (A8)
   if (view.removed && view.removed.id !== lastRemoved) {
     lastRemoved = view.removed.id;
