@@ -2,13 +2,13 @@
 /* whole-pixel widths so the bars stay equal */
 /* the script sets --bar-dp, --bar-w, --bar-gap so bars are whole device pixels at fractional scales */
 .part_eq { display: flex; align-items: center; justify-content: center; gap: calc(var(--bar-gap) * var(--bar-dp)); height: var(--icon-md); color: var(--brand-ink); }
-/* animate height, not scale: scaling squashes the rounded ends */
-.part_eq .part_eq__bar { display: block; flex: none; width: calc(var(--bar-w) * var(--bar-dp)); height: 50%; border-radius: var(--stroke); background: currentColor; opacity: var(--alpha-strong); animation: bars var(--dur-bars) ease-in-out infinite; }
-.part_eq .part_eq__bar:nth-child(1) { height: 45%; animation-delay: -.5s; }
-.part_eq .part_eq__bar:nth-child(2) { height: 90%; animation-delay: -.15s; animation-duration: 1.25s; }
-.part_eq .part_eq__bar:nth-child(3) { height: 60%; animation-delay: -.8s; animation-duration: .95s; }
+/* scaled, not resized: a height would lay the page out on every frame */
+.part_eq .part_eq__bar { display: block; flex: none; width: calc(var(--bar-w) * var(--bar-dp)); height: 100%; border-radius: var(--stroke); background: currentColor; opacity: var(--alpha-strong); animation: bars var(--dur-bars) ease-in-out infinite; }
+.part_eq .part_eq__bar:nth-child(1) { animation-delay: -.5s; }
+.part_eq .part_eq__bar:nth-child(2) { animation-delay: -.15s; animation-duration: 1.25s; }
+.part_eq .part_eq__bar:nth-child(3) { animation-delay: -.8s; animation-duration: .95s; }
 body:not(.is_playing) .part_eq .part_eq__bar { animation-play-state: paused; }
-@keyframes bars { 0%, 100% { height: 25%; } 50% { height: 100%; } }
+@keyframes bars { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
 @media (pointer: coarse) {
   .part_eq { height: var(--icon-lg); }
 }
