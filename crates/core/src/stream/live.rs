@@ -14,6 +14,7 @@ use hyper::body::Bytes;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use super::background;
 use super::client::StreamClient;
 use super::decode::{PcmDecoder, SourceFormat};
 use super::fifo::{Chunk, Fifo};
@@ -467,22 +468,32 @@ async fn connection(
     let handle = tokio::runtime::Handle::current();
     let fifo = Arc::clone(fifo);
     let shared = Arc::clone(shared);
-    let decode = tokio::task::spawn_blocking(move || {
-        let reader = ChannelReader {
-            receiver: Mutex::new(receiver),
-            current: Bytes::new(),
-        };
-        decode_into(
-            reader,
-            mime.as_deref(),
-            extension.as_deref(),
-            config,
-            &fifo,
-            &shared,
-            &handle,
-        )
-    });
-    let got_audio = decode.await.unwrap_or(false);
+    let (done, finished) = tokio::sync::oneshot::channel();
+    // a thread of its own, not the blocking pool: its priority is lowered, and the pool's
+    // threads are reused for other work
+    let spawned = std::thread::Builder::new()
+        .name("stream-decode".into())
+        .spawn(move || {
+            background::lower_priority();
+            let reader = ChannelReader {
+                receiver: Mutex::new(receiver),
+                current: Bytes::new(),
+            };
+            let got_audio = decode_into(
+                reader,
+                mime.as_deref(),
+                extension.as_deref(),
+                config,
+                &fifo,
+                &shared,
+                &handle,
+            );
+            let _ = done.send(got_audio);
+        });
+    let got_audio = match spawned {
+        Ok(_) => finished.await.unwrap_or(false),
+        Err(_) => false,
+    };
     pump.abort();
     got_audio
 }

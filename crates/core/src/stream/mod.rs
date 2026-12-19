@@ -15,6 +15,7 @@
 //! - [`wavrelay`] is a small server on the local network that serves the endless WAV stream to
 //!   the renderer, and goes over from one station to another inside it.
 
+pub(crate) mod background;
 pub mod client;
 pub mod decode;
 pub mod fifo;
